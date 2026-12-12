@@ -2043,6 +2043,15 @@ export const FEATURES = Object.freeze([
     control: Object.freeze({ store: 'prefs', key: 'hudCalm', initial: true, online: 'player' }),
   }),
   Object.freeze({
+    id: 'dff-hud-clock',
+    group: 'interface',
+    get title() { return t('features.dffHudClock.title', 'HUD Clock'); },
+    get note() { return t('features.dffHudClock.note', 'Shows a compact in-game time readout with a day or night icon on the HUD. Hover with a free cursor for the full Tamriel date, and reposition it in HUD Layout (Alt+U).'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'dffHudClock', initial: true, online: 'player' }),
+  }),
+  Object.freeze({
     id: 'dff-foe-effect-icons',
     group: 'interface',
     get title() { return t('features.dffFoeEffectIcons.title', 'Enemy Effect Icons'); },

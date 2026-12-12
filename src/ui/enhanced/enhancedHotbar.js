@@ -83,6 +83,10 @@ import { padFamily } from '../padGlyphs.js';
 import { hdGlyphSvg, hdGlyphName } from '../padGlyphsHD.js';
 import { registerCrossbar, plusCrossbarMode, crossbarCodeOf, CROSSBAR_SET, CROSSBAR_HOLD } from '../plus/plusPad.js';
 import { noteFirstUse } from '../../systems/tutorials.js'; // TUT1: the first touch of a system pops its tutorial page
+import { calculateCastCost } from '../../systems/spellcost.js';
+import { resolveCastPayment } from '../../systems/spell/castPayment.js';
+import { bindHudTips, hideHudTip } from '../hud/hudTip.js';
+import { hotbarSlotTip } from '../hud/statusTips.js';
 
 /** The pref and its two words (systems/features.js 'quickbar-style'). */
 export const HOTBAR_PREF = 'quickbarStyle';
@@ -143,6 +147,7 @@ const keysPaused = () => hostPaused() ?? lastPaused;
 let keysRev = -1; // KB1: the bindings revision the chips were named at
 let lastSig = null;
 let keysBound = false;
+let unbindTips = () => {};
 let captionTimer = null;
 const iconKeys = []; // per slot: the kind whose picture is drawn
 
@@ -535,6 +540,20 @@ function build() {
     openHotbarSecondSet();
   });
   bar.append(caption, row, hint, pvpBtn);
+  unbindTips();
+  unbindTips = bindHudTips(bar, (target) => {
+    if (!editable()) return null;
+    const slotNode = target?.closest?.('.hb-slot');
+    const idx = slotNode ? Number(slotNode.dataset?.slot) : -1;
+    if (!Number.isInteger(idx) || idx < 0) return null;
+    const ent = dropOwners.size ? (dropEntity ?? liveEntity) : liveEntity;
+    const v = hotbarView(ent, { readiedIndex: liveOpts.readied?.index ?? null, size: HOTBAR_CAPACITY })[idx];
+    if (!v || v.empty) return null;
+    const tip = hotbarSlotTip(v, ent);
+    if (!tip) return null;
+    slotNode.removeAttribute?.('title');
+    return { node: slotNode, tip, key: `hb:${idx}:${v.name}` };
+  });
 }
 
 /** The HUD hands the bar its place in play: the bottom column, above the
@@ -673,21 +692,30 @@ function paint() {
       if (sl.key.textContent !== t) sl.key.textContent = t;
     });
   } // KB1: a rebind renames the chips
+  const spellPay = view.map((v) => {
+    if (v.empty || v.type !== 'spell' || v.ghost || !v.spell || !entity) return null;
+    const spRes = calculateCastCost(v.spell, entity);
+    const spCost = spRes?.freeCast ? 0 : (Number.isFinite(spRes?.sp) ? spRes.sp : 0);
+    const pay = resolveCastPayment(entity, v.spell, spCost, { free: !!spRes?.freeCast, isFreeCast: !!spRes?.freeCast });
+    const hpOnly = pay.health > 0 && pay.magicka === 0;
+    return { cost: hpOnly ? pay.health : pay.magicka, hp: hpOnly, ok: !!pay.ok };
+  });
   const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${view
-    .map((v) =>
-      v.empty
-        ? '-'
-        : `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.noIcon ? 'n' : ''}` +
+    .map((v, idx) => {
+      if (v.empty) return '-';
+      const sp = spellPay[idx];
+      return `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.noIcon ? 'n' : ''}` +
+          (sp ? `|${sp.cost}:${sp.hp ? 1 : 0}:${sp.ok ? 1 : 0}` : '') +
           // AUDIT MERGE-PLUS C8: and the frame the slot wears (RARITY-UI's tier, SIGIL-UI's rune) - Loot Rarity switched,
           // an item identified or a sigil grown in, and the slot kept its old colour until something else moved
           `|${v.item && v.type !== 'spell' ? `${rarityAttr(v.item) ?? ''}${validSigil(v.item.sigil) ? '*' : ''}${setIdOf(v.item) ?? ''}` : ''}` + // SET5: and its set
           // AUDIT FINAL F2: and the item's own dye - Blue Straps and Red Straps are one name, one kind
-          `|${v.item && v.type !== 'spell' ? (itemDyeColor(v.item) ?? '') : ''}`,
-    )
+          `|${v.item && v.type !== 'spell' ? (itemDyeColor(v.item) ?? '') : ''}`;
+    })
     .join('~')}|${marks.map(markSig).join('~')}`; // PVP-SET: and its marks
   if (sig === lastSig) return;
   lastSig = sig;
-  view.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k]));
+  view.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k], spellPay[k]));
 }
 
 /** PVP-SET: a slot's marks from the PvP set's module, or null. */
@@ -709,7 +737,7 @@ function paintMarks(s, m) {
   if (s.cd) s.cd.style.transform = `scaleY(${cd})`;
 }
 
-function paintSlot(s, v, entity, m = null) {
+function paintSlot(s, v, entity, m = null, sp = null) {
   const n = s.node;
   paintMarks(s, m); // PVP-SET
   // RARITY-UI / SIGIL-UI: the slot's frame wears its item's tier (the Plus sheet's [data-rarity] rules) and a sigil
@@ -734,8 +762,9 @@ function paintSlot(s, v, entity, m = null) {
     iconFor(s, v.slot, null, entity);
     s.glyph.textContent = '';
     s.count.textContent = '';
+    s.count.classList.remove('hb-hpcost');
     s.pip.textContent = '';
-    n.classList.remove('hb-hasbar', 'hb-worn');
+    n.classList.remove('hb-hasbar', 'hb-worn', 'hb-short');
     return;
   }
   if (v.type === 'kit') {
@@ -743,6 +772,7 @@ function paintSlot(s, v, entity, m = null) {
     const drew = iconFor(s, v.slot, null, entity, v.icon);
     s.glyph.textContent = drew ? '' : spellSigil(v.name);
     s.count.textContent = m?.cost != null ? String(m.cost) : '';
+    s.count.classList.remove('hb-hpcost');
     s.pip.textContent = '';
     n.classList.remove('hb-hasbar', 'hb-worn');
     return;
@@ -755,7 +785,9 @@ function paintSlot(s, v, entity, m = null) {
     const sig = v.noIcon ? spellInitials(v.name) : spellSigil(v.name);
     s.glyph.textContent = drew ? '' : sig;
     s.glyph.dataset.len = String(sig.length);
-    s.count.textContent = '';
+    s.count.textContent = sp && sp.cost > 0 ? String(sp.cost) : '';
+    s.count.classList.toggle('hb-hpcost', !!sp?.hp);
+    n.classList.toggle('hb-short', !!sp && !sp.ok);
     s.pip.textContent = RANGE_MARK[v.rangeType] ?? '';
     n.classList.remove('hb-hasbar', 'hb-worn');
     return;
@@ -764,6 +796,7 @@ function paintSlot(s, v, entity, m = null) {
   s.glyph.textContent = drew ? '' : initialsOf(v.name);
   s.glyph.dataset.len = '2';
   s.count.textContent = v.count != null ? String(v.count) : '';
+  s.count.classList.remove('hb-hpcost');
   s.pip.textContent = '';
   const hasBar = Number.isFinite(v.condition);
   n.classList.toggle('hb-hasbar', hasBar);
@@ -1491,6 +1524,7 @@ function bindSlot(node, i) {
  *  CONTENTS are the model's and the save's), but its place does not. */
 export function detachHotbarDock() {
   dragEnd(false);
+  hideHudTip();
   if (bar && bar.parentNode === dock) bar.remove();
   if (bar && bar.parentNode === quadDock) bar.remove(); // DIAMOND-HB
   dock = null;

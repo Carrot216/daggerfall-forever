@@ -3662,6 +3662,20 @@ ${paceControlsCss('tview')}
 .hud-temp[data-level="danger"]::after, .hst-cell.hst-cost .hst-tile::after { content: '!'; position: absolute; top: -7px; right: -7px;
   min-width: 7px; padding: 1px 2px; font-size: 11px; line-height: 1; text-align: center; color: rgb(243,239,44);
   background: rgba(5,6,8,0.92); border: 1px solid #ff9a7a; text-shadow: 1px 1px 0 rgb(93,77,12); pointer-events: none; }
+.hud-clock, .hud-arrows { position: relative; display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 5px;
+  white-space: nowrap; background: rgba(10,12,17,0.75); border: 2px solid;
+  border-color: #c2b79a #3a352a #3a352a #c2b79a; box-shadow: 0 0 0 1px #050608; }
+.hud-clockglyph, .hud-arrowglyph { display: block; width: 16px; height: 16px; image-rendering: pixelated; }
+.hud-clocktime, .hud-arrowtext { font-size: 13px; line-height: 1; color: #efe6cf; font-variant-numeric: tabular-nums;
+  text-shadow: 1px 1px 0 #050608; }
+.hud-arrows[data-kind="conjured"] { border-color: #7eb6f2 #28466e #28466e #7eb6f2; }
+.hud-arrows[data-kind="conjured"] .hud-arrowtext { color: #9fd0ff; }
+.hud-arrows[data-kind="infinite"] { border-color: #f3cf86 #7a5424 #7a5424 #f3cf86; }
+.hud-arrows[data-kind="infinite"] .hud-arrowtext { color: #f7c95c; }
+.hb-slot.hb-spell .hb-count { color: #8cc8ff; }
+.hb-slot.hb-spell .hb-count.hb-hpcost { color: #ff8e8e; }
+.hb-slot.hb-short { opacity: 0.62; }
+.hb-slot.hb-short .hb-count { color: #ff7a7a; }
 
 /* THE TARGET. Hidden until you strike something, and it fades. */
 .hud-foe { display: none; flex-direction: column; align-items: center; gap: 4px; }

@@ -24,6 +24,14 @@ import { mentorTipCard } from '../../systems/mentorText.js'; // MENTOR2: the men
 import { EG_DOWN_MS } from '../../net/eliteGates/egBrain.js'; // AUDIT WORLD-EVENTS L1-4: a fall's window to be raised in (the Ketch's KT_DOWN_MS pinned equal)
 import { LIVING_WORDS } from '../../systems/living/livingWords.js';
 import { chronoHasteBonuses } from '../../systems/skills/builtinChronomancy.js';
+import { shownSpellName } from '../../systems/loot/loot.js';
+import { calculateCastCost } from '../../systems/spellcost.js';
+import { resolveCastPayment } from '../../systems/spell/castPayment.js';
+import { ELEMENT_DESCRIPTIONS, targetDescriptionOf } from '../spell/spellIcons.js';
+import { itemNameParts, conditionPercentage, alchemyBottleLines, weaponPoisonLines } from '../../systems/item/itemInfo.js';
+import { isEnchanted } from '../../systems/inventory.js';
+import { itemIsIdentified } from '../../systems/tradeModes.js';
+import { magicPowersLines } from '../../systems/item/itemPowers.js';
 
 /** The attributes as the sheet names them. */
 export const STAT_WORDS = Object.freeze({
@@ -369,9 +377,9 @@ export function statusTip(tile, entity, extra = {}) {
       foot: tile.foot ? LIVING_WORDS.roadIntelHudFoot(tile.foot) : null,
     };
   }
-  if (tile.key === 'sanctum_communion' || tile.key === 'road_blessing' || tile.key === 'apotheosis_apostasy') {
-    if (tile.say) lines.push(String(tile.say));
-    return { title, meta, lines, foot: tile.foot ?? null };
+  if (tile.key === 'sanctum_communion' || tile.key === 'road_blessing' || tile.key === 'apotheosis_apostasy' || tile.key === 'encumbrance' || tile.key === 'worn_gear') {
+    const outLines = Array.isArray(tile.modLines) && tile.modLines.length ? tile.modLines : (tile.say ? [String(tile.say)] : []);
+    return { title, meta: tile.modMeta || meta, lines: outLines, foot: tile.modFoot ?? tile.foot ?? null };
   }
   if (tile.key === 'poison') {
     lines.push('Poison is in your blood and works on you over time.', 'A Cure Poison spell or potion stops it.');
@@ -564,4 +572,52 @@ export function foeEffectTip(chip, entity) {
       ? t('foeFx.remaining', 'Remaining: {time}', { time: chip.foot })
       : null;
   return { title: String(chip.name ?? ''), meta, lines, foot };
+}
+
+/** Build a hover tip `{ title, meta, lines, foot }` for a hotbar slot entry. */
+export function hotbarSlotTip(viewEntry, entity = null) {
+  if (!viewEntry || viewEntry.empty) return null;
+  if (viewEntry.type === 'spell') {
+    const sp = viewEntry.spell ?? viewEntry;
+    const title = String(shownSpellName(sp) ?? viewEntry.name ?? '');
+    const target = targetDescriptionOf(sp?.rangeType ?? viewEntry.rangeType ?? -1);
+    const elem = ELEMENT_DESCRIPTIONS[sp?.element ?? viewEntry.element ?? -1] ?? null;
+    let costMeta = null;
+    if (viewEntry.spell && entity) {
+      const spRes = calculateCastCost(viewEntry.spell, entity);
+      const spCost = spRes?.freeCast ? 0 : (Number.isFinite(spRes?.sp) ? spRes.sp : 0);
+      const pay = resolveCastPayment(entity, viewEntry.spell, spCost, { free: !!spRes?.freeCast, isFreeCast: !!spRes?.freeCast });
+      costMeta = pay.health > 0 && pay.magicka === 0
+        ? t('hud.hotbar.costHp', '{n} HP', { n: pay.health })
+        : t('hud.hotbar.costSp', '{n} SP', { n: pay.magicka });
+    }
+    const meta = [target, elem, costMeta].filter(Boolean).join(' · ');
+    const lines = [];
+    if (viewEntry.ghost) lines.push(t('hud.hotbar.spellGone', 'No longer in spellbook.'));
+    const foot = t('hud.hotbar.spellFoot', 'Press key to cast · Right-click to clear');
+    return { title, meta, lines, foot };
+  }
+  if (viewEntry.type === 'kit') {
+    return { title: String(viewEntry.name ?? ''), meta: t('hud.hotbar.kitMeta', 'Toolkit'), lines: [], foot: null };
+  }
+  const it = viewEntry.item;
+  const title = it ? (itemNameParts(it).name || viewEntry.name || '') : String(viewEntry.name ?? '');
+  const metaParts = [];
+  if (viewEntry.count != null) metaParts.push(`×${viewEntry.count}`);
+  if (Number.isFinite(viewEntry.condition)) metaParts.push(`${Math.round(viewEntry.condition)}%`);
+  else if (it && Number.isFinite(it.maxCondition) && it.maxCondition > 0) metaParts.push(`${conditionPercentage(it)}%`);
+  const lines = [];
+  if (it) {
+    if (isEnchanted(it) && !itemIsIdentified(it)) {
+      lines.push(t('inventory.search.tagUnidentified', 'Unidentified'));
+    } else if (isEnchanted(it)) {
+      try { lines.push(...magicPowersLines(it, { identified: true }).slice(0, 4)); } catch { /* ignore */ }
+    }
+    lines.push(...alchemyBottleLines(it).slice(0, 4));
+    lines.push(...weaponPoisonLines(it).slice(0, 4));
+  } else if (viewEntry.ghost) {
+    lines.push(t('hud.hotbar.itemGone', 'Out of stock in pack.'));
+  }
+  const foot = t('hud.hotbar.itemFoot', 'Press key to use or equip · Right-click to clear');
+  return { title, meta: metaParts.join(' · '), lines, foot };
 }

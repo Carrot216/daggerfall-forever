@@ -84,8 +84,13 @@ import { temperatureReadout, levelSaid } from '../../systems/survival/status.js'
 import { feltNow } from '../../systems/survival/env.js';   // TEMP-UI: live, where the body stands this frame
 
 import { ownMinutes, sharedClockOn, skyMinutes } from '../../systems/worldTick.js';   // LIVED1: the needs' strip reads the character's own clock   // REST1: and the Next night tile is online's
+import { dateFromClassicMinutes, dateString } from '../../systems/gameDate.js';
 import { nightRealMinutesLeft } from '../../systems/rest/restAct.js';   // REST1: the night interval's minutes left
-import { compassScroll, breathShortThreshold, compassMarkerLerp, DETECT_MARKER_RGB } from '../hud/hud.js';
+import { compassScroll, breathShortThreshold, compassMarkerLerp, DETECT_MARKER_RGB, arrowCountLabel } from '../hud/hud.js';
+import { itemWeight, GOLD_PIECE_WEIGHT_KG, goldPiecesOf } from '../../systems/inventory.js';
+import { entityMaxEncumbrance } from '../../combat/formulas.js';
+import { equipTableOf, isBrokenItem } from '../../systems/equip.js';
+import { conditionPercentage, itemNameParts } from '../../systems/item/itemInfo.js';
 import { PARTY_GREEN_CSS } from '../../net/social.js';   // COMPASS-PARTY: the party's one green
 import { maxBreath, maxFatigue, liveStat, FATIGUE_MULTIPLIER } from '../../systems/statMods.js';   // PX30b/PX30d: DFU's own ceilings
 // QS3: the quickslot diamond. The MODEL is systems/quickslots.js and
@@ -729,11 +734,21 @@ function build(doc) {
   tempScale.append(tempMark);
   temp.append(tempGlyph, tempNum, tempWord, tempScale);
   temp.style.display = 'none';
-  // UI-CALM (2026-10-14, a player: "I like the temperature indicator, but it would fit better in the bottom-left
-  // corner"): the plate stands in the CORNER now - the caption's first word, beside the mode's (below: `cap`), where the
-  // status widget's needs already stand - no longer off the compass's end across the sky. Its own piece still
-  // (ui/hud/hudLayout.js HUD_PIECES 'temp', inside the quick block), and it says no more than it must: comfortable, the glyph
-  // and the number; felt or costing, its word and its scale too.
+  const clock = el('div', 'hud-clock');
+  const clockGlyph = el('img', 'hud-clockglyph');
+  clockGlyph.alt = '';
+  clockGlyph.draggable = false;
+  const clockTime = el('span', 'hud-clocktime');
+  clock.append(clockGlyph, clockTime);
+  clock.style.display = 'none';
+  const arrows = el('div', 'hud-arrows');
+  const arrowGlyph = el('img', 'hud-arrowglyph');
+  arrowGlyph.alt = '';
+  arrowGlyph.draggable = false;
+  arrowGlyph.src = statusGlyphSrc('arrow') ?? '';
+  const arrowText = el('span', 'hud-arrowtext');
+  arrows.append(arrowGlyph, arrowText);
+  arrows.style.display = 'none';
   top.append(compass);
 
   const foe = el('div', 'hud-foe');
@@ -930,7 +945,7 @@ function build(doc) {
   spellIcon.draggable = false;
   spellIcon.style.display = 'none';
   spellChip.append(spellTag, spellIcon, spellName);
-  cap.append(temp, cornerWord, spellChip, readied);   // UI-CALM: the temperature plate first, in the corner
+  cap.append(temp, clock, arrows, cornerWord, spellChip, readied);   // UI-CALM: the temperature plate first, in the corner
   const diamond = el('div', 'hud-qdiamond');
   // A cell is FOUR elements, and the reason is the pixel language: a
   // rotated square would blur every sprite in it, so the diamond is a
@@ -987,6 +1002,11 @@ function build(doc) {
   const stat = el('div', 'hud-stat');
   bindStatEnding(stat);   // BUFF-END
   bindStatTips(stat);   // STATUS-TIPS
+  holds.push({ off: bindHudTips(clock, () => {
+    if (!clock._clockTip) return null;
+    if (!((cursorActive() && !overlayOpen() && !controllerLook()) || last.tacOn)) return null;
+    return { node: clock, tip: clock._clockTip, key: 'clock' };
+  }) });
   // DIAMOND-HB: where the hotbar goes when Quick slots is set to Diamond (ui/enhanced/enhancedHotbar.js mountHotbarDock).
   // `display: contents`, like the hotDock.
   const gemDock = el('div', 'hud-gemdock');
@@ -1064,6 +1084,8 @@ function build(doc) {
   doc.body.append(root);
   return { root, bottom, bars, compass, marks, detectMarks: [], partyMarks: [], shipMarks: [], nodeMarks: [], boatMarks: [], gateMark: null, archMark: null, serpentMark: null, sdMark: null, starMark: null, questMark: null, wayOutMark: null, foe, foeName, foeInspectBtn, foeTraits, foeWard, foeFill, foeGhost, foeChunks, foeBladeFull, foePoise, foePoiseFill, foePoiseWord, foeFx, tacPause, tacText, magicka, health, fatigue,
     temp: { el: temp, glyph: tempGlyph, num: tempNum, word: tempWord, mark: tempMark },   // TEMP-UI: the temperature plate
+    clock: { el: clock, glyph: clockGlyph, time: clockTime },
+    arrows: { el: arrows, text: arrowText },
     stat, quickCap: cap, quickDiamond: diamond, top,   // UI3: the status widget, the caption it stands on, the diamond it may stand beside and the top block over it (its band is measured from them)
     renown, renownBox, renownFill, renownGhost, renownNum, adv,
     breath, breathFill, grip, gripFill, gripLabel, readied, reticle, cross, centreWord, cornerWord,
@@ -1502,6 +1524,120 @@ export function drawEnhancedHud(vitals, heading01, dt = 0, opts = {}) {
   const live = survivalOn() ? feltNow(vitals) : null;
   drawStatus(vitals, opts, live);
   drawTemp(vitals, live);   // TEMP-UI: the temperature plate
+  drawClock();
+  drawArrows(vitals, opts);
+}
+
+const padClock2 = (n) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+export const HUD_CLOCK_PREF = 'dffHudClock';
+
+function drawClock() {
+  const c = parts?.clock;
+  if (!c) return;
+  const on = getPref(HUD_CLOCK_PREF) !== false;
+  const mins = Math.floor(ownMinutes());
+  const sig = on ? String(mins) : '';
+  if (last.clock === sig) return;
+  last.clock = sig;
+  if (!on) { c.el.style.display = 'none'; c.el._clockTip = null; return; }
+  const d = dateFromClassicMinutes(mins);
+  const hhmm = `${padClock2(d.hour)}:${padClock2(d.minute)}`;
+  const isDay = d.hour >= 6 && d.hour < 19;
+  c.el.style.display = '';
+  c.el.dataset.phase = isDay ? 'day' : 'night';
+  c.glyph.src = statusGlyphSrc(isDay ? 'clock_day' : 'clock_night') ?? '';
+  c.time.textContent = hhmm;
+  const full = `${hhmm} · ${dateString(d)}`;
+  c.el.title = full;
+  c.el.setAttribute('aria-label', full);
+  c.el._clockTip = {
+    title: hhmm,
+    meta: dateString(d),
+    lines: [isDay ? t('hud.clock.day', 'Daytime') : t('hud.clock.night', 'Nighttime')],
+    foot: null,
+  };
+}
+
+function drawArrows(vitals, opts) {
+  const a = parts?.arrows;
+  if (!a) return;
+  const res = arrowCountLabel(vitals, !!opts?.weaponSheathed);
+  const kind = !res ? '' : res.text === '∞' ? 'infinite' : (res.color?.[2] ?? 0) > (res.color?.[0] ?? 0) ? 'conjured' : 'real';
+  const sig = res ? `${res.text}|${kind}` : '';
+  if (last.arrows === sig) return;
+  last.arrows = sig;
+  if (!res) { a.el.style.display = 'none'; return; }
+  a.el.style.display = '';
+  a.el.dataset.kind = kind;
+  a.text.textContent = res.text;
+}
+
+/**
+ * Computes reactive encumbrance and worn/broken equipped gear chips for the Status Widget.
+ * Pure & safe to call in unit tests.
+ * @param {any} entity
+ * @returns {{ encumbrance: any, wornGear: any }}
+ */
+export function computeGearHudWarnings(entity) {
+  if (!entity) return { encumbrance: null, wornGear: null };
+  let encumbrance = null;
+  const items = Array.isArray(entity.items) ? entity.items : [];
+  const nowKg = items.reduce((sum, it) => sum + (it ? itemWeight(it) : 0), 0) + goldPiecesOf(entity) * GOLD_PIECE_WEIGHT_KG;
+  const maxKg = entityMaxEncumbrance(entity);
+  if (Number.isFinite(maxKg) && maxKg > 0) {
+    const pct = Math.round((nowKg / maxKg) * 100);
+    if (pct >= 100) {
+      encumbrance = {
+        level: 'danger',
+        name: t('hud.warn.overloaded', 'Overloaded'),
+        foot: `${pct}%`,
+        meta: t('hud.warn.carryMeta', 'Carry Weight'),
+        lines: [`${Math.trunc(nowKg)} / ${maxKg} kg (${pct}%)`],
+        say: t('hud.warn.overloadedSay', 'Overloaded: {now} / {max} kg', { now: Math.trunc(nowKg), max: maxKg }),
+      };
+    } else if (pct >= 85) {
+      encumbrance = {
+        level: 'warn',
+        name: t('hud.warn.heavy', 'Heavy'),
+        foot: `${pct}%`,
+        meta: t('hud.warn.carryMeta', 'Carry Weight'),
+        lines: [`${Math.trunc(nowKg)} / ${maxKg} kg (${pct}%)`],
+        say: t('hud.warn.heavySay', 'Heavy load: {now} / {max} kg', { now: Math.trunc(nowKg), max: maxKg }),
+      };
+    }
+  }
+
+  let wornGear = null;
+  const slots = equipTableOf(entity);
+  if (slots) {
+    const seen = new Set();
+    const damaged = [];
+    let brokenCount = 0;
+    let lowestPct = 100;
+    for (const it of Object.values(slots)) {
+      if (!it || seen.has(it)) continue;
+      seen.add(it);
+      if (it.boundConjured || !Number.isFinite(it.maxCondition) || it.maxCondition <= 0) continue;
+      const broken = isBrokenItem(it);
+      const pct = broken ? 0 : conditionPercentage(it);
+      if (!broken && pct > 25) continue;
+      if (broken) brokenCount++;
+      if (pct < lowestPct) lowestPct = pct;
+      const name = itemNameParts(it).name || it.name || 'Item';
+      damaged.push({ name, pct, broken });
+    }
+    if (damaged.length) {
+      damaged.sort((a, b) => a.pct - b.pct);
+      wornGear = {
+        level: brokenCount > 0 ? 'danger' : 'warn',
+        name: brokenCount > 0 ? t('hud.warn.brokenGear', 'Broken gear') : t('hud.warn.wornGear', 'Worn gear'),
+        foot: brokenCount > 0 ? `${brokenCount}!` : `${lowestPct}%`,
+        meta: t('hud.warn.gearMeta', 'Equipped Gear'),
+        lines: damaged.slice(0, 6).map((d) => (d.broken ? `${d.name}: ${t('hud.warn.brokenTag', 'BROKEN')}` : `${d.name}: ${d.pct}%`)),
+      };
+    }
+  }
+  return { encumbrance, wornGear };
 }
 
 /** UI-CALM: the Calm HUD row's switch (systems/features.js) - the vitals rest when full, on unless switched off. */
@@ -1577,7 +1713,11 @@ function drawStatus(vitals, opts, live = null) {
   // stand-in, whose needs are nobody's, and the page it raised stood over the wizard where no click could reach it
   if (vitals?.chargenDone && needs.some((c) => c.level !== 'boon')) noteFirstUse('survival');
   const rested = sharedClockOn() ? { minutes: nightRealMinutesLeft(vitals, ownMinutes()) } : null;   // REST1: the night interval, online
-  const all = statusTiles({ spells, powers, afflictions: afflictionRows(vitals), needs, rested });
+  if ((last.gearWarnTick = ((last.gearWarnTick ?? -1) + 1) % 15) === 0 || !last.gearWarns) {
+    last.gearWarns = computeGearHudWarnings(vitals);
+  }
+  const { encumbrance, wornGear } = last.gearWarns;
+  const all = statusTiles({ spells, powers, afflictions: afflictionRows(vitals), needs, rested, encumbrance, wornGear });
   const zone = zoneTile();
   if (zone) all.unshift(...statusTiles({ zone }));   // WILD1: the open zone's tile, first
   const rules = madeRulesTile(madeLevelHere(), regenPausedMs());

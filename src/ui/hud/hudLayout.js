@@ -40,6 +40,7 @@ export const HUD_PIECES = Object.freeze(
     // widget is the quick block's - the outer piece's move and size undone on it, its own X. UI-CALM (2026-10-14): it stands
     // in the bottom-left corner now, the quick block's caption (ui/enhanced/enhancedHud.js), so the quick block is its outer piece
     { id: 'temp', sel: '.hud .hud-temp', name: 'Temperature', inside: 'quick' },
+    { id: 'clock', sel: '.hud .hud-clock', get name() { return t('menu.hud.piece.clock', 'Clock'); }, inside: 'quick' },
     // `dummy`: hidden until there is something to show (no foe targeted) - while unlocked it stands as a preview to move
     { id: 'foe', sel: '.hud .hud-foe', name: 'Target bar', dummy: true, len: true },
     { id: 'hotbar', sel: '.hud .hb', name: 'Hotbar' },
