@@ -142,8 +142,9 @@ import { bagStoreRefusal, bagMayLeave } from '../../systems/materialsBag.js';   
 import { shiftDrop } from '../../systems/physicalItems.js';   // PI1: Physical Items' shift-drop, one law for both packs
 import { BAG_KG_LIMIT } from '../../net/bagLaw.js';
 import { STORE_FILTER_KINDS, filterStore, storeFilterOptions, storeRarityOptions, storeMaterialOptions, freshStoreFilter } from '../storeFilter.js';   // WAGON-FILTER: the wagon, the storage and the bag, filtered; LOOT-BULK: a container too, and its rarity and metal
+import { filterPackItems } from '../../systems/item/itemSearch.js';
 import { bulkVerdict, runBulk, listAtCap, CONTAINER_LIST_CAP, containerFull } from '../storeBulk.js';   // LOOT-BULK: Take all / Stash all
-import { sortInPlace, SORT_STORE_KINDS } from '../packSort.js';   // PACK-SORT: the pack's Sort, and the side window's
+import { sortInPlace, SORT_STORE_KINDS, PACK_SORT_MODES } from '../packSort.js';   // PACK-SORT: the pack's Sort, and the side window's
 import { entityMaxEncumbrance } from '../../combat/formulas.js';   // AUDIT 26: PlayerEntity.MaxEncumbrance, enchantment allowance and all
 import { liveStat } from '../../systems/statMods.js';
 import { conditionWord, conditionPercentage, itemNameParts, itemLongName, itemDamageLine, itemArmourLine, itemArmorTypeLine, itemHandsLine, weaponMaterialTraitText, itemQualityText } from '../../systems/item/itemInfo.js';   // RF6: the long name's two parts, ResolveItemLongName's arms once
@@ -727,6 +728,9 @@ let remote = null;
 /** WAGON-FILTER: what the player's own store (the wagon, their storage, the bag) is showing - a category and a search,
  *  ui/storeFilter.js. Fresh at every open, so a pane never opens on a filter the player has forgotten setting. */
 let storeFilter = freshStoreFilter();
+const freshPackFilter = () => ({ query: '', rarity: 'all', material: 'all' });
+let packFilter = freshPackFilter();
+let packSortMode = 'default';
 /* PX20b (Mac: "when looting items, only open the loot tooltip, not the
    entire inventory window"). DFU opens the whole parchment because DFU
    has ONE window and both lists live in it; PX19c already split the
@@ -1103,7 +1107,7 @@ function dropIntent(item, over, fromItem, source = 'local') {
   // repaint mid-drag stands a NEW row for the same item, and an identity
   // test then read the item's own row as someone else's and offered to
   // move it above itself.
-  if (target && target !== fromItem) return { kind: 'reorder', label: 'Move here', item: target };
+  if (target && target !== fromItem && !packFilterActive()) return { kind: 'reorder', label: 'Move here', item: target };
   // AUDIT INV2 B-F7: the remote WINDOW is a drop target in its own
   // right. Dragging onto the open chest is the first gesture a player
   // tries for "store this", and reading it as panel chrome meant the
@@ -1504,7 +1508,7 @@ function sortPack() {
   if (salvageSel) return;
   notice = null;
   { const no = chestActRefusal(deps); if (no) return refuse(no); }
-  if (!sortInPlace(deps.entity?.items, { nameOf: storeNameOf })) return render();
+  if (!sortInPlace(deps.entity?.items, { nameOf: storeNameOf, mode: packSortMode })) return render();
   picked = null;   // PX24: an act closes the card - its row has moved
   refresh();
   render();
@@ -1517,6 +1521,29 @@ function sortButton(onclick) {
   b.onclick = onclick;
   return b;
 }
+function sortModeLabel(mode) {
+  switch (mode) {
+    case 'value': return t('inventory.sort.mode.value', 'Value');
+    case 'weight': return t('inventory.sort.mode.weight', 'Weight');
+    case 'ratio': return t('inventory.sort.mode.ratio', 'Gold/kg');
+    case 'condition': return t('inventory.sort.mode.condition', 'Condition');
+    case 'name': return t('inventory.sort.mode.name', 'Name');
+    default: return t('inventory.sort.mode.default', 'Default');
+  }
+}
+function sortModeSelect(onPick) {
+  const sel = el('select', 'act sortmode');
+  sel.setAttribute('aria-label', t('inventory.sort.modeLabel', 'Sort order'));
+  for (const m of PACK_SORT_MODES) {
+    const o = el('option', null, sortModeLabel(m));
+    o.value = m;
+    if (m === packSortMode) o.selected = true;
+    sel.append(o);
+  }
+  sel.value = packSortMode;
+  sel.onchange = () => { packSortMode = sel.value; onPick(); };
+  return sel;
+}
 /** PACK-SORT: whether the side window shows a list of the player's own to sort - never a chest that settles its own
  *  pieces, whose order is the service's (inventorySession.js settlesOwnPieces). */
 const storeSorts = () => SORT_STORE_KINDS.has(remote?.kind) && !settlesOwnPieces(deps);
@@ -1524,7 +1551,7 @@ const storeSorts = () => SORT_STORE_KINDS.has(remote?.kind) && !settlesOwnPieces
 function sortStore() {
   if (!storeSorts()) return;
   notice = null;
-  if (!sortInPlace(remoteTarget(deps, sessionState()), { nameOf: storeNameOf })) return render();
+  if (!sortInPlace(remoteTarget(deps, sessionState()), { nameOf: storeNameOf, mode: packSortMode })) return render();
   picked = null;
   refresh();
   render();
@@ -1928,7 +1955,7 @@ function bulkMove(dir) {
   const taking = dir === 'take';
   const shown = taking
     ? filterStore(remote.items, shownFilter(), storeNameOf)
-    : (model.tabs.find((x) => x.tab === tab)?.items ?? []);
+    : localShownItems();
   const from = taking ? remoteTarget(deps, sessionState()) : (deps.items?.() ?? []);
   const to = taking ? (deps.items?.() ?? []) : remoteTarget(deps, sessionState());
   const cap = !taking && remote?.kind === 'container' ? CONTAINER_LIST_CAP : null;
@@ -3341,8 +3368,23 @@ function goldField() {
 /** PX16b: the reference's LEFT SPINE - categories stacked vertically,
  *  small caps, the chosen one bright with the gem at its edge. Same
  *  TABS, same counts, same handlers; only the axis changed. */
+function packFilterActive() {
+  return !!packFilter.query.trim() || (lootRarityOn() && packFilter.rarity !== 'all') || packFilter.material !== 'all';
+}
+function allPackItems() {
+  return (model?.tabs ?? []).flatMap((x) => x.items);
+}
+function localShownItems() {
+  if (!packFilterActive()) return model.tabs.find((x) => x.tab === tab)?.items ?? [];
+  return filterPackItems(
+    allPackItems(),
+    { query: packFilter.query, rarity: lootRarityOn() ? packFilter.rarity : 'all', material: packFilter.material },
+    { nameOf: storeNameOf, entity: deps.entity, getQuest: deps.getQuest ?? null },
+  );
+}
+
 function catsCol() {
-  const col = el('section', 'packcol packcats');
+  const col = el('section', `packcol packcats${packFilterActive() ? ' filtering' : ''}`);
   const tabs = el('div', 'packtabs');
   // PX31: the nine pages, each with its count; an empty page stays in
   // its place, dimmed, so the spine never shuffles under the hand.
@@ -3352,7 +3394,7 @@ function catsCol() {
     // the zero tabs and pushed them out of the three-by-three grid.
     const b = el('button', `packtab${t === tab ? ' on' : ''}${n ? '' : ' tabempty'}`, label);
     b.append(el('span', 'count', String(n)));
-    b.onclick = () => { tab = t; picked = null; render(); };
+    b.onclick = () => { tab = t; packFilter = freshPackFilter(); picked = null; render(); };
     tabs.append(b);
   }
   col.append(tabs);
@@ -3362,13 +3404,109 @@ function catsCol() {
   return col;
 }
 
+function fillLocalList(col, meta = null) {
+  dropLists(col);
+  const kept = col.scrollTop;
+  col.innerHTML = '';
+  const all = allPackItems();
+  const active = packFilterActive();
+  const rows = localShownItems();
+  if (!rows.length) {
+    col.append(el('p', 'packempty', active
+      ? t('inventory.search.empty', 'Nothing in your pack matches.')
+      : 'Nothing in your pack fits this page.'));
+  }
+  const sizeKey = active ? 'pack:search' : `pack:${tab}`;
+  const v = keepList(virtualRows(col, rows, (it) => itemRow(it), { onAim: rowsMoved, sizes: sizesOf(sizeKey) }));
+  v.sync({ draw: false });
+  if (kept) col.scrollTop = kept;
+  v.sync();
+  if (meta?.count) {
+    meta.count.textContent = active ? `${rows.length}/${all.length}` : '';
+    meta.count.hidden = !active;
+  }
+  if (meta?.clear) meta.clear.hidden = !packFilter.query;
+  host?.querySelector?.('.packcats')?.classList?.toggle?.('filtering', active);
+}
+
+function packFilterBar(listEl) {
+  const bar = el('div', 'storefilter packfilter');
+  const wrap = el('div', 'packsearch-wrap');
+  const search = el('input', 'storesearch packsearch');
+  search.type = 'search';
+  search.maxLength = 60;
+  search.placeholder = t('inventory.search.placeholder', 'Search pack...');
+  search.value = packFilter.query;
+  search.setAttribute('aria-label', t('inventory.search.label', 'Search pack'));
+  search.dataset.focus = 'pack-filter';
+  const count = el('span', 'packsearch-count');
+  const clear = el('button', 'act packsearch-clear', '×');
+  clear.type = 'button';
+  clear.setAttribute('aria-label', t('inventory.search.clear', 'Clear search'));
+  clear.hidden = !packFilter.query;
+  const meta = { count, clear };
+  const refill = () => fillLocalList(listEl, meta);
+  search.oninput = () => { packFilter.query = search.value; refill(); };
+  search.onkeydown = (e) => {
+    if (overlayAction(e) !== 'back') return;
+    e.preventDefault(); e.stopPropagation();
+    if (search.value) { search.value = ''; packFilter.query = ''; refill(); } else search.blur?.();
+  };
+  clear.onclick = () => {
+    search.value = '';
+    packFilter.query = '';
+    refill();
+    search.focus?.({ preventScroll: true });
+  };
+  wrap.append(search, count, clear);
+  bar.append(wrap);
+
+  const all = allPackItems();
+  const menus = el('div', 'storemenus');
+  if (lootRarityOn()) {
+    const rarity = el('select', 'storerarity');
+    rarity.setAttribute('aria-label', t('inventory.pack.rarity', 'Filter pack by rarity'));
+    for (const c of storeRarityOptions(all, packFilter.rarity)) {
+      const o = el('option', null, c.id === 'all' ? c.label : `${c.label} (${c.count})`);
+      o.value = c.id;
+      if (c.id === packFilter.rarity) o.selected = true;
+      rarity.append(o);
+    }
+    rarity.value = packFilter.rarity;
+    rarity.onchange = () => { packFilter.rarity = rarity.value; refill(); };
+    menus.append(rarity);
+  }
+  const material = el('select', 'storemat');
+  material.setAttribute('aria-label', t('inventory.pack.material', 'Filter pack by material'));
+  for (const c of storeMaterialOptions(all, packFilter.material)) {
+    const o = el('option', null, c.id === 'all' ? c.label : `${c.label} (${c.count})`);
+    o.value = c.id;
+    if (c.id === packFilter.material) o.selected = true;
+    material.append(o);
+  }
+  material.value = packFilter.material;
+  material.onchange = () => { packFilter.material = material.value; refill(); };
+  menus.append(material);
+  bar.append(menus);
+  if (packFilterActive()) {
+    count.textContent = `${localShownItems().length}/${all.length}`;
+    count.hidden = false;
+  } else {
+    count.hidden = true;
+  }
+  return bar;
+}
+
 function listCol() {
   const col = el('section', 'packcol');
-  const rows = model.tabs.find((x) => x.tab === tab)?.items ?? [];
+  const rows = localShownItems();
   if (!rows.length) {
-    col.append(el('p', 'packempty', 'Nothing in your pack fits this page.'));
+    col.append(el('p', 'packempty', packFilterActive()
+      ? t('inventory.search.empty', 'Nothing in your pack matches.')
+      : 'Nothing in your pack fits this page.'));
   }
-  keepList(virtualRows(col, rows, (it) => itemRow(it), { onAim: rowsMoved, sizes: sizesOf(`pack:${tab}`) }));   // VIRT: a long page draws the tiles on screen; AUDIT TRADE-VIRT: their heights kept across repaints
+  const sizeKey = packFilterActive() ? 'pack:search' : `pack:${tab}`;
+  keepList(virtualRows(col, rows, (it) => itemRow(it), { onAim: rowsMoved, sizes: sizesOf(sizeKey) }));   // VIRT: a long page draws the tiles on screen; AUDIT TRADE-VIRT: their heights kept across repaints
   return col;
 }
 
@@ -4509,7 +4647,7 @@ function render() {
     who.append(title);
     head.append(who);
     // PACK-SORT: the pack's one-shot Sort, first of the header's presses - gone while the pack chooses what to break
-    if (!salvageSel) head.append(sortButton(sortPack));
+    if (!salvageSel) head.append(sortButton(sortPack), sortModeSelect(sortPack));
     // PACK-PHONE (FIELD BUGS 2026-09-30, "we dont really need paperdoll on phone or at least if it could be hidden"):
     // THE BODY IS A CHOICE ON A PHONE. The sheet hides the figure on a touch phone unless the shell carries `showdoll`,
     // and draws this button there alone; the choice is the player's own shelf, so the pack opens as it was left.
@@ -4584,8 +4722,9 @@ function render() {
     main.append(characterCol());
     const dock = el('div', 'pack-dock');
     const lists = el('div', 'packlists');
-    lists.append(listCol());
-    dock.append(catsCol(), lists);
+    const listColEl = listCol();
+    lists.append(listColEl);
+    dock.append(catsCol(), packFilterBar(listColEl), lists);
     // LOOT-BULK: Stash all belongs to the list it walks - the pack page - centred on the bottom edge of that list.
     if (STORE_FILTER_KINDS.has(remote.kind) && !salvageSel) {   // AUDIT BATCH C3: not while the pack chooses - its own foot stands there
       const foot = el('div', 'stashfoot');
@@ -4740,14 +4879,15 @@ function render() {
   if (filterFocus) restoreStoreFilterFocus(filterFocus);
 }
 
-/** WAGON-FILTER: the store's search, when it holds the focus - its caret, to be given back after a repaint. */
+/** WAGON-FILTER / PACK-FILTER: the search, when it holds the focus - its caret, to be given back after a repaint. */
 function storeFilterFocus() {
   const a = host?.ownerDocument?.activeElement ?? globalThis.document?.activeElement;
-  if (!a || a.dataset?.focus !== 'store-filter' || !host?.contains?.(a)) return null;
-  return { at: typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null };
+  const focusId = a?.dataset?.focus;
+  if (!a || (focusId !== 'store-filter' && focusId !== 'pack-filter') || !host?.contains?.(a)) return null;
+  return { focusId, at: typeof a.selectionStart === 'number' ? [a.selectionStart, a.selectionEnd] : null };
 }
 function restoreStoreFilterFocus(kept) {
-  const s = host?.querySelector?.('[data-focus="store-filter"]');
+  const s = kept?.focusId ? host?.querySelector?.(`[data-focus="${kept.focusId}"]`) : null;
   if (!s) return;
   s.focus?.({ preventScroll: true });   // AUDIT WAGON-FILTER: domRepaint's own manner - the page does not scroll to it
   if (kept.at) { try { s.setSelectionRange(kept.at[0], kept.at[1]); } catch { /* a field with no caret */ } }
@@ -4782,9 +4922,17 @@ function fatePickAt(id) {
   if (id) host?.querySelector?.('.fate-confirm')?.scrollIntoView?.({ block: 'nearest' });
 }
 function onKey(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
+    const inp = host?.querySelector?.('[data-focus="pack-filter"]') ?? host?.querySelector?.('[data-focus="store-filter"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === '/' && !e.repeat) {
+    const inp = host?.querySelector?.('[data-focus="pack-filter"]') ?? host?.querySelector?.('[data-focus="store-filter"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+  }
   // DROPS-AUDIT F5: Escape with the PLUS7 menu open puts the MENU away, not the pack - this handler hears the key
   // first (window capture runs before the menu's own document listener), so it answers for the menu here
   if (menuEl && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
@@ -4817,6 +4965,7 @@ function onKey(e) {
   // CARD-FIT U6: ...AND SO DOES AN OPEN CARD, the pack's biggest floater (a phone's sheet): Back put the whole pack away
   // under it. It puts the card away now, and a second Back closes the pack.
   if (overlayAction(e) === 'back' && picked) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { picked = null; render(); } return; }
+  if (overlayAction(e) === 'back' && packFilterActive()) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) { packFilter = freshPackFilter(); render(); } return; }
   const acts = eventActions(e);   // AUDIT KB1: the event's own read - a pack opened by a combo closes on it; UXB1-S: every action a shared key carries
   if (acts.includes('CharacterSheet') && typeof deps?.openCharSheet === 'function') {
     e.preventDefault();
@@ -4871,6 +5020,8 @@ export function mountEnhancedInventory(hostEl, d = {}) {
   wellOpen = null; wellAsk = null; gemTargets = null; wellPick = null;   // GEM3: no well open, no Shatter waiting, from a fresh mount
   walletAsked = false;   // WALLET1
   storeFilter = freshStoreFilter();   // WAGON-FILTER
+  packFilter = freshPackFilter();
+  packSortMode = 'default';
   // PX20b: a LOOT target opens its own frame alone; every other way in
   // (F6, the world's inventory door) opens the pack as it always did.
   // SHIP-STORE (2026-09-26, Mac: "No ui to put items in storage on boat - problem for enhanced and enhanced +"):

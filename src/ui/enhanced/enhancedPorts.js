@@ -347,10 +347,13 @@ const potionMaker = {
     ];
 
     const query = (w._alchemySearch ?? '').trim().toLowerCase();
+    const tokens = query ? query.split(/\s+/) : [];
     const filteredIngs = allIngs.filter((it) => {
-      const name = itemName(it).toLowerCase();
-      if (query && !name.includes(query)) return false;
       const known = knownEffectsOf(it.templateIndex);
+      if (tokens.length) {
+        const hay = `${itemName(it)} ${known.map((eid) => alchemyEffectName(eid)).join(' ')}`.toLowerCase();
+        for (const tok of tokens) if (!hay.includes(tok)) return false;
+      }
       if (filter === 'potions') return known.some((eid) => alchemyEffectById(eid)?.polarity === 'positive');
       if (filter === 'poisons') return known.some((eid) => alchemyEffectById(eid)?.polarity === 'negative');
       if (filter !== 'all') return known.includes(filter);
@@ -479,7 +482,7 @@ const potionMaker = {
         {
           type: 'search',
           value: w._alchemySearch ?? '',
-          placeholder: t('alch.ui.search', 'Filter reagents...'),
+          placeholder: t('alch.ui.search', 'Filter reagents or effects...'),
           onInput: (val) => { w._alchemySearch = val; },
           onClear: () => { w._alchemySearch = ''; },
         },

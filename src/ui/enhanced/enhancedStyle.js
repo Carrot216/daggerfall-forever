@@ -5696,6 +5696,17 @@ ${paceControlsCss('tview')}
 .storecat option, .storerarity option, .storemat option { color: #d8cfae; background: #10141a; }
 .storesearch::placeholder { color: #9c937d; }
 .storesearch:focus, .storecat:focus, .storerarity:focus, .storemat:focus { outline: none; border-color: var(--brass); }
+.packfilter { padding: 6px 14px; border-bottom: 1px solid rgba(125,116,96,0.28); background: rgba(0,0,0,0.18); }
+.packsearch-wrap { position: relative; display: flex; align-items: center; gap: 6px; flex: 999 1 180px; min-width: 0; }
+.packsearch-wrap .packsearch { flex: 1 1 auto; width: 100%; }
+.packsearch-count { font-size: 11px; color: var(--brass); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.packsearch-clear { min-height: 26px; min-width: 26px; padding: 0 6px; font-size: 14px; line-height: 1; }
+.packcats.filtering .packtab { opacity: 0.65; }
+.packcats.filtering .packtab:hover { opacity: 1; }
+.sortmode { min-height: 32px; padding: 0 8px; font: inherit; font-size: 12px; color: #d8cfae;
+  background: rgba(0,0,0,0.35); border: 1px solid rgba(125,116,96,0.45); border-radius: 0; }
+.sortmode option { color: #d8cfae; background: #10141a; }
+.sortmode:focus { outline: none; border-color: var(--brass); }
 /* SHIFT-STOW's line: its own element, so hiding it leaves no band - on a touch screen (no Shift) and a short screen
    (the list first) */
 .storehint { margin: 0; padding: 4px 10px 0; flex: 0 0 auto; font-size: 11px; letter-spacing: 0.06em; color: #9c937d;

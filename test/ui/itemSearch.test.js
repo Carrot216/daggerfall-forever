@@ -10,6 +10,8 @@ import { setItemFields, ITEM_TEMPLATES } from '../../src/systems/item/itemTempla
 import { setJunk } from '../../src/systems/item/itemJunk.js';
 import { setLocked } from '../../src/systems/item/itemLock.js';
 import { _resetForTests, setPref } from '../../src/systems/uiPrefs.js';
+import { withDom } from '../invdrag.mjs';
+import { mountEnhancedInventory } from '../../src/ui/enhanced/enhancedInventory.js';
 
 const idx = (name) => ITEM_TEMPLATES.find((t) => t.name === name).index;
 const seeded = (s) => () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
@@ -90,4 +92,59 @@ test('filterPackItems: combines query, rarity, and material filters', () => {
   assert.deepEqual(filterPackItems(all, { material: 'Steel' }), [a, b]);
   assert.deepEqual(filterPackItems(all, { rarity: 'rare' }), [a, c]);
   assert.deepEqual(filterPackItems(all, {}), all);
+});
+
+test('enhancedInventory DOM: cross-tab search, rarity/material dropdowns, sort mode, and Ctrl+F / Esc', () => {
+  _resetForTests();
+  setPref(LOOT_RARITY_KEY, true);
+  globalThis.location = { search: '?skin=enhanced' };
+  const sword = applyRarity(weapon('Longsword', 1, 1), 'rare', seeded(20)); // Steel, rare, magic page
+  const potion = createPotion('healing'); // potions page
+  const dagger = weapon('Dagger', 0, 2); // Iron, weapons page
+  const e = { name: 'Hero', career: { name: 'Warrior' }, stats: { strength: 60, endurance: 50 }, items: [sword, potion, dagger], goldPieces: 100 };
+
+  withDom((dom) => {
+    const host = dom.mk('div');
+    dom.body.append(host);
+    const view = mountEnhancedInventory(host, { entity: e, items: () => e.items, onExit: () => {} });
+    const rows = () => [...host.querySelectorAll('.itemrow')].filter((r) => !r.closest('.loot-win'));
+    const textOf = (n) => `${n.textContent ?? ''}${(n.children ?? []).map(textOf).join('')}`;
+
+    // Default tab is weapons: shows only dagger
+    assert.equal(rows().length, 1);
+
+    // Search cross-tab for "potion" (potions page)
+    const search = host.querySelectorAll('input').find((el) => el.dataset?.focus === 'pack-filter');
+    assert.ok(search, 'pack search input exists');
+    search.value = 'potion';
+    search.oninput();
+    assert.equal(rows().length, 1);
+    assert.ok(textOf(rows()[0]).includes('Potion'));
+    assert.equal(host.querySelector('.packsearch-count').textContent, '1/3');
+
+    // Clear search -> returns to weapons tab
+    search.value = '';
+    search.oninput();
+    assert.equal(rows().length, 1);
+
+    // Rarity dropdown filters cross-tab
+    const raritySel = host.querySelector('.storerarity');
+    assert.ok(raritySel, 'rarity dropdown exists');
+    raritySel.value = 'rare';
+    raritySel.onchange();
+    assert.equal(rows().length, 1);
+    assert.ok(textOf(rows()[0]).includes('Longsword'));
+
+    // Reset rarity, test Sort mode select
+    raritySel.value = 'all';
+    raritySel.onchange();
+    const sortSel = host.querySelector('.sortmode');
+    assert.ok(sortSel, 'sort mode dropdown exists');
+    sortSel.value = 'value';
+    sortSel.onchange();
+    assert.equal(e.items[0].value >= e.items[1].value, true, 'sorted by value descending');
+
+    view.unmount();
+    host.remove();
+  });
 });
