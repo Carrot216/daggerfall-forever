@@ -135,6 +135,7 @@ See [Combat Balance & Difficulty](/balance/) for full formulas, preset tables, a
 | Setting | Key / Pref | Default | Effect |
 | :--- | :--- | :---: | :--- |
 | **Status bars display** | `port:hudVitalsMode` (`hudVitalsMode`) | `Percentage` | 3-tier selector (`Percentage` \| `Current / Max` \| `Combo`) for Health, Magicka, and Fatigue on the enhanced HUD. |
+| **HUD Clock** | `feat:dff-hud-clock` (`dffHudClock`) | `On` | Shows a compact in-game time readout with a day/night icon on the HUD, full Tamriel date tooltip on free-cursor hover, and drag repositioning in HUD Layout (`Alt+U`). |
 | **Enemy Effect Icons** | `feat:dff-foe-effect-icons` (`dffFoeEffectIcons`) | `On` | Shows active spell, bleed, poison, stagger, and boss status icons with hover tooltips beneath the target enemy health bar. |
 | **Renown bar** | `port:showRenownBar` (`showRenownBar`) | `Off` | Shows or hides the Renown level and progress bar beneath the HUD vitals. |
 
