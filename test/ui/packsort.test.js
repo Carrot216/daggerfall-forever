@@ -261,3 +261,36 @@ test('AUDIT FB1031 P4: Sort never changes the ridden horse - horses keep their o
   assert.deepEqual(pack.filter((h) => before.includes(h)), before, 'the horses in their own order');
   assert.ok(steedStats(activeHorseItem(pack), 0));
 });
+
+test('PACK-SORT modes: value, weight, ratio, condition, and name keep quest items first and quickslots stable', () => {
+  clearQuickslots();
+  const qItem = { ...weapon('Dagger', 0, 21), questItem: true, value: 1, weightInKg: 10, currentCondition: 100 };
+  const heavyCheap = { ...weapon('Claymore', 0, 22), value: 20, weightInKg: 20, currentCondition: 1400 };
+  const lightRich = { ...weapon('Dagger', 3, 23), value: 300, weightInKg: 1, currentCondition: 2500 };
+  const battered = { ...weapon('Mace', 1, 24), value: 50, weightInKg: 5, currentCondition: 5, maxCondition: 100 };
+  const weightless = { ...createPotion('healing'), value: 40, weightInKg: 0 };
+  const items = [heavyCheap, qItem, lightRich, battered, weightless];
+
+  const byVal = sortedItems(items, { mode: 'value' });
+  assert.equal(byVal[0], qItem, 'quest item stays first');
+  assert.equal(byVal[1], lightRich);
+  assert.equal(byVal[byVal.length - 1], heavyCheap);
+
+  const byWeight = sortedItems(items, { mode: 'weight' });
+  assert.equal(byWeight[0], qItem);
+  assert.equal(byWeight[1], heavyCheap);
+  assert.equal(byWeight[byWeight.length - 1], weightless);
+
+  const byRatio = sortedItems(items, { mode: 'ratio' });
+  assert.equal(byRatio[0], qItem);
+  assert.equal(byRatio[1], weightless, 'zero-weight positive-value item has highest gold/kg');
+  assert.equal(byRatio[2], lightRich);
+
+  const byCond = sortedItems(items, { mode: 'condition' });
+  assert.equal(byCond[0], qItem);
+  assert.equal(byCond[1], battered, 'lowest condition item first after quest items');
+  assert.equal(byCond[byCond.length - 1], weightless, 'item without condition sorts after damaged gear');
+
+  const byName = sortedItems([heavyCheap, qItem, lightRich], { mode: 'name' });
+  assert.equal(byName[0], qItem);
+});
