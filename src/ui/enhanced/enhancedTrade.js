@@ -930,6 +930,7 @@ function tradeSearchBar(value, focusId, placeholder, onQuery) {
   input.placeholder = placeholder;
   input.value = value;
   input.dataset.focus = focusId;
+  input.setAttribute?.('data-focus', focusId);
   input.setAttribute('aria-label', placeholder);
   input.oninput = () => { onQuery(input.value); render(); };
   input.onkeydown = (e) => {
@@ -1208,16 +1209,29 @@ function render() {
 }
 
 function onKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
+  if (!box && (e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyF' || e.key?.toLowerCase?.() === 'f')) {
     const focusId = inBuy() ? 'trade-remote-search' : 'trade-local-search';
     const inp = host?.querySelector?.(`[data-focus="${focusId}"]`) ?? host?.querySelector?.('[data-focus="trade-local-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      inp.select?.();
+      return;
+    }
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === '/' && !e.repeat && !isTextEntryTarget(e.target)) {
+  if (!box && !e.repeat && !e.shiftKey && (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !isTextEntryTarget(e.target)) {
     const focusId = inBuy() ? 'trade-remote-search' : 'trade-local-search';
     const inp = host?.querySelector?.(`[data-focus="${focusId}"]`) ?? host?.querySelector?.('[data-focus="trade-local-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      return;
+    }
   }
   if (box) {
     if (box.buttons === 'YesNo') {

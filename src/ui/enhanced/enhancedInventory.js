@@ -3278,6 +3278,7 @@ function storeFilterBar(list) {
   search.value = storeFilter.query;
   search.setAttribute('aria-label', `Filter the ${String(remote.title).toLowerCase()} by name`);
   search.dataset.focus = 'store-filter';
+  search.setAttribute?.('data-focus', 'store-filter');
   search.oninput = () => { storeFilter.query = search.value; fillRemoteList(list, true); };
   search.onkeydown = (e) => {
     if (overlayAction(e) !== 'back') return;
@@ -3439,6 +3440,7 @@ function packFilterBar(listEl) {
   search.value = packFilter.query;
   search.setAttribute('aria-label', t('inventory.search.label', 'Search pack'));
   search.dataset.focus = 'pack-filter';
+  search.setAttribute?.('data-focus', 'pack-filter');
   const count = el('span', 'packsearch-count');
   const clear = el('button', 'act packsearch-clear', '×');
   clear.type = 'button';
@@ -4922,16 +4924,32 @@ function fatePickAt(id) {
   if (id) host?.querySelector?.('.fate-confirm')?.scrollIntoView?.({ block: 'nearest' });
 }
 function onKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
-    const inp = host?.querySelector?.('[data-focus="pack-filter"]') ?? host?.querySelector?.('[data-focus="store-filter"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+  const findSearchInput = () =>
+    host?.querySelector?.('[data-focus="pack-filter"], .packsearch')
+    ?? host?.querySelector?.('[data-focus="store-filter"], .storesearch');
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyF' || e.key?.toLowerCase?.() === 'f')) {
+    const inp = findSearchInput();
+    if (inp && !reforgeDoorOpen() && !dismantleEl && !targetEl) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      inp.select?.();
+      return;
+    }
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (e.key === '/' && !e.repeat) {
-    const inp = host?.querySelector?.('[data-focus="pack-filter"]') ?? host?.querySelector?.('[data-focus="store-filter"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+  if (!e.repeat && !e.shiftKey && (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide')) {
+    const inp = findSearchInput();
+    if (inp && !reforgeDoorOpen() && !dismantleEl && !targetEl) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      return;
+    }
   }
   // DROPS-AUDIT F5: Escape with the PLUS7 menu open puts the MENU away, not the pack - this handler hears the key
   // first (window capture runs before the menu's own document listener), so it answers for the menu here

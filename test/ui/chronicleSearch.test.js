@@ -84,6 +84,36 @@ test('enhancedChronicle: search filters notes, messages, and people, and Esc cle
     s2.oninput();
     assert.equal(host.querySelectorAll('.cr-entry').length, 1);
 
+    // Ctrl+F and RU-layout '/' focus Chronicle search input
+    const s3 = host.querySelector('[data-focus="chronicle-search"]');
+    assert.ok(s3, 'Chronicle search input re-rendered with data-focus');
+    let focused = false;
+    s3.focus = () => { focused = true; };
+    s3.select = () => {};
+    let prevented = false;
+    dom.win.fire('keydown', {
+      ctrlKey: true,
+      code: 'KeyF',
+      key: 'а',
+      preventDefault() { prevented = true; },
+      stopPropagation() {},
+      stopImmediatePropagation() {},
+    });
+    assert.equal(prevented, true);
+    assert.equal(focused, true, 'Ctrl+F focuses Chronicle search input');
+
+    focused = false;
+    prevented = false;
+    dom.win.fire('keydown', {
+      code: 'Slash',
+      key: '.',
+      preventDefault() { prevented = true; },
+      stopPropagation() {},
+      stopImmediatePropagation() {},
+    });
+    assert.equal(prevented, true);
+    assert.equal(focused, true, 'RU-layout Slash focuses Chronicle search input');
+
     view.destroy();
     host.remove();
   });

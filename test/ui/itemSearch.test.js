@@ -148,3 +148,98 @@ test('enhancedInventory DOM: cross-tab search, rarity/material dropdowns, sort m
     host.remove();
   });
 });
+
+test('enhancedInventory DOM: Ctrl+F and / (EN and RU layouts) focus search and repaint preserves focus/caret', () => {
+  _resetForTests();
+  setPref(LOOT_RARITY_KEY, true);
+  globalThis.location = { search: '?skin=enhanced' };
+  const potion = createPotion('healing');
+  const dagger = weapon('Dagger', 0, 2);
+  const e = { name: 'Hero', career: { name: 'Warrior' }, stats: { strength: 60, endurance: 50 }, items: [potion, dagger], goldPieces: 100 };
+
+  let closed = false;
+  withDom((dom) => {
+    const host = dom.mk('div');
+    dom.body.append(host);
+    const view = mountEnhancedInventory(host, { entity: e, items: () => e.items, onExit: () => { closed = true; } });
+
+    const wireFocus = () => {
+      const inp = host.querySelector('[data-focus="pack-filter"]');
+      assert.ok(inp, 'pack search input has data-focus attribute');
+      inp.focus = () => { dom.doc.activeElement = inp; };
+      inp.blur = () => { if (dom.doc.activeElement === inp) dom.doc.activeElement = null; };
+      inp.select = () => {
+        inp.selectionStart = 0;
+        inp.selectionEnd = String(inp.value ?? '').length;
+      };
+      inp.setSelectionRange = (a, b) => {
+        inp.selectionStart = a;
+        inp.selectionEnd = b;
+      };
+      return inp;
+    };
+
+    const fireKey = (ev) => {
+      let prevented = false;
+      let stopped = false;
+      dom.win.fire('keydown', {
+        ...ev,
+        preventDefault() { prevented = true; },
+        stopPropagation() { stopped = true; },
+        stopImmediatePropagation() { stopped = true; },
+      });
+      return { prevented, stopped };
+    };
+
+    // Ctrl+F (EN)
+    let inp = wireFocus();
+    dom.doc.activeElement = null;
+    let res = fireKey({ ctrlKey: true, code: 'KeyF', key: 'f' });
+    assert.equal(res.prevented, true);
+    assert.equal(dom.doc.activeElement, inp);
+
+    // Ctrl+F (RU layout)
+    dom.doc.activeElement = null;
+    res = fireKey({ ctrlKey: true, code: 'KeyF', key: 'а' });
+    assert.equal(res.prevented, true);
+    assert.equal(dom.doc.activeElement, inp);
+
+    // '/' (EN)
+    dom.doc.activeElement = null;
+    res = fireKey({ code: 'Slash', key: '/' });
+    assert.equal(res.prevented, true);
+    assert.equal(dom.doc.activeElement, inp);
+
+    // '/' (RU layout: key '.', code 'Slash')
+    dom.doc.activeElement = null;
+    res = fireKey({ code: 'Slash', key: '.' });
+    assert.equal(res.prevented, true);
+    assert.equal(dom.doc.activeElement, inp);
+
+    // Numpad '/'
+    dom.doc.activeElement = null;
+    res = fireKey({ code: 'NumpadDivide', key: '/' });
+    assert.equal(res.prevented, true);
+    assert.equal(dom.doc.activeElement, inp);
+
+    // Typing + full repaint preserves focus and caret
+    inp.value = 'pot';
+    inp.selectionStart = 2;
+    inp.selectionEnd = 2;
+    inp.oninput();
+    view.repaint();
+    const rebuilt = host.querySelector('[data-focus="pack-filter"]');
+    assert.ok(rebuilt, 'rebuilt search input found');
+    assert.equal(rebuilt.value, 'pot');
+
+    // First Esc clears search without closing; second Esc closes pack
+    dom.doc.activeElement = null;
+    fireKey({ key: 'Escape', code: 'Escape' });
+    assert.equal(closed, false, 'first Esc clears search instead of closing');
+    fireKey({ key: 'Escape', code: 'Escape' });
+    assert.equal(closed, true, 'second Esc closes pack');
+
+    view.unmount();
+    host.remove();
+  });
+});

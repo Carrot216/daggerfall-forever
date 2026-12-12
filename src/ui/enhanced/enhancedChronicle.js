@@ -440,6 +440,7 @@ function paint() {
     sIn.placeholder = t('chronicle.search.placeholder', 'Search entries...');
     sIn.value = searchQuery;
     sIn.dataset.focus = 'chronicle-search';
+    sIn.setAttribute?.('data-focus', 'chronicle-search');
     sIn.setAttribute('aria-label', t('chronicle.search.placeholder', 'Search entries...'));
     sIn.oninput = () => {
       searchQuery = sIn.value;
@@ -909,10 +910,11 @@ function paint() {
 }
 
 function onKey(e) {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyF' || e.key?.toLowerCase?.() === 'f')) {
     const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
     if (inp) {
       e.preventDefault();
+      e.stopImmediatePropagation?.();
       e.stopPropagation();
       inp.focus?.({ preventScroll: true });
       inp.select?.();
@@ -922,10 +924,11 @@ function onKey(e) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-  if (e.key === '/' && !e.repeat) {
+  if (!e.repeat && !e.shiftKey && (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide')) {
     const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
     if (inp) {
       e.preventDefault();
+      e.stopImmediatePropagation?.();
       e.stopPropagation();
       inp.focus?.({ preventScroll: true });
       return;

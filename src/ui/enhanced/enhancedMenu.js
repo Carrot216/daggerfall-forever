@@ -6392,6 +6392,7 @@ function pauseQuests(body) {
   qInput.placeholder = t('pause.journal.searchPlaceholder', 'Search quests...');
   qInput.value = pauseQuestQuery;
   qInput.dataset.focus = 'pause-quests-search';
+  qInput.setAttribute?.('data-focus', 'pause-quests-search');
   qInput.setAttribute('aria-label', t('pause.journal.searchPlaceholder', 'Search quests...'));
   qInput.oninput = () => { pauseQuestQuery = qInput.value; render(); };
   qInput.onkeydown = (e) => {
@@ -6964,9 +6965,16 @@ function onKey(e) {
   // (ui/charSheetDoor.js). The chord refusal stands below, for every
   // key that is NOT the pause action's.
   if (e.metaKey) return;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF' && mode === 'pause' && pauseTab === 'quests' && !release) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyF' || e.key?.toLowerCase?.() === 'f') && mode === 'pause' && pauseTab === 'quests' && !release) {
     const inp = app?.querySelector?.('[data-focus="pause-quests-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      inp.select?.();
+      return;
+    }
   }
   // MWFIX: ...AND SO DOES THE ONE ABOVE THIS. The law three paragraphs
   // down - a modal overlay owns its input - cuts both ways: this
@@ -6994,9 +7002,15 @@ function onKey(e) {
   // as the notice and arena windows let it (noticeWindow.js): `/bug` lands the focus in the report form, and its Escape
   // had done nothing at all
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && !(e.key === 'Escape' && t.closest?.('.px-postwin'))) return;
-  if (e.key === '/' && !e.repeat && !release && mode === 'pause' && pauseTab === 'quests') {
+  if (!e.repeat && !e.shiftKey && (e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide') && !release && mode === 'pause' && pauseTab === 'quests') {
     const inp = app?.querySelector?.('[data-focus="pause-quests-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopImmediatePropagation?.();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      return;
+    }
   }
   // DISC28-A (EvoAva, Discord: "If you change the default pause key binding from escape to anything else, it allows you
   // to open pause menu with that key binding, but not close it"): the table above maps the LITERAL Escape to back, and
