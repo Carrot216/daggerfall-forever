@@ -66,6 +66,7 @@ import { isSummoned, carriedWeight, totalWeight, transferAll, addItem } from '..
 import { isFurnishing } from '../../systems/decor/decorFurnish.js';   // DECOR2b: furniture is delivered, never carried
 import { lockRefuses, lockedText } from '../../systems/item/itemLock.js';   // LOCK1: a locked piece is not for sale
 import { isJunk } from '../../systems/item/itemJunk.js';   // LOOT18: Sell junk
+import { itemMatchesQuery } from '../../systems/item/itemSearch.js';
 import { holdOut } from '../../systems/item/heldOut.js';   // RPT1026-ITEMS HELD-OUT: the staged lot rides every save while the counter stands
 import { isBound, boundText } from '../../systems/item/itemBound.js';   // SS4: nor a bound one - a Sigil Stone, the Broker's wares
 import { getBool } from '../../systems/settings/settings.js';   // UXB1-K: InstantRepairs - no clock to count down
@@ -124,6 +125,8 @@ let deps = {};      // the hooks bag, nativeTrade.js's own shape
 let onExit = () => {};
 let mode = 'Buy';
 let tab = 'weapons';
+let localQuery = '';
+let remoteQuery = '';
 let basket = [];    // Buy mode's staged lot (shown in the LOCAL column)
 let staged = [];    // every other mode's staged lot (shown in the REMOTE column)
 let usingWagon = false;
@@ -178,14 +181,30 @@ function stagedForCost() {
 function localList() {
   const equipped = deps.isEquipped ?? (() => false);
   const held = new Set(remoteItems());   // TRADE-VIRT: asked once a piece of the pack - a Set, not a walk of the lot each
-  const onTab = (it) => tabAccepts(it, tab);
+  const q = localQuery.trim();
+  const onTab = (it) => (q ? true : tabAccepts(it, tab));
   const pack = (deps.packItems?.() ?? []).filter((it) => !equipped(it) && localListAccepts(mode, it, {
     accepts: deps.accepts, enchanted: deps.enchanted,
   }) && onTab(it) && !held.has(it));
-  return inBuy() ? [...basket.filter((it) => !equipped(it) && onTab(it)), ...pack] : pack;
+  const combined = inBuy() ? [...basket.filter((it) => !equipped(it) && onTab(it)), ...pack] : pack;
+  if (!q) return combined;
+  return combined.filter((it) => itemMatchesQuery(it, q, {
+    nameOf: (x) => itemLine(x, deps.entity).name,
+    entity: deps.entity,
+    getQuest: deps.getQuest ?? null,
+  }));
 }
 function remoteList() {
-  if (inBuy()) return deps.shelfItems?.() ?? [];
+  if (inBuy()) {
+    const shelf = deps.shelfItems?.() ?? [];
+    const q = remoteQuery.trim();
+    if (!q) return shelf;
+    return shelf.filter((it) => itemMatchesQuery(it, q, {
+      nameOf: (x) => itemLine(x, deps.entity).name,
+      entity: deps.entity,
+      getQuest: deps.getQuest ?? null,
+    }));
+  }
   if (mode === 'Repair') return deps.repairItems?.() ?? remoteItems();
   return staged;
 }
@@ -697,6 +716,43 @@ function sellJunk() {
   return laid;
 }
 
+/** Repair all / Identify all: stages every eligible unequipped pack item across all tabs and opens the standard confirm. */
+function bulkEligibleForMode() {
+  if (mode !== 'Repair' && mode !== 'Identify') return [];
+  const equipped = deps.isEquipped ?? (() => false);
+  const held = new Set(remoteItems());
+  const guards = {
+    allowMagicRepairs: deps.allowMagicRepairs ?? false,
+    ...sellGuardOf(deps.entity),
+  };
+  return (deps.packItems?.() ?? []).filter((item) => {
+    if (!item || equipped(item) || held.has(item)) return false;
+    if (!localListAccepts(mode, item, { accepts: deps.accepts, enchanted: deps.enchanted })) return false;
+    if (isSummoned(item) || questTransferRefused(item, { fromLocal: true, toWagon: false, getQuest: deps.getQuest ?? null, trade: true })) return false;
+    if (mode === 'Repair') {
+      const maxC = item.maxCondition ?? 0;
+      if (maxC > 0 && (item.currentCondition ?? maxC) >= maxC) return false;
+    }
+    const d = localClickDecision(mode, item, guards);
+    return d.kind === 'stage';
+  });
+}
+function stageAllForMode() {
+  const list = bulkEligibleForMode();
+  let laid = 0;
+  for (const item of list) {
+    clearLightSourceOnLeave(item, deps.entity, true);
+    move(item, deps.packItems(), remoteItems());
+    laid++;
+  }
+  selected = null;
+  if (!laid) { render(); return 0; }
+  playTransferSound();
+  modeAction();
+  render();
+  return laid;
+}
+
 /** The footer's one primary button, doing whichever of its jobs the
  *  moment calls for: a quick-sell candidate sells it outright; any
  *  other pending selection (a single click's tooltip, not yet moved)
@@ -866,6 +922,32 @@ function itemRow(item, from) {
   return row;
 }
 
+function tradeSearchBar(value, focusId, placeholder, onQuery) {
+  const bar = el('div', 'trade-search');
+  const input = el('input', 'storesearch');
+  input.type = 'search';
+  input.maxLength = 60;
+  input.placeholder = placeholder;
+  input.value = value;
+  input.dataset.focus = focusId;
+  input.setAttribute('aria-label', placeholder);
+  input.oninput = () => { onQuery(input.value); render(); };
+  input.onkeydown = (e) => {
+    if (overlayAction(e) !== 'back') return;
+    e.preventDefault(); e.stopPropagation();
+    if (input.value) { input.value = ''; onQuery(''); render(); } else input.blur?.();
+  };
+  bar.append(input);
+  if (value) {
+    const clr = el('button', 'act packsearch-clear', '×');
+    clr.type = 'button';
+    clr.setAttribute('aria-label', t('trade.search.clear', 'Clear search'));
+    clr.onclick = () => { onQuery(''); render(); host?.querySelector?.(`[data-focus="${focusId}"]`)?.focus?.({ preventScroll: true }); };
+    bar.append(clr);
+  }
+  return bar;
+}
+
 function localCol() {
   const col = el('section', 'packcol');
   const items = localList();
@@ -875,16 +957,17 @@ function localCol() {
   who.append(el('h3', null, t('trade.counter.ownHead', TRADE_OWN_HEAD)), el('p', 'meta', tradeCountText(items.length)));
   head.append(who);
   col.append(head);
-  const tabsEl = el('div', 'packtabs');
+  col.append(tradeSearchBar(localQuery, 'trade-local-search', t('trade.search.pack', 'Search pack...'), (v) => { localQuery = v; }));
+  const tabsEl = el('div', `packtabs${localQuery.trim() ? ' filtering' : ''}`);
   for (const t of TABS) {
     const b = el('button', `packtab${t === tab ? ' on' : ''}`, TAB_LABEL[t]);
-    b.onclick = () => setTab(t);
+    b.onclick = () => { localQuery = ''; setTab(t); };
     tabsEl.append(b);
   }
   col.append(tabsEl);
   const list = el('div', 'remotelist');
   col.append(list);
-  if (!items.length) list.append(el('p', 'packempty', 'Nothing here fits this page.'));
+  if (!items.length) list.append(el('p', 'packempty', localQuery.trim() ? t('trade.search.empty', 'Nothing matches your search.') : 'Nothing here fits this page.'));
   else keepList(virtualRows(list, items, (it) => itemRow(it, 'local'), { onAim: rowsMoved, sizes: sizesOf(`local:${tradeView}`) }));   // TRADE-VIRT: a long pack draws the rows on screen
   return col;
 }
@@ -905,9 +988,10 @@ function remoteCol() {
   who.append(el('p', 'meta', tradeCountText(items.length)));
   head.append(who);
   col.append(head);
+  if (inBuy()) col.append(tradeSearchBar(remoteQuery, 'trade-remote-search', t('trade.search.shelf', 'Search shelf...'), (v) => { remoteQuery = v; }));
   const list = el('div', 'remotelist');
   col.append(list);
-  if (!items.length) list.append(el('p', 'packempty', 'Nothing staged yet.'));
+  if (!items.length) list.append(el('p', 'packempty', inBuy() && remoteQuery.trim() ? t('trade.search.empty', 'Nothing matches your search.') : 'Nothing staged yet.'));
   else keepList(virtualRows(list, items, (it) => itemRow(it, 'remote'), { onAim: rowsMoved, sizes: sizesOf(`remote:${tradeView}`) }));   // TRADE-VIRT: and a long shelf
   return col;
 }
@@ -1004,6 +1088,15 @@ function footer() {
     j.onclick = sellJunk;
     bar.append(j);
   }
+  const bulkList = bulkEligibleForMode();
+  if (bulkList.length) {
+    const label = mode === 'Repair'
+      ? t('trade.counter.repairAll', 'Repair all ({n})', { n: bulkList.length })
+      : t('trade.counter.identifyAll', 'Identify all ({n})', { n: bulkList.length });
+    const bulkBtn = el('button', 'act trade-bulk', label);
+    bulkBtn.onclick = stageAllForMode;
+    bar.append(bulkBtn);
+  }
   const clearBtn = el('button', 'act', 'Clear');
   clearBtn.onclick = () => { clear(); render(); };
   bar.append(clearBtn);
@@ -1051,6 +1144,10 @@ function render() {
   // without this a click halfway down a long shelf snapped the view
   // back to its top every time.
   const prevScroll = Array.from(host.querySelectorAll('.packcol')).map((c) => c.scrollTop);
+  const active = host?.ownerDocument?.activeElement ?? globalThis.document?.activeElement;
+  const keptFocus = active?.dataset?.focus && host.contains?.(active)
+    ? { id: active.dataset.focus, at: typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null }
+    : null;
   repairEst = repairEstimatesNow();   // UXB1-K: one scheduler pass for every row this paint draws
   dropLists();   // TRADE-VIRT: the old DOM's windows and waiting tiles go with it
   tiles.clear();
@@ -1099,12 +1196,29 @@ function render() {
   syncLists({ draw: false });   // TRADE-VIRT: the long lists measured and their spacers stood, so the scroll given back is the whole list's
   host.querySelectorAll('.packcol').forEach((c, i) => { if (prevScroll[i] != null) c.scrollTop = prevScroll[i]; });
   syncLists();   // and the rows at that scroll drawn
+  if (keptFocus) {
+    const s = host.querySelector?.(`[data-focus="${keptFocus.id}"]`);
+    if (s) {
+      s.focus?.({ preventScroll: true });
+      if (keptFocus.at) { try { s.setSelectionRange(keptFocus.at[0], keptFocus.at[1]); } catch { /* ignore */ } }
+    }
+  }
   unregisterOutside();
   unregisterOutside = closeOnOutsideTap(shell, '.px-win', () => { if (!box) close(); });
 }
 
 function onKey(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
+    const focusId = inBuy() ? 'trade-remote-search' : 'trade-local-search';
+    const inp = host?.querySelector?.(`[data-focus="${focusId}"]`) ?? host?.querySelector?.('[data-focus="trade-local-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '/' && !e.repeat && !isTextEntryTarget(e.target)) {
+    const focusId = inBuy() ? 'trade-remote-search' : 'trade-local-search';
+    const inp = host?.querySelector?.(`[data-focus="${focusId}"]`) ?? host?.querySelector?.('[data-focus="trade-local-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+  }
   if (box) {
     if (box.buttons === 'YesNo') {
       if (e.code === 'KeyY') { e.preventDefault(); dismissBox(true); }
@@ -1112,11 +1226,16 @@ function onKey(e) {
     } else if (overlayAction(e) === 'back' || e.key === 'Enter') { e.preventDefault(); dismissBox(false); }
     return;
   }
-  if (overlayAction(e) === 'back') { e.preventDefault(); close(); return; }
+  if (overlayAction(e) === 'back') {
+    e.preventDefault();
+    if (localQuery || remoteQuery) { localQuery = ''; remoteQuery = ''; render(); return; }
+    close();
+    return;
+  }
   // DISC25-F: Enter in the how-many field is the popup's Return - it moves the selected item with that count, not
   // the whole lot's confirm
   if (e.key === 'Enter' && isTextEntryTarget(e.target) && e.target.closest?.('.qtyfield') && selected) { e.preventDefault(); transferSelected(); render(); return; }
-  if (e.key === 'Enter') { e.preventDefault(); modeAction(); }
+  if (e.key === 'Enter' && !isTextEntryTarget(e.target)) { e.preventDefault(); modeAction(); }
 }
 
 /**
@@ -1132,6 +1251,8 @@ export function mountEnhancedTrade(hostEl, hooks = {}) {
   deps = hooks;
   mode = hooks.mode ?? 'Buy';
   tab = initialTradeTab(mode);
+  localQuery = '';
+  remoteQuery = '';
   basket = [];
   staged = [];
   usingWagon = false;
@@ -1170,6 +1291,8 @@ export function mountEnhancedTrade(hostEl, hooks = {}) {
       staged = [];
       box = null;
       selected = null;
+      localQuery = '';
+      remoteQuery = '';
     },
   };
 }

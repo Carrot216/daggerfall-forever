@@ -4297,6 +4297,10 @@ ${paceControlsCss('tview')}
 .trade-shell .trade-fig:first-child b { color: rgb(243,239,44); }
 .trade-shell .trade-steal { margin-right: 18px; }
 .trade-shell .trade-ownhead { margin-bottom: 8px; }
+.trade-shell .trade-search { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.trade-shell .trade-search .storesearch { flex: 1 1 auto; min-width: 0; }
+.trade-shell .packtabs.filtering .packtab { opacity: 0.65; }
+.trade-shell .packtabs.filtering .packtab:hover { opacity: 1; }
 /* MENU-ORDER: a row's own price; the lists as lines or as pictures - the header's switch */
 .trade-shell .itemprice { flex: 0 0 auto; margin-left: 12px; font-size: 13px; color: rgb(243,239,44); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .trade-shell .trade-view { display: flex; gap: 4px; justify-self: start; }
