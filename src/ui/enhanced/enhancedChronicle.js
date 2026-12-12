@@ -441,18 +441,32 @@ function paint() {
     sIn.value = searchQuery;
     sIn.dataset.focus = 'chronicle-search';
     sIn.setAttribute('aria-label', t('chronicle.search.placeholder', 'Search entries...'));
-    sIn.oninput = () => { searchQuery = sIn.value; render(); };
+    sIn.oninput = () => {
+      searchQuery = sIn.value;
+      render();
+    };
     sIn.onkeydown = (e) => {
       if (overlayAction(e) !== 'back') return;
-      e.preventDefault(); e.stopPropagation();
-      if (sIn.value) { sIn.value = ''; searchQuery = ''; render(); } else sIn.blur?.();
+      e.preventDefault();
+      e.stopPropagation();
+      if (sIn.value) {
+        sIn.value = '';
+        searchQuery = '';
+        render();
+      } else {
+        sIn.blur?.();
+      }
     };
     sBar.append(sIn);
     if (searchQuery) {
       const clr = el('button', 'act packsearch-clear', '×');
       clr.type = 'button';
       clr.setAttribute('aria-label', t('chronicle.search.clear', 'Clear search'));
-      clr.onclick = () => { searchQuery = ''; render(); host?.querySelector?.('[data-focus="chronicle-search"]')?.focus?.({ preventScroll: true }); };
+      clr.onclick = () => {
+        searchQuery = '';
+        render();
+        host?.querySelector?.('[data-focus="chronicle-search"]')?.focus?.({ preventScroll: true });
+      };
       sBar.append(clr);
     }
     detail.append(sBar);
@@ -883,7 +897,11 @@ function paint() {
     const sIn = host.querySelector?.('[data-focus="chronicle-search"]');
     if (sIn) {
       sIn.focus?.({ preventScroll: true });
-      if (keptSearch.at) { try { sIn.setSelectionRange(keptSearch.at[0], keptSearch.at[1]); } catch { /* ignore */ } }
+      if (keptSearch.at) {
+        try {
+          sIn.setSelectionRange(keptSearch.at[0], keptSearch.at[1]);
+        } catch { /* ignore */ }
+      }
     }
   }
   closeOnOutsideTap(shell, '.px-win', () => onExit()); // OT1 (Mac: a tap outside the window closes it)
@@ -893,14 +911,25 @@ function paint() {
 function onKey(e) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
     const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      inp.select?.();
+      return;
+    }
   }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (e.key === '/' && !e.repeat) {
     const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
-    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+    if (inp) {
+      e.preventDefault();
+      e.stopPropagation();
+      inp.focus?.({ preventScroll: true });
+      return;
+    }
   }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
@@ -941,7 +970,11 @@ function onKey(e) {
   if (overlayAction(e) !== 'back') return;
   e.preventDefault();
   e.stopPropagation();
-  if (searchQuery) { searchQuery = ''; render(); return; }
+  if (searchQuery) {
+    searchQuery = '';
+    render();
+    return;
+  }
   onExit();
 }
 

@@ -21,7 +21,7 @@ import { PACK_PAGES, pageOf } from '../../ui/packPages.js';
 import { storeRarityAccepts, storeMaterialAccepts } from '../../ui/storeFilter.js';
 import { t } from '../textManager.js';
 
-const PAGE_LABELS = new Map(PACK_PAGES);
+const PAGE_LABELS = new Map(PACK_PAGES.map(([k, v]) => [k, v]));
 const MAX_QUERY_LEN = 60;
 
 /**

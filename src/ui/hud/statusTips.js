@@ -611,7 +611,9 @@ export function hotbarSlotTip(viewEntry, entity = null) {
     if (isEnchanted(it) && !itemIsIdentified(it)) {
       lines.push(t('inventory.search.tagUnidentified', 'Unidentified'));
     } else if (isEnchanted(it)) {
-      try { lines.push(...magicPowersLines(it, { identified: true }).slice(0, 4)); } catch { /* ignore */ }
+      try {
+        lines.push(...magicPowersLines(it, { identified: true }).slice(0, 4));
+      } catch { /* ignore */ }
     }
     lines.push(...alchemyBottleLines(it).slice(0, 4));
     lines.push(...weaponPoisonLines(it).slice(0, 4));
