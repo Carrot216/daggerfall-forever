@@ -11,10 +11,10 @@ Daggerfall Forever ships with **14 bundled mods** in `mods/examples/` (automatic
 
 ---
 
-## 2. `apothecary-elixirs` (JSON Potion Recipes)
-* **Files:** `manifest.json`, `potions.json`
-* **What it does:** Adds two new brewable potions: **Pure Vigor Elixir** (price `95`, magnitude `40–80`) and **Frostward Cordial** (price `85`, `100%` base chance).
-* **How it works:** Declares `"data": { "potions": "potions.json" }`. On sync, `overridePotionRecipes` registers them into the alchemy table.
+## 2. `apothecary-elixirs` (JSON Potion Recipes & Custom Ingredients)
+* **Files:** `manifest.json`, `potions.json`, `ingredients.json`
+* **What it does:** Adds two new brewable potions (**Pure Vigor Elixir**, price `95`, magnitude `40–80`; **Frostward Cordial**, price `85`, `100%` base chance) plus three custom tinted alchemy ingredients stocked by Alchemists: **Moonshadow Blossom** (`#9301`), **Embercap Shroom** (`#9302`), and **Frostglass Salt** (`#9303`).
+* **How it works:** Declares `"data": { "potions": "potions.json", "ingredients": "ingredients.json" }`. On sync, `overridePotionRecipes` registers the recipes and `modDataSync.js` registers the ingredients with runtime `iconTint` textures for Effect-Based Alchemy.
 
 ---
 

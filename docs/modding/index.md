@@ -11,6 +11,8 @@ Native mods live in `<userData>/Mods/<modId>/` in the packaged desktop app (or `
 * **Data-Driven JSON Overrides & Content (`data` in `manifest.json`):**
   * `combat` (`combat.json`) - Tune armor-class fatigue multipliers (`heavyArmorFatigueMultiplier`, `mediumArmorFatigueMultiplier`, `lightArmorFatigueMultiplier`).
   * `potions` (`potions.json`) - Add or override alchemy potion recipes (ingredients, effect IDs, price, texture record, magnitude/chance settings).
+  * `ingredients` (`ingredients.json`) - Register custom alchemy ingredients (`index >= 9000`) with 4 discoverable effects, shop stocking (`shops`, `stockCount`), `powerMult`, and runtime `iconTint` texture derivation.
+  * `alchemyEffects` (`alchemyEffects.json`) - Define custom alchemy effects for effect-based mixing.
   * `materials` (`materials.json`) - Customize weapon/armor material scaling (`Iron` through `Daedric`: damage, swing speed, undead/werecreature multipliers, strength requirements).
   * `quality` (`quality.json`) - Define craftsmanship quality tiers (e.g., `crude` to `masterwork`) with damage, armor, condition, price, and spawn weight modifiers.
   * `items` (`items.json`) - Register new custom item templates (`index >= 9000`) with localized names, Info lore, weight, price, and icons.

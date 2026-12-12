@@ -8,7 +8,7 @@ Daggerfall Forever introduces the **Custom Skills Framework (CSF)** — an exten
 
 ### Dual-Key Architecture & Save Safety
 * **Vanilla Skills (`0..34`):** Remain untouched in `entity.skills[]` and `entity.skillUses[]` for 100% compatibility with classic saves and formulas.
-* **Custom Skills (`"modId:slug"`):** Stored separately in `entity.customSkills[id] = { value, uses, recentlyRaised }`. Built-in DFF skills use the `dff:` namespace (e.g., `dff:light_armor`, `dff:chronomancy`, `dff:conjuration`), while mods use their own `modId` (e.g., `blood-magic:hemomancy`).
+* **Custom Skills (`"modId:slug"`):** Stored separately in `entity.customSkills[id] = { value, uses, recentlyRaised }`. Built-in DFF skills use the `dff:` namespace (e.g., `dff:light_armor`, `dff:chronomancy`, `dff:conjuration`, `dff:alchemy`), while mods use their own `modId` (e.g., `blood-magic:hemomancy`).
 * **Full Engine Integration:** Registered custom skills automatically participate in:
   * **Character Creation:** Selectable in Primary, Major, Minor, and Miscellaneous skill pools (when `chargen: true`).
   * **Advancement & Master Skills:** Classic and Oblivion-style leveling, `levelUpSkillSum`, guild training (`trainSkill`), and Master Skills (`100 → 200`).
@@ -32,6 +32,8 @@ Daggerfall Forever introduces the **Custom Skills Framework (CSF)** — an exten
 | **Spell Tomes** | Collectible Spell Scrolls/Tomes (`dffSpellTomes`) | **On** | **Settings → DFF → Custom Skills** *(live-toggleable)* |
 | **Skill Books** | Scholarly Study (`dffSkillBooks`) | **Balanced** | **Settings → DFF → Custom Skills** *(live-toggleable)* |
 | **Skill Book Hints** | Tooltip/Shelf Discipline Tags (`dffSkillBookHints`) | **Show Skill & Tier** | **Settings → DFF → Custom Skills** *(live-toggleable)* |
+| **Effect-Based Alchemy** | 4-Effect Mixing & Weapon Poisons (`skyrimAlchemy`) | **On** | **Settings → DFF → Alchemy** *(live-toggleable)* |
+| **Alchemy Progression** | Built-in `dff:alchemy` vs `Herbalism + Provisioning` (`alchemyProgression`) | **Alchemy Skill (CSF)** | **Settings → DFF → Alchemy** *(live-toggleable)* |
 | **Blood Magic / Hemomancy** (`blood-magic:hemomancy`) | **Bundled External Mod** (`mods/examples/blood-magic/`) | **Disabled** | **Main Menu → Mods** (`Blood Magic` + **⚙ Settings**) |
 
 > [!NOTE]
@@ -242,3 +244,18 @@ When **Armor Skills** (`dffArmorSkills`) is enabled under **Settings → DFF →
 * **Three Tiers & Hybrid Gains:** Each skill spans **Tier I Primer** (up to `45`), **Tier II Treatise** (up to `75`), and **Tier III Master Codex** (up to `95`). Studying a unique book once grants practical insight (or direct points for the 9 Languages) plus a permanent learning-speed bonus (`+5%/book` below `100`, `+2%/book` for `100–200` overcap, `+15%/book` for Languages) that carries excess insight across rests.
 * **Comprehension Gates & Study Discounts:** Higher tiers require matching Intelligence or skill thresholds, consume `1–3` hours and Fatigue (discounted in owned homes, libraries/guilds/temples, and when completing lore series), and block study while poisoned or near enemies.
 * **Settings:** Choose `Balanced (Insight + Rate)`, `Passive Rate Only`, `Classic Study Only`, or `Off` (`dffSkillBooks`), and toggle `Show Skill & Tier` vs. `Hide Until Opened` (`dffSkillBookHints`) for shelves and shops.
+
+---
+
+## 10. Built-In Alchemy Skill (`dff:alchemy`) & Effect-Based Alchemy
+
+**Effect-Based Alchemy** (`skyrimAlchemy`, **ON** by default under **Settings → DFF → Alchemy**) upgrades potion making into an effect-discovery and mixing loop with timed weapon poisons and optional dual progression:
+
+* **Built-In Alchemy Skill (`dff:alchemy`):**
+  * **Governing Attribute:** Intelligence (`int`) · **Category:** `misc` · **Chargen:** `true` · **Starting Value:** `5`
+  * **Trainers & Guild Rank Skill:** Mages Guild (`MagesGuild`) · **Enchantable:** `true`
+  * **Dual Progression (`alchemyProgression`):** Choose between **Alchemy Skill (CSF)** *(default)* and **Professions (Herbalism + Provisioning)** under **Settings → DFF → Alchemy**. In Professions mode, **Herbalism** governs Reagent Inspect depth, reagent conservation (`0% → 25%`), and purity bonuses (`+0% → +20%`), while **Provisioning** governs brewing potency and Potent brew odds.
+* **78 Reagents × 4 Discoverable Effects:** Every classic ingredient (`0..77`) has 4 lore-aligned effects drawn from 35 core `effects.js` entries. Mix 2–3 reagents (`+25%` triple-reagent concentration bonus), inspect reagents to reveal hidden slots, or study recipe scrolls (`learnFromRecipeScroll`).
+* **Scaling, Potent Brews & Purity:** Potency scales quadratically (`0.65x` at `0` → `1.75x` at `50` → `3.50x` at `100`, plus overcap `> 100`), Potent brew chance scales progressively (`0% → 28%` + station/Distiller bonuses), and rank `75+` **Purity** filters unwanted side effects.
+* **Timed Weapon Poisons & Dual Wield:** Negative-polarity mixes craft timed weapon/bow coatings (`45–105s` + Brewer/Potent bonuses, excluding Hand Wraps and firearms). Coating honors `Tactical Consumables` (`1.3s` in combat), auto-selects or prompts in Dual Wield, freezes during Tactical Pause (`F1`), evaporates on Rest/Fast Travel, and shows a live HUD status chip.
+* **Console & Modding:** Use `alch <give|reveal|reset|stats|prof <provisioning|herbalism> <0..100>>` for QA, and add custom ingredients (`ingredients.json` with runtime `iconTint`) or `alchemyEffects.json` via Mod API v2.

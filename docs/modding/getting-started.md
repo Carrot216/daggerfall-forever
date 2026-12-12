@@ -68,13 +68,15 @@ Every mod must declare a `manifest.json` at its root:
 | `description` | No | Summary displayed in the Mod Manager. |
 | `enabled` | No | Default enabled state (`true` or `false`). |
 | `locales` | No | Relative path to an autonomous `locales.json` mapping language codes (`en`, `ru`, `de`, `ja`, etc.) to `{ key: text }`. |
-| `data` | No | Map of data categories (`combat`, `potions`, `materials`, `quality`, `items`, `spells`, `legendaries`) to relative JSON paths. |
+| `data` | No | Map of data categories (`combat`, `potions`, `ingredients`, `alchemyEffects`, `materials`, `quality`, `items`, `spells`, `legendaries`) to relative JSON paths. |
 | `settings` | No | Array of Mini-MCM setting schemas (`boolean`, `number`, `select`) rendered under **⚙ Settings** in the Mod Manager. |
 | `entry` | No | Relative path to the JS plugin entrypoint (e.g. `"plugin.js"`). |
 
 ### Data Categories (`manifest.json → data`)
 * `combat` — `{ heavyArmorFatigueMultiplier, mediumArmorFatigueMultiplier, lightArmorFatigueMultiplier }`
 * `potions` — Array of alchemy recipe definitions.
+* `ingredients` — Array of custom alchemy ingredient definitions (`index >= 9000`, `effects` array of 4 effect keys, `shops`, `stockCount`, `powerMult`, and optional `iconTint` for runtime texture tinting).
+* `alchemyEffects` — Array of custom alchemy effect definitions for effect-based mixing.
 * `materials` — Material weapon/armor scaling overrides (`Iron`..`Daedric`).
 * `quality` — Craftsmanship tiers (`crude`..`masterwork`).
 * `items` — Array of custom item templates. **Custom `index` must be an integer `>= 9000`** (indices `< 9000` are reserved for vanilla and built-in DFF items and will be skipped). Supports `nameKey` and `loreKey`.
