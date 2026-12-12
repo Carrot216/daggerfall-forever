@@ -53,6 +53,7 @@ let unlistenKeys = () => {};
 let onExit = () => {};
 let section = 'notes';
 let draft = ''; // PX24b: the note being written, kept across renders
+let searchQuery = '';
 // JOURNAL1: WHICH NOTE'S SHARE IS OPEN (its notebook index, or null), and what the last share said - a reading
 // position like a fold: kept across renders, cleared on mount.
 let sharing = null;
@@ -372,6 +373,10 @@ function render() {
 }
 
 function paint() {
+  const active = host?.ownerDocument?.activeElement ?? globalThis.document?.activeElement;
+  const keptSearch = active?.dataset?.focus === 'chronicle-search' && host?.contains?.(active)
+    ? { at: typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null }
+    : null;
   host.innerHTML = '';
   const model = chronicleModel(deps);
   const counts = {
@@ -420,17 +425,55 @@ function paint() {
   title.append(el('span', 'px-qwing'), el('h3', null, label), el('span', 'px-qwing px-flip'));
   detail.append(title);
 
+  const qTokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchesTokens = (...parts) => {
+    if (!qTokens.length) return true;
+    const hay = parts.filter(Boolean).join(' ').toLowerCase();
+    for (let k = 0; k < qTokens.length; k++) if (!hay.includes(qTokens[k])) return false;
+    return true;
+  };
+  if (section !== 'history') {
+    const sBar = el('div', 'cr-search');
+    const sIn = el('input', 'storesearch');
+    sIn.type = 'search';
+    sIn.maxLength = 60;
+    sIn.placeholder = t('chronicle.search.placeholder', 'Search entries...');
+    sIn.value = searchQuery;
+    sIn.dataset.focus = 'chronicle-search';
+    sIn.setAttribute('aria-label', t('chronicle.search.placeholder', 'Search entries...'));
+    sIn.oninput = () => { searchQuery = sIn.value; render(); };
+    sIn.onkeydown = (e) => {
+      if (overlayAction(e) !== 'back') return;
+      e.preventDefault(); e.stopPropagation();
+      if (sIn.value) { sIn.value = ''; searchQuery = ''; render(); } else sIn.blur?.();
+    };
+    sBar.append(sIn);
+    if (searchQuery) {
+      const clr = el('button', 'act packsearch-clear', '×');
+      clr.type = 'button';
+      clr.setAttribute('aria-label', t('chronicle.search.clear', 'Clear search'));
+      clr.onclick = () => { searchQuery = ''; render(); host?.querySelector?.('[data-focus="chronicle-search"]')?.focus?.({ preventScroll: true }); };
+      sBar.append(clr);
+    }
+    detail.append(sBar);
+  }
+
   if (section === 'people') {
     // LW7c: THE PEOPLE, by standing - friends, then enemies, then the known - each a card: the name, the town, and what
     // they are to the player (the page's own words - people.js personWords: their fate, their standing, when last seen)
     const page = model.people ?? { friends: [], enemies: [], known: [] };
+    let shownPeople = 0;
     if (!counts.people) detail.append(el('p', 'px-note', 'No one knows you yet.'));
-    for (const [group, rows] of /** @type {[string, any[]][]} */ ([
+    for (const [group, rawRows] of /** @type {[string, any[]][]} */ ([
       ['Friends', page.friends],
       ['Enemies', page.enemies],
       ['Known', page.known],
     ])) {
+      const rows = qTokens.length
+        ? rawRows.filter((p) => matchesTokens(p.name, p.town, p.company, p.words))
+        : rawRows;
       if (!rows.length) continue;
+      shownPeople += rows.length;
       const line = el('div', 'sb-frame');
       line.append(el('span', 'sb-chip', `${group} \u00b7 ${rows.length}`));
       detail.append(line);
@@ -448,6 +491,9 @@ function paint() {
         box.append(card);
       }
       detail.append(box);
+    }
+    if (counts.people && qTokens.length && !shownPeople) {
+      detail.append(el('p', 'px-note', t('chronicle.search.empty', 'No entries match your search.')));
     }
     // LW13: the companies the known walk with - each its town and the members the character knows
     if (page.companies?.length) {
@@ -584,6 +630,12 @@ function paint() {
       // opened this for); notes keep the player's OWN order, because
       // they arranged them (MoveNote is a law, notebook.js:"getNotes()").
       const list = section === 'messages' ? rows.map((e, i) => ({ e, i })).reverse() : rows.map((e, i) => ({ e, i }));
+      const shownList = qTokens.length
+        ? list.filter(({ e }) => matchesTokens(e.head, e.where, e.note, ...(e.body ?? [])))
+        : list;
+      if (!shownList.length) {
+        detail.append(el('p', 'px-note', t('chronicle.search.empty', 'No entries match your search.')));
+      } else {
       // MAC-F: THE WHOLE TAB AT ONCE. Folding twelve quests one at a
       // time to see the twelve titles is the wall of text again with
       // extra clicks in it, so the section carries the same control
@@ -601,7 +653,7 @@ function paint() {
       };
       detail.append(every);
       const box = el('div', 'cr-entries');
-      for (const { e, i } of list) {
+      for (const { e, i } of shownList) {
         // MAC-F: a SHUT card says so in its own class, so the head's
         // divider can go with the body it was dividing from - a card
         // that keeps a rule under its title looks like a card whose
@@ -819,6 +871,7 @@ function paint() {
         box.append(entry);
       }
       detail.append(box);
+      }
     }
   }
   wrap.append(detail);
@@ -826,14 +879,29 @@ function paint() {
   win.append(body);
   shell.append(win);
   host.append(shell);
+  if (keptSearch) {
+    const sIn = host.querySelector?.('[data-focus="chronicle-search"]');
+    if (sIn) {
+      sIn.focus?.({ preventScroll: true });
+      if (keptSearch.at) { try { sIn.setSelectionRange(keptSearch.at[0], keptSearch.at[1]); } catch { /* ignore */ } }
+    }
+  }
   closeOnOutsideTap(shell, '.px-win', () => onExit()); // OT1 (Mac: a tap outside the window closes it)
   armClocks(); // GUIDE2: after the spans exist
 }
 
 function onKey(e) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF') {
+    const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+  }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+  if (e.key === '/' && !e.repeat) {
+    const inp = host?.querySelector?.('[data-focus="chronicle-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+  }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
     e.stopPropagation();
@@ -873,6 +941,7 @@ function onKey(e) {
   if (overlayAction(e) !== 'back') return;
   e.preventDefault();
   e.stopPropagation();
+  if (searchQuery) { searchQuery = ''; render(); return; }
   onExit();
 }
 
@@ -884,6 +953,7 @@ export function mountEnhancedChronicle(hostEl, d = {}) {
   onExit = d.onExit ?? (() => {});
   section = chronicleSections(d).some(([id]) => id === d.section) ? d.section : 'quests';
   draft = '';
+  searchQuery = '';
   sharing = null;
   shareWord = ''; // JOURNAL1: a fresh open shares nothing yet
   bountyArmed = null; // AUDIT 28 B11: an armed Abandon never outlives the visit it was armed on
@@ -901,6 +971,7 @@ export function mountEnhancedChronicle(hostEl, d = {}) {
       deps = {};
       section = 'notes';
       draft = '';
+      searchQuery = '';
       folded.clear();
       sharing = null;
       shareWord = '';

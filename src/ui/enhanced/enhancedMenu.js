@@ -516,6 +516,7 @@ let textKeyCapture = null;   // DISC28-A: a mod TextKey row waiting for its key 
 let groundTimer = null;     // PX1b: the home sky's 8fps clock - cleared by every rebuild and by unmount
 let questTimer = null;      // QT-LIVE1: the journal's once-a-second timer redraw - the same two owners
 let pauseTab = 'system';    // PX3: which tab the pause window shows - System lands on Resume/Save
+let pauseQuestQuery = '';
 let questSel = null;        // PX4: the journal's selected row - 'a:<uid>' | 'f:<index>' | null = first active
 let bountyAbandonArmed = null;   // BOUNTY1: the bounty whose Abandon was pressed once - the second press gives it up
 let journalCleanArmed = null;   // JOURNAL-CLEAN: 'f:<index>' (Remove) | 'clear' (Clear archive) pressed once - the second press acts
@@ -6380,8 +6381,57 @@ function pauseQuests(body) {
 
   const wrap = el('div', 'px-journal');
   const rail = el('div', 'px-qrail');
+  const activeSearchEl = app?.ownerDocument?.activeElement ?? globalThis.document?.activeElement;
+  const keptQuestFocus = activeSearchEl?.dataset?.focus === 'pause-quests-search' && app?.contains?.(activeSearchEl)
+    ? { at: typeof activeSearchEl.selectionStart === 'number' ? [activeSearchEl.selectionStart, activeSearchEl.selectionEnd] : null }
+    : null;
+  const qSearchBar = el('div', 'pq-search');
+  const qInput = el('input', 'storesearch');
+  qInput.type = 'search';
+  qInput.maxLength = 60;
+  qInput.placeholder = t('pause.journal.searchPlaceholder', 'Search quests...');
+  qInput.value = pauseQuestQuery;
+  qInput.dataset.focus = 'pause-quests-search';
+  qInput.setAttribute('aria-label', t('pause.journal.searchPlaceholder', 'Search quests...'));
+  qInput.oninput = () => { pauseQuestQuery = qInput.value; render(); };
+  qInput.onkeydown = (e) => {
+    if (overlayAction(e) !== 'back') return;
+    e.preventDefault(); e.stopPropagation();
+    if (qInput.value) { qInput.value = ''; pauseQuestQuery = ''; render(); } else qInput.blur?.();
+  };
+  qSearchBar.append(qInput);
+  if (pauseQuestQuery) {
+    const clr = el('button', 'act packsearch-clear', '×');
+    clr.type = 'button';
+    clr.setAttribute('aria-label', t('pause.journal.searchClear', 'Clear search'));
+    clr.onclick = () => { pauseQuestQuery = ''; render(); app?.querySelector?.('[data-focus="pause-quests-search"]')?.focus?.({ preventScroll: true }); };
+    qSearchBar.append(clr);
+  }
+  rail.append(qSearchBar);
+  if (keptQuestFocus) {
+    globalThis.requestAnimationFrame?.(() => {
+      const inp = app?.querySelector?.('[data-focus="pause-quests-search"]');
+      if (inp) {
+        inp.focus?.({ preventScroll: true });
+        if (keptQuestFocus.at) { try { inp.setSelectionRange(keptQuestFocus.at[0], keptQuestFocus.at[1]); } catch { /* ignore */ } }
+      }
+    });
+  }
+  const qToks = pauseQuestQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const qMatch = (q) => {
+    if (!qToks.length) return true;
+    const parts = [
+      questTitleOf(q.name),
+      ...(Array.isArray(q.lines) ? q.lines : []),
+      ...(Array.isArray(q.entries) ? q.entries.flat() : []),
+      q.where,
+      q.line?.title,
+    ].filter(Boolean).join(' ').toLowerCase();
+    for (let k = 0; k < qToks.length; k++) if (!parts.includes(qToks[k])) return false;
+    return true;
+  };
   const railList = (items, cls) => {
-    for (const q of items) {
+    for (const q of items.filter(qMatch)) {
       const b = el('button', `px-qrow${cls}${q.key === questSel ? ' on' : ''}`);
       b.append(el('span', 'px-c', '\u25c6'), document.createTextNode(questTitleOf(q.name)));   // PX28
       if (q.clockSeconds != null) b.append(el('span', 'px-qtimed', '\u25c6'));
@@ -6405,25 +6455,28 @@ function pauseQuests(body) {
   // the notebook's filed header keeps only the display name, so the
   // questName main/side is gone by the time a quest is filed
   // (notebook.js:"AddFinishedQuest(messages)"). Three sections is the shape the DATA has.
-  const mains = active.filter((q) => q.main);
+  const mains = active.filter((q) => q.main).filter(qMatch);
   // QL-OFFERED (2026-10-25, Lord Rumpkin: "My quest log ... has become congested"): a questline's step is its
   // line's - drawn under the line's row in Questlines, never a second time as a side quest (while the line is drawn)
   const drawnLines = new Set(lines.filter((r) => r.line).map((r) => r.line.id));
   const lineOfStep = (q) => { const at = lineStepOf(q.questName); return at && drawnLines.has(at.line.id) ? at.line.id : null; };
-  const sides = active.filter((q) => !q.main && !lineOfStep(q));
+  const sides = active.filter((q) => !q.main && !lineOfStep(q)).filter(qMatch);
+  const fOffers = offers.filter(qMatch);
+  const fLines = lines.filter(qMatch);
+  const fStory = story.filter(qMatch);
   const section = (label, items, cls, first = false) => {
     rail.append(el('div', `px-qarch${first ? ' px-qfirst' : ''}`, label));
     if (items.length) railList(items, cls);
     else rail.append(el('div', 'px-qnone', '\u2014'));
   };
   // QL3: a section only while a reward waits - a quest's choice of gear, the first thing the journal has to ask
-  if (offers.length) { rail.append(el('div', 'px-qarch px-qfirst', t('ql.journal.rewards', 'Rewards waiting'))); railList(offers, ' px-qreward'); }
-  section(t('pause.journal.main', 'Main Quests'), [...mains, ...story], '', !offers.length);
+  if (fOffers.length) { rail.append(el('div', 'px-qarch px-qfirst', t('ql.journal.rewards', 'Rewards waiting'))); railList(fOffers, ' px-qreward'); }
+  section(t('pause.journal.main', 'Main Quests'), [...mains, ...fStory], '', !fOffers.length);
   section(t('pause.journal.side', 'Side Quests'), sides, '');
   // QL12: the questlines - each row tagged with where it stands, a finished one dimmed as the archive is
-  if (lines.length) {
+  if (fLines.length) {
     rail.append(el('div', 'px-qarch', t('ql.journal.lines', 'Questlines')));
-    for (const q of lines) {
+    for (const q of fLines) {
       const state = q.line?.state ?? 'running';
       const cls = ['px-qrow', 'px-qlinerow'];
       if (state === 'done') cls.push('done');
@@ -6439,11 +6492,14 @@ function pauseQuests(body) {
   }
   // JOURNAL-CLEAN: the hidden quests, drawn only when asked for, under their own heading - and the toggle that asks,
   // which names how many are hidden so a tidied journal never looks like quests were lost.
-  if (questShowHidden && hidden.length) section(t('pause.journal.hidden', 'Hidden'), hidden, ' done');
+  const fHidden = hidden.filter(qMatch);
+  const fShelved = shelved.filter(qMatch);
+  const fFinished = finished.filter(qMatch);
+  if (questShowHidden && fHidden.length) section(t('pause.journal.hidden', 'Hidden'), fHidden, ' done');
   // QUEST-SHELF (2026-10-08, Mac: "All quests should be able to be abandoned and reclaimed"): the quests set aside, each
   // one press from coming back - a section only while there are any
-  if (shelved.length) section(t('pause.journal.abandoned', 'Abandoned'), shelved, ' done');
-  section(t('pause.journal.archived', 'Archived'), finished, ' done');
+  if (fShelved.length) section(t('pause.journal.abandoned', 'Abandoned'), fShelved, ' done');
+  section(t('pause.journal.archived', 'Archived'), fFinished, ' done');
   const railAct = (label, onclick) => {
     const b = el('button', 'px-qrow done', label);
     b.style.cssText = 'font-size:12px;margin-top:6px';
@@ -6908,6 +6964,10 @@ function onKey(e) {
   // (ui/charSheetDoor.js). The chord refusal stands below, for every
   // key that is NOT the pause action's.
   if (e.metaKey) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyF' && mode === 'pause' && pauseTab === 'quests' && !release) {
+    const inp = app?.querySelector?.('[data-focus="pause-quests-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); inp.select?.(); return; }
+  }
   // MWFIX: ...AND SO DOES THE ONE ABOVE THIS. The law three paragraphs
   // down - a modal overlay owns its input - cuts both ways: this
   // handler is on `globalThis` in CAPTURE and stops what it takes, so
@@ -6934,6 +6994,10 @@ function onKey(e) {
   // as the notice and arena windows let it (noticeWindow.js): `/bug` lands the focus in the report form, and its Escape
   // had done nothing at all
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) && !(e.key === 'Escape' && t.closest?.('.px-postwin'))) return;
+  if (e.key === '/' && !e.repeat && !release && mode === 'pause' && pauseTab === 'quests') {
+    const inp = app?.querySelector?.('[data-focus="pause-quests-search"]');
+    if (inp) { e.preventDefault(); e.stopPropagation(); inp.focus?.({ preventScroll: true }); return; }
+  }
   // DISC28-A (EvoAva, Discord: "If you change the default pause key binding from escape to anything else, it allows you
   // to open pause menu with that key binding, but not close it"): the table above maps the LITERAL Escape to back, and
   // the host opens this screen on the PAUSE ACTION - so a pause rebound to P opened it and P then meant `char:p` here,
@@ -6971,6 +7035,7 @@ function onKey(e) {
       : controlsPromptOpen() ? () => dismissControlsPrompt()   // AUDIT KB1: the Controls pane's own prompt answers No first - it never leaves the section with the staged binds
       : section !== 'home' ? () => { const from = section; go('home'); if (mode !== 'pause') focusDoor(from); }   // PX1/PX2: a section backs out to the face (AUDIT L3 L1: the keyboard on its door)
         : mode === 'pause' && pauseTab === 'growth' && stageLive() ? () => { if (!growthBack()) onAction('resume'); }   // GROWTH3: a face in the tab answers first (a confirm, unaccepted stars, full screen)
+        : mode === 'pause' && pauseTab === 'quests' && pauseQuestQuery ? () => { pauseQuestQuery = ''; render(); }
         : mode === 'pause' ? () => onAction('resume')   // Escape on the pause face resumes
           : homeLevel !== 'top' && twoQuestionDoor() ? () => { const from = homeLevel; homeLevel = 'top'; render(); focusDoor(from); }   // UI-CALM: the offline doors back out to the two questions (AUDIT L3 L1: the keyboard back on Offline)
             : null;
@@ -7088,6 +7153,7 @@ export function mountEnhancedMenu(host, {
   homeLevel = 'top';   // UI-CALM: every visit asks which world first
   if (!FORK_FLAGS.ENABLE_ONLINE_PLAY) homeLevel = 'offline';
   pauseTab = 'system';
+  pauseQuestQuery = '';
   // ...and THEN the caller's landing, if it named one. After the reset,
   // which is what keeps the reset the default rather than a thing this
   // has to work around. The tabbed window IS the pause home face, so a
