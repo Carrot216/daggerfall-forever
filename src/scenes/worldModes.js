@@ -9182,6 +9182,7 @@ export function createWorldModes(host) {
         makeEnemiesHostile: () => makeEnemiesHostile(interiorEnemyDatabase()),
         openCompanion: (rec) => !!host.openCompanionPack?.(rec),   // COMPANION-KIT: my companion's pack
         openFate: (rec) => !!host.openRevenantFate?.(rec),   // REVENANT-FATE: a beaten revenant's choice
+        openParley: (rec, ctx) => !!host.openParley?.(rec, { ...ctx, inDungeon: false, foes: interiorFoePool(), showOverlay: (w) => mountInterior(w) }),
         playerFeet: player.pos,
         nothingText: () => townTalk?.randomText?.(FOUND_NOTHING_VALUABLE_TEXT_ID) || 'You found nothing valuable.',
       }) : false);
@@ -10665,6 +10666,13 @@ export function createWorldModes(host) {
         openCompanion: (rec) => !!host.openCompanionPack?.(rec),   // COMPANION-KIT: my companion's pack, underground
         openFate: (rec) => !!host.openRevenantFate?.(rec),   // REVENANT-FATE: a beaten revenant's choice, underground
         openLiving: (rec) => !!host.openLivingDiver?.(rec),   // LW14: a company of the living world's door, underground
+        openParley: (rec, ctx) => !!host.openParley?.(rec, {
+          ...ctx,
+          inDungeon: true,
+          foes: dungeonCtx.foes,
+          dungeonInfo: dungeonCtx.getParleyGuidanceData?.() ?? null,
+          showOverlay: (w) => dungeonCtx.showOverlay(w),
+        }),
         // AUDIT 65 HP-2/HP-3: the sinks are the DUNGEON'S, not the
         // building's. DaggerfallUI.MessageBox builds on uiManager's
         // TopWindow (PlayerActivate.cs:1640/:1646 -> DaggerfallUI.cs:1328-1330)
@@ -13713,6 +13721,7 @@ export function createWorldModes(host) {
     // CSA-H: a window pushed over whatever the mode draws (X11b's slot-picker - the street's, the building's, the
     // dungeon's), and taken off it: Come Sail Away's boat cargo and variant picker open wherever the boat stands
     mountWindow: (win) => mountSpellWindow(win),
+    replaceWindow: (win) => mountServiceWindow(win),
     closeWindow: (win) => closeSpellWindow(win),
     /** WERE-FRIGHT: a beast's roar that worked (scenes/arrestFlow.js) reaches the watch called into a building as it
      *  reaches the street's - the world host's arrest flow asks through here. Answers how many ran. */

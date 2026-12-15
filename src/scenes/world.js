@@ -682,6 +682,24 @@ import { raceActivation } from '../player/activationRace.js';   // HARD2: one ho
 import { RAY_DISTANCE, DEFAULT_ACTIVATION_DISTANCE, MOBILE_NPC_ACTIVATION_DISTANCE, tooFarAwayText } from '../player/activate.js';   // AUDIT 63 F33: ActivateMobileEnemy (PlayerActivate.cs:800-841); AUDIT 65 MC-2: the loot handlers' refusal
 import { setMidScreenText, midScreenText as _wildMidText } from '../ui/midScreenText.js';   // AUDIT 64 F34: DaggerfallHUD's centred label, where PlayerActivate's refusals go
 import { tryMobileEnemyActivate } from '../player/mobileEnemyActivate.js';
+import {
+  parleyEnabled,
+  PARLEY_TALK_REACH,
+  parleyRecruitingEnabled,
+  parleyTownMonstersMode,
+} from '../systems/parley/parleyConfig.js';
+import { canParleyInteract, attemptActivePacify, parleyArchetypeLabel } from '../systems/parley/parleyCore.js';
+import { buildParleyMainSpec, buildParleyCompanionSpec } from '../systems/parley/parleyDialog.js';
+import {
+  createParleyPartyAdapter,
+  isParleyCompanionKey,
+  parleyIdOfKey,
+  getParleyCompanion,
+  rescueAllParleyCompanionItems,
+  awardParleyCompanionXp,
+  isMonsterCompanion,
+  parleyDisplayName,
+} from '../systems/parley/parleyParty.js';
 import { FOUND_NOTHING_VALUABLE_TEXT_ID } from '../systems/talk/talk.js';   // GetRandomText(8999)
 import { DUNGEON_LOOT_KEYS, generateItems as generateLootItems, addPileLootExtras, shownSpellName } from '../systems/loot/loot.js';   // QG1: CastSpellDo's classic-record read (the G4 registry); WOD3: LootTables.GenerateLoot for the camps' piles; L10N3e: a spell's name as shown
 import { preloadCharSheetArt } from '../ui/charsheet.js';   // U8a. AUDIT 44 (a11): no LevelUpScreen here - a level-up opens the SHEET, and the skin fork behind charSheetDoor decides which face it wears.
@@ -908,7 +926,7 @@ import { getLocationTerrainTileOrigin, setLocationTiles, locationRectReader, loc
 import { locationArrivalLanding, locationStartMarkers } from '../world/locationEntrance.js';
 import { preloadPrisonScreenArt, preloadCourtScreenArt } from '../ui/prisonScreen.js';   // PRIS00I0 - the serving-time screen   // ROAD-B B5: CORT01I0 - the courtroom the trial is pushed over
 import { TerrainGenClient } from '../world/terrain/terrainGenClient.js';   // EV7: the pixel kernel, off the main thread (samples/blend/tiles/grid/nature moved whole to terrainGen.js)
-import { getPref, setPref } from '../systems/uiPrefs.js';
+import { getPref, setPref, addPrefListener } from '../systems/uiPrefs.js';
 import { createCoverIndex } from '../ai/cover.js';   // TACT1: billboards are cover
 import { techniqueMarksNow, techniqueHudChips, offsetTechniques } from '../combat/techniques.js';   // TECH1 (bible/05-Combat/Weapon-Techniques.md): the player's marks on the ground, the HUD's chip, the recentre's shift
 import { setHudTechniqueChips } from '../ui/enhanced/enhancedHud.js';   // TECH1: the technique's chip, beside the set powers'
@@ -4176,6 +4194,61 @@ export async function bootWorld(canvas, renderer, params, status) {
       return Boolean(livingSceneHostOf()?.openAdventurerDialog?.(rec));
     }
     return false;
+  }
+
+  function openParleyActor(
+    rec,
+    {
+      distance = 0,
+      inDungeon = false,
+      foes = [],
+      dungeonInfo = null,
+      showOverlay = null,
+      hud = null,
+      midScreen = null,
+      playerFeet = null,
+    } = {},
+  ) {
+    if (!parleyEnabled() || !canParleyInteract(rec)) return false;
+    const regionIndex = _musicLoc?.regionIndex ?? _questRegionIndex() ?? 0;
+    if (rec.ai?.isHostile === true) {
+      const sheathed = !!weaponRig?.playerWeapon?.sheathed;
+      const res = attemptActivePacify(rec, playerEntity, {
+        distance,
+        sheathed,
+        regionIndex,
+      });
+      if (!res.handled) return false;
+      if (res.message) (hud ?? ((m) => townTalk.say(m)))(res.message);
+      if (res.pacified) audio?.playOneShot?.(SOUND.SpellImpactMagic, 0.65);
+      return true;
+    }
+    if (distance > PARLEY_TALK_REACH) {
+      (midScreen ?? setMidScreenText)(tooFarAwayText());
+      return true;
+    }
+    const mount = showOverlay ?? ((win) => townTalk.showOverlay(win));
+    const sayFn = hud ?? ((m) => townTalk.say(m));
+    const showChoice = (spec) => mount(new ChoiceWindow(spec));
+    const spec = buildParleyMainSpec({
+      foe: rec,
+      playerEntity,
+      inDungeon,
+      dungeonInfo,
+      regionIndex,
+      foes,
+      playerFeet: playerFeet ?? (walkMode && playerSpawned ? player.pos : cam.pos),
+      showChoice,
+      say: sayFn,
+      playSound: (id) => audio?.playOneShot?.(id, 0.75),
+      onRecruited: (f) => {
+        if (inDungeon) modes?.dungeonCtx?.removeParleyFoe?.(f);
+        else if (_mode() === 'interior') modes?.interiorPool?.()?.removeFoe?.(f);
+        else exteriorFoes?.removeFoe?.(f);
+      },
+    });
+    showChoice(spec);
+    return true;
   }
 
   function triggerWildernessEncounter(kind = 'random', forcedEventId = null) {
@@ -8111,7 +8184,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     visit: { may: (t) => caravanVisitMay(t), enter: (t) => caravanVisitEnter(t) },   // WAGONS2-VISIT: another's caravan, open to me
     horses: () => horseCountOf(playerEntity.items ?? []),   // WAGONS3: my parked pair keeps its second horse while I own two
     playerCapsule: () => (walkMode && playerSpawned ? { feet: player.pos, height: player.height, radius: CAPSULE_RADIUS } : null),   // WAGONS3: my parked wagon's box never stands round me
-    bodyCapsules: () => [...crewAshore.capsules(), ...revenantAshore.capsules(), ...championAshore.capsules(), ...conjurationAshore.capsules()],   // FIELD BUGS 2026-10-18 WAGON-ALIGHT: nor round my companions (both layers stand below; the pool steps only once frames run)
+    bodyCapsules: () => [...crewAshore.capsules(), ...revenantAshore.capsules(), ...championAshore.capsules(), ...conjurationAshore.capsules(), ...parleyAshore.capsules()],   // FIELD BUGS 2026-10-18 WAGON-ALIGHT: nor round my companions (both layers stand below; the pool steps only once frames run)
     renderShift: () => { if (!walkMode || !playerSpawned) return null; const f = player.feetAt(); return [f[0] - player.pos[0], 0, f[2] - player.pos[2]]; },   // WAGONS3: my driven wagon drawn where I am drawn
     peerAnchor: (id) => { const sh = _peerMapPoses.get(id); return sh && (sh.rd | 0) === 2 ? onlineToScene(sh) : null; },   // AUDIT HCC O5: the change key in the wire frame (campToWire is the pose's law, declared with the stream below; read only once frames run); WAGON-HITCH: where another player's cart rider stands as drawn this frame (`rd` 2, the cart - the pose peerRiders stands them on, boat-adjusted; the online frame fills the map before the pool steps), so their trailing wagon hangs from the rider seen here rather than easing apart from it
   });
@@ -9144,6 +9217,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   const openCompanionPack = (rec) => {
     const key = rec?.companion;
     if (isRevenantCompanionKey(key)) return openSwornPack(rec);   // REVENANT-COMPANION: a sworn one's pack - its record's own list
+    if (isParleyCompanionKey(key)) return openParleyCompanionMenu(rec);
     if (!naval?.companionPack?.(key) || !inventoryDoorReady()) return false;
     // AUDIT WK-P3: his pack read by his key at every look - a load stands a restored party (one under the window did, before DUPE-LOAD), and a
     // list taken once kept the unloaded pack's items to be taken again (each F9/F11 a duplicate)
@@ -9182,6 +9256,71 @@ export async function bootWorld(canvas, renderer, params, status) {
     const mounted = !!modes?.mountWindow?.(w);
     if (!mounted) (w.dispose?.bind(w) ?? w._closeSilently?.bind(w))?.();   // a slot already held: the window built for it put away again
     return mounted;
+  };
+  const openParleyPack = (rec) => {
+    const id = parleyIdOfKey(rec?.companion);
+    const packOf = () => _parleyParty?.packOf(id) ?? null;
+    if (!packOf() || !inventoryDoorReady()) return false;
+    let orphan = null;
+    const comp = getParleyCompanion(id);
+    const named = comp ? parleyDisplayName(comp) : (rec?.entity?.name ?? 'Companion');
+    const capacity = () => {
+      if (!packOf()) return { kg: 0, name: named, gone: true };
+      const body = parleyAshore.bodies().find((f) => f.companion === rec.companion) ?? rec;
+      return { kg: packCapacityKg(body?.entity ?? null), name: named };
+    };
+    const w = makeInventoryWindow({
+      loot: {
+        items: () => packOf() ?? (orphan ??= []),
+        containerImage: () => CONTAINER_IMAGES.Backpack,
+        playerOwned: true,
+        storage: true,
+        capacity,
+      },
+    });
+    if (!w) return false;
+    const mounted = !!(modes?.replaceWindow?.(w) ?? modes?.mountWindow?.(w));
+    if (!mounted) (w.dispose?.bind(w) ?? w._closeSilently?.bind(w))?.();
+    return mounted;
+  };
+  const openParleyCompanionMenu = (rec) => {
+    const id = parleyIdOfKey(rec?.companion);
+    const comp = getParleyCompanion(id);
+    if (!comp) return false;
+    const inDun = _mode() === 'dungeon';
+    const mount = (win) =>
+      modes?.replaceWindow
+        ? modes.replaceWindow(win)
+        : inDun
+          ? modes?.dungeonCtx?.showOverlay?.(win)
+          : townTalk.showOverlay(win);
+    const sayFn = inDun ? (m) => modes?.dungeonCtx?.hudSay?.(m) : (m) => townTalk.say(m);
+    const showChoice = (spec) => mount(new ChoiceWindow(spec));
+    const stepAside = () => {
+      if (!rec?.ai?.feet) return;
+      const pFeet = walkMode && playerSpawned ? player.pos : cam.pos;
+      const yaw = (cam.yaw || 0) + Math.PI / 2;
+      const dx = Math.sin(yaw) * 2.2;
+      const dz = Math.cos(yaw) * 2.2;
+      const place = companionPlace({ crew: false });
+      const at = place?.spot ? place.spot(pFeet, dx, dz) : [pFeet[0] + dx, pFeet[1], pFeet[2] + dz];
+      rec.ai.feet[0] = at[0];
+      rec.ai.feet[1] = at[1];
+      rec.ai.feet[2] = at[2];
+      rec.ai.path = null;
+    };
+    showChoice(
+      buildParleyCompanionSpec({
+        comp,
+        rec,
+        playerEntity,
+        openPack: () => openParleyPack(rec),
+        stepAside,
+        showChoice,
+        say: sayFn,
+      }),
+    );
+    return true;
   };
   /** REVENANT-FATE (2026-10-02, Mac: "the choice popup should reuse the loot menu"): a beaten revenant activated - its
    *  choice in the loot window (the pool's model: its name, its plea, the trophy it would drop, where a sworn one would
@@ -11084,7 +11223,7 @@ export async function bootWorld(canvas, renderer, params, status) {
           let nearest = null;
           let nearestDist = 45;
           for (const f of activePoolFoes) {
-            if (f && !f.dead && f !== rec && f.entity?.team !== 'PlayerAlly' && f.livingRole !== 'undead_minion' && !f.puppet && !isSparProtected(f) && !isSparPeaceful(f)) {
+            if (f && !f.dead && f !== rec && f.ai?.isHostile !== false && f.entity?.team !== 'PlayerAlly' && f.livingRole !== 'undead_minion' && f.livingRole !== 'parley_companion' && !f.puppet && !isSparProtected(f) && !isSparPeaceful(f)) {
               const ff = f.ai?.feet ?? f.pos;
               if (ff) {
                 const dist = Math.hypot(ff[0] - pFeet[0], ff[2] - pFeet[2]);
@@ -11156,6 +11295,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     f.livingRole !== 'apotheosis_champion' &&
     f.livingRole !== 'undead_minion' &&
     f.livingRole !== 'conjuration_summon' &&
+    f.livingRole !== 'parley_companion' &&
     (f.entity?.health ?? 1) > 0 &&
     f.entity?.team !== 'PlayerAlly' &&
     f.entity?.mobileTeam !== 'PlayerAlly' &&
@@ -11363,6 +11503,162 @@ export async function bootWorld(canvas, renderer, params, status) {
       }
     },
   });
+
+  const _parleyParty = createParleyPartyAdapter({
+    onWake: (c) => townTalk?.say?.(t('parley.comp.recovered', '{name} has recovered and rejoins you.', { name: parleyDisplayName(c) })),
+    shouldStand: (c) => {
+      if (!parleyEnabled() || !parleyRecruitingEnabled()) return false;
+      if (isMonsterCompanion(c)) {
+        if (_mode() === 'interior') return false;
+        if (_mode() === 'exterior' && _musicInLocationRect() && parleyTownMonstersMode() === 'wait') return false;
+      }
+      return true;
+    },
+  });
+
+  const parleyAshore = createCrewAshore({
+    party: () => (playerSpawned && parleyEnabled() && parleyRecruitingEnabled() ? _parleyParty : null),
+    place: () => companionPlace({ crew: false }),
+    leader: () => (playerSpawned ? { feet: [player.pos[0], player.pos[1], player.pos[2]], yaw: cam.yaw, grounded: !!player.grounded && !player.levitating && !player.swimming } : null),
+    now: () => Math.floor(playerTicker.ownMinutes),
+    onKnocked: (c) => {
+      townTalk?.say?.(t('parley.comp.knockedOut', '{name} falls unconscious and is carried away to recover.', { name: parleyDisplayName(c?._parleyComp) || c?.title || c?.name }));
+    },
+    onStood: (c, rec) => {
+      rec.livingRole = 'parley_companion';
+      rec.shipmate = true;
+      rec.parleyCompanionId = c.name;
+      if (rec.entity) {
+        rec.entity.team = 'PlayerAlly';
+        rec.entity.mobileTeam = 'PlayerAlly';
+        rec.entity.level = c._parleyComp?.level ?? rec.entity.level;
+      }
+      if (rec.ai) {
+        rec.ai.isHostile = false;
+        rec.ai.target = null;
+        rec.ai.secondaryTarget = null;
+        rec.ai.giveUpTimer = 0;
+      }
+    },
+    allowCatchUp: (c) => (c._parleyComp?.stance || 'follow') !== 'wait',
+    follow: (c, rec, i, defFollow) => {
+      const stance = c._parleyComp?.stance || 'follow';
+      if (stance === 'wait') return null;
+      return isHostileToChampions(rec.ai?.target, rec) ? null : defFollow;
+    },
+    onFrame: (c, rec) => {
+      const comp = c._parleyComp;
+      const stance = comp?.stance || 'follow';
+      if (rec.entity) {
+        rec.entity.team = 'PlayerAlly';
+        rec.entity.mobileTeam = 'PlayerAlly';
+      }
+      if (!rec.ai) return;
+      if (rec._parleyLastTgt && (rec._parleyLastTgt.dead || (rec._parleyLastTgt.entity?.health ?? 1) <= 0)) {
+        rec._parleyLastTgt = null;
+        if (awardParleyCompanionXp(c.name, 25, playerEntity)) {
+          if (rec.entity && comp) {
+            rec.entity.level = comp.level;
+            rec.entity.maxHealth = comp.maxHealth;
+            rec.entity.health = comp.health ?? comp.maxHealth;
+          }
+          townTalk?.say?.(t('parley.comp.levelUp', '{name} grows stronger (Lv.{lvl})!', {
+            name: parleyDisplayName(comp),
+            lvl: comp.level,
+          }));
+        }
+      }
+      if (stance === 'wait') {
+        rec.ai.follow = null;
+        rec.ai.moving = false;
+        rec.ai.target = null;
+        rec.ai.secondaryTarget = null;
+        rec.ai.path = null;
+        rec.ai.velY = 0;
+        rec.ai.canAct = false;
+        rec.ai._following = false;
+        rec.ai._followWalking = false;
+        return;
+      }
+      rec.ai.canAct = true;
+      if (!isHostileToChampions(rec.ai.target, rec)) {
+        rec.ai.target = null;
+        rec.ai.secondaryTarget = null;
+      }
+      if (stance === 'defensive' && rec.ai.target) {
+        const ft = rec.ai.target.ai?.target;
+        const attackingUs = !!ft && (ft.isPlayer || ft.companion != null || ft === rec);
+        if (!attackingUs) {
+          rec.ai.target = null;
+          rec.ai.secondaryTarget = null;
+        }
+      }
+      if (rec.ai.target) {
+        rec._parleyLastTgt = rec.ai.target;
+        rec.ai._armedTargeting = true;
+        rec.ai.follow = null;
+        rec.ai.isHostile = false;
+        rec.ai.moving = true;
+        return;
+      }
+      if (stance === 'aggressive' || stance === 'defensive') {
+        const pFeet = walkMode && playerSpawned ? player.pos : cam.pos;
+        const activePoolFoes =
+          (modes?.mode === 'dungeon'
+            ? modes?.dungeonCtx?.foes
+            : modes?.mode === 'interior'
+              ? modes?.interiorFoes?.foes
+              : exteriorFoes?.foes) ?? exteriorFoes?.foes ?? [];
+        let nearest = null;
+        let nearestDist = stance === 'aggressive' ? 30 : 18;
+        for (const f of activePoolFoes) {
+          if (!isHostileToChampions(f, rec)) continue;
+          if (stance === 'defensive') {
+            const ft = f.ai?.target;
+            if (!ft || (!ft.isPlayer && ft.companion == null && ft !== rec)) continue;
+          }
+          const ff = f.ai?.feet ?? f.pos;
+          if (!ff) continue;
+          const dist = Math.hypot(ff[0] - pFeet[0], ff[2] - pFeet[2]);
+          if (dist < nearestDist) {
+            nearestDist = dist;
+            nearest = f;
+          }
+        }
+        if (nearest) {
+          const nf = nearest.ai?.feet ?? nearest.pos;
+          if (typeof rec.ai.makeEnemyHostileToAttacker === 'function') {
+            rec.ai.makeEnemyHostileToAttacker(nearest, nf, 9999);
+          }
+          rec.ai.target = nearest;
+          rec.ai.secondaryTarget = nearest;
+          rec.ai.targetSenses = nearest;
+          rec.ai._armedTargeting = true;
+          rec.ai.inSight = true;
+          rec.ai.detected = true;
+          rec.ai.giveUpTimer = 9999;
+          rec.ai.follow = null;
+          rec.ai.isHostile = false;
+          rec.ai.moving = true;
+          rec._parleyLastTgt = nearest;
+          if (typeof rec.ai.resumeLive === 'function') rec.ai.resumeLive();
+          return;
+        }
+      }
+      rec.ai.isHostile = false;
+    },
+  });
+
+  const handleParleyOffRescue = () => {
+    if (parleyEnabled() && parleyRecruitingEnabled()) return;
+    try { parleyAshore.clear(); } catch { /* ignore */ }
+    const res = rescueAllParleyCompanionItems(playerEntity);
+    if (res.returnedCount > 0) {
+      townTalk?.say?.(t('parley.comp.rescuedItems', 'Parley disabled: {count} carried item(s) returned to your pack.', { count: res.returnedCount }));
+    }
+  };
+  addPrefListener('dffParley', handleParleyOffRescue);
+  addPrefListener('dffParleyRecruiting', handleParleyOffRescue);
 
   const _undeadMinionFoes = new Set();
 
@@ -12015,7 +12311,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   });
   /** AUDIT (2026-10-02): the sworn's layer lifted for a load - its bodies, the words still to say, and every member (so
    *  no spell the last game's body wore stands with the loaded one). */
-  const clearSworn = () => { revenantAshore.clear(); _revenantArrivals.clear(); _revenantDepartures.length = 0; _revenantBetrayals.length = 0; forgetSwornMember(); };   // AUDIT FEUD: and a turning queued under a window - the loaded game's is its own
+  const clearSworn = () => { revenantAshore.clear(); parleyAshore.clear(); _revenantArrivals.clear(); _revenantDepartures.length = 0; _revenantBetrayals.length = 0; forgetSwornMember(); };   // AUDIT FEUD: and a turning queued under a window - the loaded game's is its own
   setRetinueBodies((id) => revenantAshore.bodies().find((b) => b.revenantCompanion === id && !b.dead && !b._knockedOut)?.entity ?? null);   // AUDIT FEUD: a knocked-out one stands for nothing - no turning, no warning, no witness
   registerCompanionRoster('crew', () => (navalOn() ? (naval?.companions?.party ?? []).map((c) => ({ name: c.name, role: c.role })) : []));
   /** REVENANT-COMPANION: A SWORN ONE'S WORD IN A FIGHT, now and then and never a chatter - as it goes in (BARK_BATTLE), over
@@ -12051,14 +12347,27 @@ export async function bootWorld(canvas, renderer, params, status) {
     const party = navalOn() && !csaRuntime?.isSailing?.() ? naval?.companions?.party ?? [] : [];
     const sworn = swornCards?.() ?? [];   // REVENANT-COMPANION: the sworn's cards after the crew's
     const champs = championCards?.() ?? [];
-    if (!party.length) return [...sworn, ...champs];
+    const parley = parleyCards?.() ?? [];
+    if (!party.length) return [...sworn, ...champs, ...parley];
     const bodies = new Map(crewAshore.bodies().map((r) => [r.companion, r]));
     return [...party.map((c) => {
       const key = `${c.boat}:${c.name}`, rec = bodies.get(key);
       const e = rec && !rec.dead ? rec.entity : null;
       const hm = e?.maxHealth ?? c.maxHealth ?? 100, h = e ? e.health : c.health ?? hm;
       return { key, name: c.name, role: c.role, h, hm, fx: e ? composePartyFx(e) : [] };
-    }), ...sworn, ...champs];
+    }), ...sworn, ...champs, ...parley];
+  }
+  function parleyCards() {
+    if (csaRuntime?.isSailing?.() || !parleyEnabled() || !parleyRecruitingEnabled()) return [];
+    const bodies = new Map(parleyAshore.bodies().map((r) => [r.companion, r]));
+    return (_parleyParty.party ?? []).map((c) => {
+      const key = c.key, rec = bodies.get(key);
+      const body = rec && !rec.dead ? rec.entity : null;
+      const comp = c._parleyComp;
+      const hm = body?.maxHealth ?? c.maxHealth ?? 40, h = body ? body.health : c.health ?? hm;
+      const role = comp ? `${parleyArchetypeLabel(comp.archetype)} · Lv.${comp.level}` : 'Companion';
+      return { key, name: c.title, role, h, hm, fx: body ? composePartyFx(body) : [] };
+    });
   }
   function championCards() {
     if (csaRuntime?.isSailing?.()) return [];
@@ -12130,6 +12439,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     try { undeadAshore.frame(); } catch (e) { console.warn('[undead] minions', e?.message ?? e); }
     try { championAshore.frame(); } catch (e) { console.warn('[champions] divine', e?.message ?? e); }
     try { conjurationAshore.frame(); } catch (e) { console.warn('[conjuration] summons', e?.message ?? e); }
+    try { parleyAshore.frame(); } catch (e) { console.warn('[parley] companions', e?.message ?? e); }
     if (playerSpawned && apotheosisChampionParty.party.length > 0) {
       const nowAuraMs = performance.now();
       if (nowAuraMs - _champAuraLastMs >= 2000) {
@@ -13282,7 +13592,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     lairHere: createLairDoor({ maps, blocks, arch, locations: locationIndex, dungeons: _bountyDungeonPixels, regions: _dungeonRegionPixels, here: playerTravelPixel, pastBay: provinceQuestPlaces }),   // LAIR-WORLD: and the lairs past the Bay
     allyMarks: (sp) => allyMarksNear(sp),   // AID1 onto ALLY-CAST: the party mates' bodies, for a beneficial touch, missile or blast (declared beside allyTargetPick, below) - SPELL-GIFT: the spell rides, for the strangers its list may reach
     peerBodies: () => peersNear(),   // SPELLFX1: every player's body, where a peer's drawn missile stops (declared below this engine's build)
-    companionBodies: () => [...crewAshore.bodies(), ...revenantAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies()],   // COMPANION-KIT: my companions here - my healing and buffs reach them (REVENANT-COMPANION: the sworn too)
+    companionBodies: () => [...crewAshore.bodies(), ...revenantAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies(), ...parleyAshore.bodies()],   // COMPANION-KIT: my companions here - my healing and buffs reach them (REVENANT-COMPANION: the sworn too)
     // DUEL1: my duel opponent's body, for my harmful spells alone, while we fight - and the door the blow leaves by
     duelMark: () => { if (!duelMgr.fighting) return siegeSpellMarks(); const b = duelBody(duelMgr.opponent); return b ? { ...b, name: peerName(b.id) ?? 'your opponent' } : null; },   // AUDIT-SEATS G5: outside a duel, a siege's foes (WILD1: and past them the open zone's fair players)
     castAtDuel: (id, sp) => duelSpellOut(id, sp),
@@ -30560,9 +30870,10 @@ export async function bootWorld(canvas, renderer, params, status) {
     linkItem: (item) => linkItemInChat(item), canPostItem: () => canPostItemInChat(),   // CHAT-POST: the building's and the dungeon's packs link too
     partyNear: () => partyOnMaps(), professionMarks: (feet) => professionMarks(feet),   // DISC23-A: the party's bodies, for the dungeon's and the building's plans (AUDIT pre-merge I-E: those drawn here); NODE-MARKS: the dungeon's veins (and a body the knife may skin) on its compass, at its own feet
     allyMarks: (sp) => allyMarksNear(sp),   // AID1 onto ALLY-CAST: the dungeon's own cast engine gives to the same mates - SPELL-GIFT: and strangers, by the spell
-    companionBodies: () => [...crewAshore.bodies(), ...revenantAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies()],   // COMPANION-KIT: my companions underground, for the dungeon's own cast engine (REVENANT-COMPANION: the sworn too)
+    companionBodies: () => [...crewAshore.bodies(), ...revenantAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies(), ...parleyAshore.bodies()],   // COMPANION-KIT: my companions underground, for the dungeon's own cast engine (REVENANT-COMPANION: the sworn too)
     openCompanionPack: (rec) => openCompanionPack(rec),   // COMPANION-KIT: a companion activated indoors or underground - his pack
     openRevenantFate: (rec) => openRevenantFate(rec),   // REVENANT-FATE: a beaten revenant indoors or underground - its choice
+    openParley: (rec, ctx) => openParleyActor(rec, ctx),   // PARLEY: pacified interactions & active talk-down
     shakeCamera: (k) => betterAmbience.weaponKick(k),   // REVENANT-FATE: an execution's blow, felt
     selfId: () => online?.id ?? null,
     dungeonAuthority,   // WORLD2: a dungeon built while another hosts starts as puppets
@@ -31876,7 +32187,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       pacifyList(cityGuards?.guards, true);
       pacifyList(modes?.dungeonCtx?.foes, false);
       pacifyList(modes?.interiorFoes?.foes, false);
-      for (const body of [...crewAshore.bodies(), ...revenantAshore.bodies(), ...undeadAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies()]) {
+      for (const body of [...crewAshore.bodies(), ...revenantAshore.bodies(), ...undeadAshore.bodies(), ...championAshore.bodies(), ...conjurationAshore.bodies(), ...parleyAshore.bodies()]) {
         if (body?.ai) {
           body.ai.target = null;
           body.ai.secondaryTarget = null;
@@ -35600,6 +35911,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
               openCompanion: (rec) => openCompanionPack(rec),   // COMPANION-KIT: my companion's pack
               openFate: (rec) => openRevenantFate(rec),   // REVENANT-FATE: a beaten revenant's choice
               openLiving: (rec) => openLivingSiteActor(rec),
+              openParley: (rec, ctx) => openParleyActor(rec, { ...ctx, inDungeon: false, foes: exteriorFoes.foes }),
               playerFeet: walkMode ? player.pos : cam.pos,
               nothingText: () => townTalk.randomText(FOUND_NOTHING_VALUABLE_TEXT_ID) || 'You found nothing valuable.',
             });

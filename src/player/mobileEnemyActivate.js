@@ -122,6 +122,7 @@ export function activateMobileEnemy(
     openCompanion = null,
     openFate = null, // REVENANT-FATE: (foe) => the yielded revenant's choice (the host's loot-menu door)
     openLiving = null, // LW14: (foe) => a company's choices (the living world's door), whether one was opened
+    openParley = null, // PARLEY: (foe, ctx) => active pacify or pacified parley dialogue
   } = {},
 ) {
   if (!foe || foe.dead) return false;
@@ -176,6 +177,9 @@ export function activateMobileEnemy(
       return true;
     }
     if (openLiving(foe)) return true;
+  }
+  if (mode !== 'steal' && mode !== 'info' && openParley) {
+    if (openParley(foe, { distance, mode, makeEnemiesHostile, playerFeet, hud, midScreen })) return true;
   }
   if (mode !== 'steal') {
     // :814-826 - Info, Grab and Talk all pop the one line, with no

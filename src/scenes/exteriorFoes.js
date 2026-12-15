@@ -55,6 +55,8 @@ import { regionRiskProfile, applyRegionRiskToFoe } from '../systems/regionRisk.j
 import { isNight } from '../world/worldClock.js';   // SOFTCAP5: the wilds' night share   // AUDIT WATCH1 A1: the watch's own puppet allowance
 import { MobileUnit, MOBILE_DAEDRA_SEDUCER, SeducerTransformBehaviour } from '../characters/mobile/mobileUnit.js';   // A5: the Seducer transform pair + its trigger
 import { spawnEnemyLoot, hasBowAttack, backstabChanceOf, zeroDamageHitSound, enemyMissSound, enemyAttackVoice, enemyPainVoice, playerAttackGrunt, tickEnemySound, playEnemyClip, tryLanguagePacification, applyDamageToNonPlayer, windupDoor, tellCues, takeAimedShot, aimedDirection, aimedArrowMeta, landBlowEffect } from './hostCombat.js';   // C2-slice (combat-9/17); MT-ii: the foe-vs-foe payload; TELL1: the poise door
+import { tryPassiveBeastPacify, canParleyInteract, parleyPacifiedTag } from '../systems/parley/parleyCore.js';
+import { parleyEnabled } from '../systems/parley/parleyConfig.js';
 import { wildLootAfter } from './hostCombat.js';   // WILD1: the open zone's gold, after the chain
 import { TELL } from '../ai/tells.js';   // TELL1: the breaking blow's shove
 import { validLootList } from '../systems/loot/loot.js';   // WORLD4's projection: a foe's pile handed to its heir
@@ -2288,11 +2290,18 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
       // AUDIT 24 (wave 42): EnemySenses:504-527 - the first-encounter
       // language roll, which only the dungeon ran. An Orc that speaks
       // Orcish is as talkable-down in a field as in a crypt.
+      const _hadParleyEdge = !!f.ai?.justEncountered;
       tryLanguagePacification(f.ai, f.entity, f.mobileType, playerEntity, {
         sheathed: playerWeaponSheathed(),
         enemyLanguageSkill, calculateEnemyPacification,
         say: say ?? (() => {}),
       });
+      if (_hadParleyEdge && f.ai?.isHostile) {
+        tryPassiveBeastPacify(f.ai, f.entity, f.mobileType, playerEntity, {
+          sheathed: playerWeaponSheathed(),
+          say: say ?? (() => {}),
+        });
+      }
       // AUDIT 24 (wave 41): EnemySounds.FixedUpdate - the attract
       // cadence this pool never had. The counter steps every frame and
       // the sound fires only inside the 16m radius.
@@ -2600,7 +2609,10 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
     if (!f) return null;
     markFoeHovered(f, _eye, enemyDisplayName(f.mobileType));
     const t = mobileEntityName(liveEntityName(f, enemyDisplayName(f.mobileType)), { hostile: !!f.ai?.isHostile && !f.yielded && !f._pupYield });   // HOVER-PLAIN: a hostile foe is never named here, a champion, an elite or a revenant included - its name stands on its health bar alone; a kneeling revenant (mine or a peer's, still hostile in its motor) is done fighting, so it says so below
-    return t ? { title: f.yielded || f._pupYield ? `${t} - beaten` : isSparKneeling(f) ? `${t} - ${LIVING_WORDS.adventurerYieldedTag()}` : t, subs: questFoeSubs(f) } : null;   // REVENANT-FATE: a kneeling revenant says so; QUEST-FOE-LINE (FIELD BUGS 2026-10-04f): a quest's foe at peace says whose it is
+    const parleyTag = t && !f.ai?.isHostile && !f.yielded && !f._pupYield && !isSparKneeling(f) && parleyEnabled() && canParleyInteract(f)
+      ? ` (${parleyPacifiedTag()})`
+      : '';
+    return t ? { title: f.yielded || f._pupYield ? `${t} - beaten` : isSparKneeling(f) ? `${t} - ${LIVING_WORDS.adventurerYieldedTag()}` : `${t}${parleyTag}`, subs: questFoeSubs(f) } : null;   // REVENANT-FATE: a kneeling revenant says so; QUEST-FOE-LINE (FIELD BUGS 2026-10-04f): a quest's foe at peace says whose it is
   };
   // MAC-E: and the general arm is the WINDOW now (PlayerActivate.cs:957),
   // not a bulk transfer - `openWindow` is the host's own inventory door.

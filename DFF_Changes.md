@@ -274,6 +274,17 @@
 
 ---
 
+## 24. Parley & Tongues — Pacified Interactions & Companion Recruiting (Stages 1–3 Complete)
+- **Essence & Intent:** Transform classic language skills and Personality into a full, save-safe roleplay pillar across all 4 scene hosts — supporting active talk-down on `Interact` (safe with Modern Mouse Combat), rich species-specific parley options, and optional companion recruiting without altering vanilla `formulas.js` or `COMPANION_SLOTS`.
+- **What Changed:**
+  - **Active Pacify & Ephemeral Parley (`parleyCore.js`):** Pressing `Interact` in `Grab`/`Talk` within `10m` performs an instant non-blocking talk-down attempt (capped at `3` / `1` / `Off`, `3.5s` cooldown), factoring sheathed weapon, `Comprehend Languages`, Bestiary Tier 4, wounded intelligent foes, Bosmer Green Pact, and Lich affinity. Optional `Spriggan` extension calms land beasts (`feat:dff-parley-beasts`). Quest foes, bosses, elites, arena fighters, guards, and special actors are strictly excluded.
+  - **Roleplay Menu, Curated Barter, Tribute & 7 Species Services (`parleyServices.js`, `parleyDialog.js`):** Interacting with any pacified creature opens a `≤ 6`-option `ChoiceWindow` with live Rapport (`0–100%`) and transparent `%` odds: Converse & Bestiary Study, Offer Gift, Negotiate Safe Passage (calming kin within `12m`), Dungeon Guidance (`exitDoors` / unclaimed loot / quest targets) & World Rumors, Curated Field Barter (real inventory transfer with `equipSlot` cleanup), Intimidate/Demand Tribute, and 7 archetype services (*Sylvan Blessing*, *Orc Field Sharpen & Mend*, *Daedra Dark Pact*, *Giant Thunderous Roar*, *Humanoid Insider Tip*, *Beast Keen Scent*, *Undead Dark Lore*).
+  - **Persistent Companions (`parleyParty.js`, `parleyAshore`, `companionRoster.js`):** Independent slot pool capped by live Personality (`1–4`) and governing language skill (`35/65/95 → 1–3`), persisted strictly in `modData['dff.parley']` (`v: 1`) with `ITEM-WALK` pack repair, stances (`Follow/Wait/Defensive/Aggressive`), pack storage, KO recovery (`6h`), soft leveling (capped at player level), monster gate/interior waiting rules, and automatic item rescue on dismiss or Hot-Toggle OFF.
+  - **5 Live Settings (`Settings › DFF › Parley & Languages`):** `feat:dff-parley`, `feat:dff-parley-active`, `feat:dff-parley-beasts`, `feat:dff-parley-recruiting`, `feat:dff-parley-town-monsters`, plus `parley` QA console command and 26-language localization.
+- **Key Modules:** `src/systems/parley/` (`parleyConfig.js`, `parleyCore.js`, `parleyServices.js`, `parleyParty.js`, `parleyDialog.js`), `src/player/mobileEnemyActivate.js`, `src/scenes/world.js`, `src/scenes/worldModes.js`, `src/scenes/exteriorFoes.js`, `src/scenes/dungeonContext.js`, `src/ui/companionRoster.js`, `src/systems/save/save.js`.
+
+---
+
 ## 25. Skill Books (Scholarly Study — All 35 Classic + 5 CSF Skills)
 - **Essence & Intent:** Reward reading and book hunting across Tamriel with anti-hoarding, lore-authentic skill progression across all 35 classic skills and 5 built-in CSF skills (`Conjuration`, `Light/Medium/Heavy Armor`, `Chronomancy`) while preserving `Master Skills (100–200)` real-use rules and existing book/bookshelf invariants.
 - **What Changed:**

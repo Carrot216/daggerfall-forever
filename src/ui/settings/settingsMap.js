@@ -571,6 +571,13 @@ export const CATEGORIES = Object.freeze([
       'feat:skyrim-alchemy',
       'feat:alchemy-progression',
     ]),
+    sec('parley', () => t('settings.sec.parley', 'Parley & Languages'), [
+      'feat:dff-parley',
+      'feat:dff-parley-active',
+      'feat:dff-parley-beasts',
+      'feat:dff-parley-recruiting',
+      'feat:dff-parley-town-monsters',
+    ]),
   ]),
 ]);
 

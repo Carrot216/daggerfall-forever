@@ -221,6 +221,21 @@ import { giveCarried, hasBag } from './materialsBag.js';
 import { BAG_TEMPLATE } from '../net/bagLaw.js';
 import { depositGold, withdrawGold, forgiveLoans, isUnifiedBankActive, SHIP_TYPES } from './banking.js';
 import { getPref, setPref } from './uiPrefs.js';
+import { parleyEnabled, parleyActiveMode, parleyBeastsEnabled } from './parley/parleyConfig.js';
+import {
+  parleyLanguageSkill,
+  parleyArchetype,
+  parleyFoeName,
+  canParleyInteract,
+  ensureParleyState,
+  parleyActionChance,
+} from './parley/parleyCore.js';
+import {
+  getParleyCompanions,
+  parleyPersonalityCap,
+  parleyDisplayName,
+  dismissParleyCompanion,
+} from './parley/parleyParty.js';
 import {
   triggerCombatFeelDemo,
   _combatFeelDebugState,
@@ -6592,6 +6607,68 @@ function ALL_SKILLS_AND_CUSTOM_MATCH(q) {
   return out;
 }
 registerCommand('skillbooks', 'Inspect/give/study Skill Books: status | give | study | reset', 'skillbooks <subcommand>', handleSkillBooksCommand);
+
+registerCommand(
+  'parley',
+  'Inspect or toggle Parley & Tongues: status | test | roster | dismissall | active <3|1|off> | beasts <on|off>',
+  'parley <subcommand>',
+  (args = []) => {
+    const sub = String(args[0] || 'status').toLowerCase();
+    if (sub === 'roster') {
+      const list = getParleyCompanions();
+      const cap = parleyPersonalityCap(playerEntity);
+      if (!list.length) return `Parley Roster: 0 / ${cap} (Personality).`;
+      return [
+        `Parley Roster: ${list.length} / ${cap} (Personality)`,
+        ...list.map((c) => `- ${parleyDisplayName(c)} [${c.id}] Lv.${c.level} (${c.state}, ${c.stance}, loyalty ${c.loyalty}%)`),
+      ].join('\n');
+    }
+    if (sub === 'dismissall') {
+      const list = [...getParleyCompanions()];
+      let returned = 0;
+      for (const c of list) returned += dismissParleyCompanion(c.id, playerEntity).returnedCount;
+      return `Dismissed ${list.length} Parley companion(s), returned ${returned} item(s).`;
+    }
+    if (sub === 'active') {
+      const m = String(args[1] || '').toLowerCase();
+      if (!['3', '1', 'off'].includes(m)) return 'Usage: parley active <3|1|off>';
+      setPref('dffParleyActive', m);
+      return `Parley active pacify mode set to: ${m}`;
+    }
+    if (sub === 'beasts') {
+      const b = String(args[1] || '').toLowerCase();
+      if (b !== 'on' && b !== 'off') return 'Usage: parley beasts <on|off>';
+      setPref('dffParleyBeasts', b === 'on');
+      return `Parley Spriggan calms beasts: ${b}`;
+    }
+    if (sub === 'test') {
+      const ctx = getDebugSceneContext();
+      const foes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
+      const target = foes.find((f) => f && !f.dead && canParleyInteract(f));
+      if (!target) return 'No eligible Parley foe found in current scene.';
+      if (target.ai) {
+        target.ai.isHostile = false;
+        target.ai.target = null;
+        target.ai.secondaryTarget = null;
+      }
+      const st = ensureParleyState(target, playerEntity);
+      return `Pacified ${parleyFoeName(target)} (${parleyArchetype(target.entity)}, rapport=${st.rapport}%).`;
+    }
+    const ctx = getDebugSceneContext();
+    const foes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
+    const lines = [
+      `Parley: enabled=${parleyEnabled()}, active=${parleyActiveMode()}, beasts=${parleyBeastsEnabled()}`,
+    ];
+    const sample = foes.find((f) => f && !f.dead && f.entity);
+    if (sample) {
+      const st = ensureParleyState(sample, playerEntity);
+      lines.push(
+        `Sample foe: ${parleyFoeName(sample)} | arch=${parleyArchetype(sample.entity)} | lang=${parleyLanguageSkill(sample.entity)} | hostile=${!!sample.ai?.isHostile} | rapport=${st.rapport}% | passageChance=${parleyActionChance(playerEntity, sample, 35)}%`,
+      );
+    }
+    return lines.join('\n');
+  },
+);
 
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so

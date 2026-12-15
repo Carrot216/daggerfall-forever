@@ -158,6 +158,8 @@ import {
   landBlowEffect,                  // TELL6e: what a landing does to the player
 } from './hostCombat.js';   // AUDIT 18: the laws every host must share
 import { wildLootAfter } from './hostCombat.js';   // WILD1: the open zone's gold, after the chain
+import { tryPassiveBeastPacify, canParleyInteract, parleyPacifiedTag } from '../systems/parley/parleyCore.js';
+import { parleyEnabled } from '../systems/parley/parleyConfig.js';
 import { seededRolls, isRoomWord, roomEmptied } from '../systems/roomLoot.js';   // PARTY-LOOT: a room's container is one base list for everyone, and a bonus of each player's own; the host grants a take of it
 import { TELL } from '../ai/tells.js';   // TELL1: the breaking blow's shove
 import { createCharacter } from '../systems/chargen.js';
@@ -6462,8 +6464,6 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
   }
   // WORLD4 (Mac: "Lets start on slice 4"): THE ROOM'S LOOT. A container nobody has opened is each client's OWN roll -
   // the room knows nothing of it and the memory carries nothing for it, which is what "the memory carries emptied,
-  // not contents" asked for. The moment anyone OPENS one it becomes the ROOM's: its contents are published, everyone
-  // adopts them in place, and every later take is published on the window's close - the same moment DFU's own law
   // AUDIT WORLD4 C1: in place EXCEPT under an open window - a container you have open is yours until you close it.
   // WORLD4 said "a window already open updates under the reader's hands"; the default skin's pack binds each loot
   // row to the item OBJECT and never repaints, so that landing orphaned every row and the next click took the item
@@ -8469,12 +8469,20 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
       // for every pool - so no monster and no watchman above ground
       // was ever talked down.
       if (foeDeps) {
+        const _hadParleyEdge = !!f.ai?.justEncountered;
         tryLanguagePacification(f.ai, f.entity, f.mobileType, playerEntity, {
           sheathed: playerWeapon.sheathed,
           enemyLanguageSkill: foeDeps.enemyLanguageSkill,
           calculateEnemyPacification: foeDeps.calculateEnemyPacification,
           say: (l) => hudText.add(l),
         });
+        if (_hadParleyEdge && f.ai?.isHostile) {
+          tryPassiveBeastPacify(f.ai, f.entity, f.mobileType, playerEntity, {
+            sheathed: playerWeapon.sheathed,
+            say: (l) => hudText.add(l),
+            isQuestFoe: !!f.questBehaviour,
+          });
+        }
       }
       // A1 EnemySounds. AUDIT 24 (wave 41): this was the tree's ONLY
       // copy, written inline here, and it had drifted three ways - its
@@ -9269,7 +9277,10 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
       if (!f) return null;
       markFoeHovered(f, lastPlayerFeet, enemyDisplayName(f.mobileType));
       const t = mobileEntityName(liveEntityName(f, enemyDisplayName(f.mobileType)), { hostile: !!f.ai?.isHostile && !f.yielded });   // HOVER-PLAIN: a hostile foe is never named here, a champion, an elite or a revenant included - its name stands on its health bar alone; a kneeling revenant (still hostile in its motor) is done fighting, so it says so below
-      return t ? { title: f.yielded ? `${t} - beaten` : isSparKneeling(f) ? `${t} - ${LIVING_WORDS.adventurerYieldedTag()}` : t, subs: questFoeSubs(f) } : null;   // REVENANT-FATE (the 2026-10-02 audit): a kneeling revenant says so, as the street's does; QUEST-FOE-LINE (FIELD BUGS 2026-10-04f): a quest's foe at peace says whose it is
+      const parleyTag = t && !f.ai?.isHostile && !f.yielded && !isSparKneeling(f) && parleyEnabled() && canParleyInteract(f)
+        ? ` (${parleyPacifiedTag()})`
+        : '';
+      return t ? { title: f.yielded ? `${t} - beaten` : isSparKneeling(f) ? `${t} - ${LIVING_WORDS.adventurerYieldedTag()}` : `${t}${parleyTag}`, subs: questFoeSubs(f) } : null;   // REVENANT-FATE (the 2026-10-02 audit): a kneeling revenant says so, as the street's does; QUEST-FOE-LINE (FIELD BUGS 2026-10-04f): a quest's foe at peace says whose it is
     }
     if (key.startsWith('door:') || key.startsWith('act:')) {
       const o = actions.objects.get(key) ?? null;
@@ -9947,6 +9958,7 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     spawnQuestFoe,   // B1: CreateFoe's dungeon arm stands foes through the one build chain
     fateFor, chooseFate, companionFx,   // REVENANT-FATE: a kneeling revenant's choice; COMPANION-PORTAL: the place's portals
     removeLooseFoe,   // CREW-COMPANIONS: a companion out of the room with no corpse
+    removeParleyFoe: (f) => questPoolOps.removeFoe(f),   // PARLEY: retire recruited foe cleanly without corpse/loot
     dismissLivingCompanion() {
       const old = _livingDungeonCompanion;
       _livingDungeonCompanion = null;
@@ -9955,6 +9967,30 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     },
     getLivingCompanionFoe: () => _livingDungeonCompanion,
     openLivingAdventurer: openDungeonAdventurerDialog,
+    getParleyGuidanceData: () => {
+      const exitPositions = exitDoors
+        .map((d) => (d?.matrix ? [d.matrix[12], d.matrix[13], d.matrix[14]] : null))
+        .filter(Boolean);
+      if (!exitPositions.length && dungeon?.startMarker) {
+        const sm = dungeon.startMarker;
+        exitPositions.push([sm.x, sm.y, sm.z]);
+      }
+      const loot = lootPiles
+        .filter((p) => Array.isArray(p?.items) && p.items.length > 0 && p.pos)
+        .map((p) => ({ pos: p.pos }));
+      const questTargets = foes
+        .filter((f) => f && !f.dead && f.questBehaviour && f.ai?.feet)
+        .map((f) => ({ pos: f.ai.feet }));
+      const marks = opts.questMarks?.();
+      if (Array.isArray(marks)) {
+        for (const m of marks) {
+          if (m && Number.isFinite(m.x) && Number.isFinite(m.y) && Number.isFinite(m.z)) {
+            questTargets.push({ pos: [m.x, m.y, m.z] });
+          }
+        }
+      }
+      return { exitPositions, lootPiles: loot, questTargets };
+    },
     arenaPit: _undercroftHall?.pit ?? null,   // ARENA-FIX 4: the training pit's centre (scenes/worldModes.js arenaPitStage)
     arenaPitAxis: _undercroftHall?.pitAxis ?? null,   // ...and its passage's way
     arenaHall: _undercroftHall?.hall ?? null,   // ARENA5: the Hall of Champions' place - its plaque wall hangs about it (scenes/worldModes.js standArenaWall)
