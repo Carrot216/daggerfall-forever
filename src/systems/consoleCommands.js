@@ -6643,19 +6643,37 @@ registerCommand(
     }
     if (sub === 'test') {
       const ctx = getDebugSceneContext();
-      const foes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
-      const target = foes.find((f) => f && !f.dead && canParleyInteract(f));
+      const nearest = ctx?.getNearestFoe?.() ?? null;
+      const rawFoes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
+      const p = ctx?.getPlayerPos?.() ?? null;
+      const distSq = (f) => {
+        const ff = f?.ai?.feet ?? f?.pos;
+        if (!p || !ff) return Infinity;
+        return (ff[0] - p[0]) ** 2 + (ff[1] - p[1]) ** 2 + (ff[2] - p[2]) ** 2;
+      };
+      const eligible = rawFoes
+        .filter((f) => f && !f.dead && canParleyInteract(f))
+        .sort((a, b) => distSq(a) - distSq(b));
+      const target =
+        (nearest && !nearest.dead && nearest.ai?.isHostile !== false && canParleyInteract(nearest) ? nearest : null) ??
+        eligible.find((f) => f.ai?.isHostile !== false) ??
+        eligible[0] ??
+        (nearest && !nearest.dead && canParleyInteract(nearest) ? nearest : null);
       if (!target) return 'No eligible Parley foe found in current scene.';
       if (target.ai) {
         target.ai.isHostile = false;
         target.ai.target = null;
         target.ai.secondaryTarget = null;
+        target.ai.inSight = false;
+        target.ai.detected = false;
+        target.ai.giveUpTimer = 0;
       }
       const st = ensureParleyState(target, playerEntity);
       return `Pacified ${parleyFoeName(target)} (${parleyArchetype(target.entity)}, rapport=${st.rapport}%).`;
     }
     const ctx = getDebugSceneContext();
-    const foes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
+    const rawFoes = ctx?.getFoes?.() ?? ctx?.foes ?? [];
+    const foes = rawFoes.length ? rawFoes : [ctx?.getNearestFoe?.()].filter(Boolean);
     const lines = [
       `Parley: enabled=${parleyEnabled()}, active=${parleyActiveMode()}, beasts=${parleyBeastsEnabled()}`,
     ];

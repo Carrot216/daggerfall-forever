@@ -997,7 +997,7 @@ export function tryLanguagePacification(ai, entity, mobileType, playerEntity, {
   if (!ai?.justEncountered) return null;
   ai.justEncountered = false;   // the EDGE is consumed whatever happens next
   if (isQuestFoe) return null;
-  if (entity?.pacifyImmune) return null;   // WB8a: the gate's Warden hears no tongue - no roll, no tally, no line
+  if (entity?.pacifyImmune || entity?.revenant || (Array.isArray(entity?.bossTraits) && entity.bossTraits.length > 0)) return null;   // WB8a + Parley: Warden, Revenants & Boss-Trait Elites hear no passive tongue
   const lang = enemyLanguageSkill(entity);
   if (lang === -1 || lang == null) return null;   // Skills.None - most monsters have no tongue
   // X11: COMPREHEND LANGUAGES. DFU reads the live effect off

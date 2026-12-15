@@ -85,6 +85,7 @@ Primary focus: Native desktop clients (Windows, macOS, Linux) prioritizing offli
     - Whenever reporting verification results (`lint`, `types`, `node --test`, `gates`, `build`, probes), always quote the verbatim final verdict line (e.g., `pass / fail / skipped` counts and build status) instead of paraphrasing as "passed".
 21. **PLAYER-FIRST REPORTING**:
     - Lead every completion report with 2–4 concise plain-language bullets stating **what changed in the game for the player** and the **verification verdict**. Keep file paths and code-level details brief below or on request.
+    - **In-Game Console Command Blocks**: Whenever giving multi-command in-game debug console sequences or QA test plans, always chain consecutive commands with `;` (e.g. `tgm; set_level 15; addgold 2000`) so the game console (`executeConsoleLine`) parses them as one paste; keep `async` commands (like `spawn`) separate when a later command depends on their completion.
 22. **VISUAL BEFORE/AFTER VERIFICATION**:
     - Only when explicitly authorized by "13" to run Playwright, for changes affecting rendering, shaders, 3D meshes, lighting, or noticeable UI layout, capture fixed-view `before` and `after` screenshots (via `tools/screenshot.mjs`, `tools/lib/liveE2e.mjs`, or the relevant probe with `ARENA2_PATH`), inspect both images via `read_file` (with final visual review by the planning model), and present them to "13" on significant visual changes. Otherwise skip browser probes and note if skipped.
 23. **FEATURE REGISTRY & IDEAS DISCIPLINE (`DFF_Changes.md` & `IDEAS.md`)**:

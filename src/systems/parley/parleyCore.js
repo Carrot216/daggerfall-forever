@@ -31,7 +31,7 @@ export const PARLEY_ARCHETYPES = Object.freeze([
   'undead',
 ]);
 
-const SLAUGHTERFISH_CAREER = 39;
+const SLAUGHTERFISH_CAREER = 11;
 
 /**
  * Resolves the effective language skill for an enemy entity in Parley.

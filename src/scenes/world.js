@@ -11510,7 +11510,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       if (!parleyEnabled() || !parleyRecruitingEnabled()) return false;
       if (isMonsterCompanion(c)) {
         if (_mode() === 'interior') return false;
-        if (_mode() === 'exterior' && _musicInLocationRect() && parleyTownMonstersMode() === 'wait') return false;
+        if (_mode() === 'exterior' && _isPlayerInTownStrict() && parleyTownMonstersMode() === 'wait') return false;
       }
       return true;
     },
@@ -11649,7 +11649,8 @@ export async function bootWorld(canvas, renderer, params, status) {
     },
   });
 
-  const handleParleyOffRescue = () => {
+  const handleParleyOffRescue = (k) => {
+    if (k !== 'dffParley' && k !== 'dffParleyRecruiting') return;
     if (parleyEnabled() && parleyRecruitingEnabled()) return;
     try { parleyAshore.clear(); } catch { /* ignore */ }
     const res = rescueAllParleyCompanionItems(playerEntity);
@@ -11657,8 +11658,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       townTalk?.say?.(t('parley.comp.rescuedItems', 'Parley disabled: {count} carried item(s) returned to your pack.', { count: res.returnedCount }));
     }
   };
-  addPrefListener('dffParley', handleParleyOffRescue);
-  addPrefListener('dffParleyRecruiting', handleParleyOffRescue);
+  addPrefListener(handleParleyOffRescue);
 
   const _undeadMinionFoes = new Set();
 
@@ -32054,6 +32054,12 @@ export async function bootWorld(canvas, renderer, params, status) {
       }
       return f;
     },
+    getFoes: () =>
+      (modes?.mode === 'dungeon'
+        ? modes?.dungeonCtx?.foes
+        : modes?.mode === 'interior'
+          ? modes?.interiorFoes?.foes
+          : exteriorFoes?.foes) ?? [],
     getNearestFoe: () => {
       const p = walkMode && playerSpawned ? player.pos : cam.pos;
       const yaw = cam?.yaw ?? 0;

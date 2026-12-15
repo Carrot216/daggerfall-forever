@@ -7,6 +7,8 @@ import { recordBestiaryPacify } from '../bestiary/bestiaryStore.js';
 import { isPotion, TEMPLATES } from '../item/itemKinds.js';
 import { addItem, addGoldPieces } from '../inventory.js';
 import { setItemFields, mintCondition, itemValueOf } from '../item/itemTemplates.js';
+import { equipTableOf } from '../equip.js';
+import { isFood } from '../survival/food.js';
 import { itemLongName } from '../item/itemInfo.js';
 import { makePotion, POTION_RECIPES, potionRecipeKey } from '../potions.js';
 import { cureAllDiseases, cureAllPoisons, maxFatigue } from '../effects.js';
@@ -28,9 +30,6 @@ import {
   isBosmerGreenPact,
 } from './parleyCore.js';
 
-const FOOD_MIN_TEMPLATE = 531;
-const FOOD_MAX_TEMPLATE = 539;
-
 const isPos3 = (p) =>
   p != null &&
   typeof p.length === 'number' &&
@@ -41,21 +40,19 @@ const isPos3 = (p) =>
 
 function isGiftableFood(item) {
   if (!item || item.questItem || item.isQuestItem || item.equipSlot != null) return false;
-  if (item.group === 'MiscItems' && item.templateIndex >= FOOD_MIN_TEMPLATE && item.templateIndex <= FOOD_MAX_TEMPLATE) {
-    return true;
-  }
+  if (isFood(item)) return true;
   const n = String(item.shortName || item.name || '').toLowerCase();
-  return /\b(meat|rations|apple|bread|fish|cheese|salted|ale|mead|wine)\b/.test(n);
+  return /\b(meat|rations|apple|orange|bread|fish|cheese|salted|ale|mead|wine|stew|tart|supper)\b/.test(n);
 }
 
 function isGiftableSoulGem(item) {
   if (!item || item.questItem || item.isQuestItem || item.equipSlot != null) return false;
-  return item.group === 'MiscItems' && item.templateIndex === TEMPLATES.Soul_trap;
+  return item.templateIndex === TEMPLATES.Soul_trap && (!item.group || item.group === 'MiscItems' || item.group === 'MagicItems');
 }
 
 function isGiftablePotion(item) {
   if (!item || item.questItem || item.isQuestItem || item.equipSlot != null) return false;
-  return isPotion(item);
+  return isPotion(item) || Boolean(item.potionRecipeKey || (Array.isArray(item.alchemyEffects) && item.alchemyEffects.length > 0));
 }
 
 function consumeOneItem(list, item) {
@@ -643,6 +640,12 @@ export function executeParleyBarter(foe, playerEntity, offerId) {
     }
     playerEntity.goldPieces = Math.max(0, cur - chosen.goldCost);
     foeList.splice(idx, 1);
+    const eq = equipTableOf(foe.entity);
+    if (eq) {
+      for (const k of Object.keys(eq)) {
+        if (eq[k] === chosen.item) eq[k] = null;
+      }
+    }
     delete chosen.item.equipSlot;
     addItem(playerEntity.items, chosen.item);
   } else if (chosen.kind === 'potion') {

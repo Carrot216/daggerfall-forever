@@ -9,6 +9,8 @@ import { TEMPLATES } from '../../src/systems/item/itemKinds.js';
 import { createWeapon } from '../../src/combat/enemyEquipment.js';
 import { WEAPONS, WEAPON_MATERIALS } from '../../src/characters/weapons.js';
 import { ensureParleyState } from '../../src/systems/parley/parleyCore.js';
+import { tryLanguagePacification } from '../../src/scenes/hostCombat.js';
+import { equipTableOf } from '../../src/systems/equip.js';
 import {
   getParleyBarterOffers,
   executeParleyBarter,
@@ -288,4 +290,50 @@ test('Dialog specs stay strictly <= 6 options across Main, Deals, and Barter scr
   assert.ok(main.options.length <= 6, `main options ${main.options.length} <= 6`);
   assert.ok(deals.options.length <= 6, `deals options ${deals.options.length} <= 6`);
   assert.ok(barter.options.length <= 6, `barter options ${barter.options.length} <= 6`);
+});
+
+test('Stage 2 regression guards: UselessItems2 survival food, Waterskin exclusion, equipTable clear, Revenant/Boss pacify skip', () => {
+  // 1. UselessItems2 Rations (531) accepted as food; Waterskin (539) excluded
+  const orc = makeFoe({ careerIndex: 7, mobileType: 7, team: 'Orcs' });
+  const p = makePlayer({
+    items: [
+      { group: 'UselessItems2', templateIndex: 539, name: 'Waterskin', stackCount: 1 },
+      { group: 'UselessItems2', templateIndex: 531, name: 'Dry Travel Pack', stackCount: 1 },
+    ],
+  });
+  ensureParleyState(orc, p).rapport = 45;
+  const offers = getParleyBarterOffers(orc, p);
+  const swap = offers.find((o) => o.id === 'trade_food_potion');
+  assert.ok(swap, 'UselessItems2 Rations (531) must be detected as food');
+  assert.equal(swap.giveItem.templateIndex, 531, 'Waterskin (539) must not be consumed as food');
+
+  // 2. Purchasing foeItem clears matching equipTable slot
+  const axe = createWeapon(WEAPONS.Battle_Axe, WEAPON_MATERIALS.Steel, () => 0.5);
+  const bandit = makeFoe({ isClass: true, careerIndex: 10, mobileType: 138, items: [axe] });
+  equipTableOf(bandit.entity)[19] = axe;
+  ensureParleyState(bandit, p).rapport = 50;
+  const res = executeParleyBarter(bandit, p, 'foe_item');
+  assert.equal(res.ok, true);
+  assert.equal(equipTableOf(bandit.entity)[19], null, 'equipTable slot must clear on foeItem purchase');
+
+  // 3. tryLanguagePacification skips Revenants & Boss-Trait Elites
+  const revAi = { justEncountered: true, isHostile: true };
+  assert.equal(
+    tryLanguagePacification(revAi, { isClass: true, careerIndex: 17, revenant: { id: 'r1' } }, 145, p, {
+      enemyLanguageSkill: () => SKILLS.Etiquette,
+      calculateEnemyPacification: () => true,
+    }),
+    null,
+  );
+  assert.equal(revAi.isHostile, true, 'Revenant must remain hostile');
+
+  const bossAi = { justEncountered: true, isHostile: true };
+  assert.equal(
+    tryLanguagePacification(bossAi, { isClass: false, careerIndex: 7, bossTraits: ['mighty'] }, 7, p, {
+      enemyLanguageSkill: () => SKILLS.Orcish,
+      calculateEnemyPacification: () => true,
+    }),
+    null,
+  );
+  assert.equal(bossAi.isHostile, true, 'Boss-Trait elite must remain hostile');
 });
