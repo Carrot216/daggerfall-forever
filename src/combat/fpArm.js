@@ -120,6 +120,15 @@ import { validCastRate } from '../systems/castSpeed.js';   // CAST-SPEED: the ra
 import { skinLayout, skinSamePieces, packSkinStream, writeSkinPalette, skinnedVertex, restreamMovedRows } from '../formats/morrowind/mwGpuSkin.js';   // MWNPC1: the third body's skin, on the GPU
 import { pageParam } from '../systems/pageQuery.js';   // MWNPC1: the GPU skin's bisect door
 import { t } from '../systems/textManager.js';   // L10N4: AUDIT MW-FOLK1's note in the player's language
+import {
+  hasModAnimationData,
+  hasActiveModOverlays,
+  getModAnimationVersion,
+  resolveModAnimPick,
+  hasModAnimationGroup,
+  stepAndSelectModOverlay,
+  bindModAnimRigStateGetter,
+} from '../systems/mods/modAnimationRegistry.js';
 
 // MW-LOAD (2026-09-08, Mac: "improve the load time when Morrowind assets
 // are enabled"): THE ARCHIVE IS OPENED, NOT READ, AND THIS FILE IS ITS
@@ -3593,7 +3602,49 @@ export function gpuSkinOn(renderer, search) {
   return !!(renderer && typeof renderer.createSkinnedCharacterMesh === 'function') && pageParam('gpuskin', search) !== 'off';
 }
 
-export function createFpArm() {
+export function createFpArm({ allowModAnimations = false } = {}) {
+  let lastModAnimVer = -1;
+  const modLayerMasks = new WeakMap();
+  let modOvMemo = null;
+  let modOvClock = 0;
+
+  function getModLayerMask(skeleton, layer) {
+    if (!skeleton || !skeleton.nodes) return null;
+    let entry = modLayerMasks.get(skeleton);
+    if (!entry) {
+      const upper = blendMaskBones(skeleton, 'bip01 spine1');
+      const lower = new Set();
+      for (const node of skeleton.nodes.values()) {
+        const name = String(node?.name || '').toLowerCase();
+        if (name && !upper.has(name)) lower.add(name);
+      }
+      entry = { upper, lower };
+      modLayerMasks.set(skeleton, entry);
+    }
+    return layer === 'upper' ? entry.upper : entry.lower;
+  }
+
+  function modOverlayCompose(baseTracks, baseSampler, ovTracks, mask) {
+    if (!ovTracks || !mask || mask.size === 0) {
+      return { tracks: baseTracks, sampler: baseSampler };
+    }
+    if (
+      modOvMemo &&
+      modOvMemo.baseTracks === baseTracks &&
+      modOvMemo.ovTracks === ovTracks &&
+      modOvMemo.mask === mask
+    ) {
+      return { tracks: modOvMemo.tracks, sampler: modOvMemo.sampler };
+    }
+    const tracks = new Map(baseTracks ?? []);
+    for (const [name, tr] of ovTracks) {
+      if (mask.has(name) && tr) tracks.set(name, { __modOverlay: tr });
+    }
+    const sampler = (track, time) =>
+      track && track.__modOverlay ? sampleTrack(track.__modOverlay, modOvClock) : baseSampler(track, time);
+    modOvMemo = { baseTracks, ovTracks, mask, tracks, sampler };
+    return { tracks, sampler };
+  }
   let renderer = null;
   let camera = null;
   let built = null;
@@ -4287,7 +4338,21 @@ export function createFpArm() {
 
   // hasAnimation: ANY source names the group (animation.cpp). WHICH
   // source plays it is a separate question, answered in reverse below.
-  const hasGroup = (n) => { const r = rig(); return !!r && !!r.sources && anySourceHasGroup(r.sources, n); };
+  const hasGroup = (n) => {
+    const r = rig();
+    if (!r || !r.sources) return false;
+    if (anySourceHasGroup(r.sources, n)) return true;
+    return allowModAnimations && !nonBiped() && hasModAnimationData() && hasModAnimationGroup(viewMode === 'third' ? 'thirdPerson' : 'firstPerson', n);
+  };
+  const pickRigSource = (sources, group, opts) => {
+    if (allowModAnimations && !nonBiped() && hasModAnimationData()) {
+      const r = rig();
+      const target = viewMode === 'third' ? 'thirdPerson' : 'firstPerson';
+      const hit = r?.arm?.skeleton ? resolveModAnimPick(target, group, r.arm.skeleton, opts, sources) : null;
+      if (hit) return hit;
+    }
+    return pickAnimSource(sources, group, resetClip, opts);
+  };
 
   /** MF1: the third body's OWN idle for the drawn stance - the same
    *  ladder refreshIdle climbs (composeStanceGroup: asked group, short
@@ -4338,7 +4403,7 @@ export function createFpArm() {
    *  reverted arc's whole failure mode in miniature. */
   function playAction(start, stop, startPoint = 0, reversed = false) {
     if (!rig() || !weaponGroup) return false;
-    const pick = pickAnimSource(rig().sources, weaponGroup, resetClip, { start, stop, startPoint });
+    const pick = pickRigSource(rig().sources, weaponGroup, { start, stop, startPoint });
     if (!pick) {
       actionState = null;
       notes.push(`${weaponGroup}: no source has "${weaponGroup}: ${start}" and "${weaponGroup}: ${stop}"`);
@@ -4388,7 +4453,7 @@ export function createFpArm() {
     const loopCount = short ? FP_IDLE_LOOPS() : Infinity;
     // :822-825 - a restart of the SAME group resumes from where it was.
     const startPoint = idleGroup === composed.group ? clipCompletion(idleState) : 0;
-    const pick = pickAnimSource(rig().sources, composed.group, resetClip,
+    const pick = pickRigSource(rig().sources, composed.group,
       { loopFallback: true, loopCount, startPoint });
     if (!pick) {
       idleState = null; idleGroup = null;
@@ -4779,7 +4844,7 @@ export function createFpArm() {
     if (!force && torchState && torchState.playing) return;
     const r = rig();
     if (!force && torchMissRig === r) return;
-    const pick = r ? pickAnimSource(r.sources, TORCH_GROUP, resetClip, { loopFallback: true }) : null;
+    const pick = r ? pickRigSource(r.sources, TORCH_GROUP, { loopFallback: true }) : null;
     if (!pick) {
       torchState = null; torchSource = null; torchGroup = null; torchMissRig = r;
       const say = `torch: no source gives "${TORCH_GROUP}" a start and a stop key - the light hangs in the idle's left hand`;
@@ -4883,9 +4948,9 @@ export function createFpArm() {
     }
     const startAtLoop = derived.jump === jumpKind;   // :522
     const pick = derived.jump === 'inair'
-      ? pickAnimSource(rig().sources, composed.group, resetClip,
+      ? pickRigSource(rig().sources, composed.group,
         { start: startAtLoop ? 'loop start' : 'start', stop: 'stop', loopCount: Infinity })
-      : pickAnimSource(rig().sources, composed.group, resetClip,
+      : pickRigSource(rig().sources, composed.group,
         { start: 'loop stop', stop: 'stop', loopCount: 0 });
     if (!pick) {
       // The Landing arm lands here on loop-key-less data; the InAir arm
@@ -4960,7 +5025,7 @@ export function createFpArm() {
       }
       if (!(movementState && movementState.playing && movementGroup === composed.group)) {
         const startPoint = movementGroup === composed.group ? clipCompletion(movementState) : 0;
-        const pick = pickAnimSource(rig().sources, composed.group, resetClip,
+        const pick = pickRigSource(rig().sources, composed.group,
           { loopFallback: true, loopCount: Infinity, startPoint });
         if (!pick) {
           resetMovement();
@@ -6289,7 +6354,7 @@ export function createFpArm() {
     hurt(roll = 0) {
       if (!built || !built.ok || dead || hitState) return false;
       const g = chooseRandomGroup('hit', roll);
-      const pick = g ? pickAnimSource(rig().sources, g, resetClip, {}) : null;
+      const pick = g ? pickRigSource(rig().sources, g, {}) : null;
       if (!pick) return false;
       hitState = pick.state; hitSource = pick.source;
       return true;
@@ -6302,7 +6367,7 @@ export function createFpArm() {
     die(roll = 0, { startPoint = 0 } = {}) {
       if (!built || !built.ok) return false;
       const g = chooseRandomGroup('death', roll);
-      const pick = g ? pickAnimSource(rig().sources, g, resetClip, { startPoint, loopCount: 0 }) : null;   // playDeath's loops: 0
+      const pick = g ? pickRigSource(rig().sources, g, { startPoint, loopCount: 0 }) : null;   // playDeath's loops: 0
       dead = true;
       kneelW = 0; kneelClock = 0; kneelLast = null;
       actionState = null; actionSource = null; holdWindUp = false; attackType = null; blowPlan = null;
@@ -6567,7 +6632,18 @@ export function createFpArm() {
         attackType, reversed: attackReversed, hand: attackHand, progress: actionState ? clipCompletion(actionState) : 0, strength: attackStrength,
         shown: weaponInHand(), hands: handsMode, torch: torchVisible(), spell: spellStance(), spellHand: spellHand && spellInHand, rifle: rifle.w, guard: pairDip(),
       }));
-      if (!actionState && !movementState && !jumpState && !idleState && !hitState && !deathState) return;
+      if (allowModAnimations) {
+        const modVer = getModAnimationVersion();
+        if (modVer !== lastModAnimVer) {
+          lastModAnimVer = modVer;
+          if (!dead) { resetMovement(); resetIdle(); }
+        }
+      }
+      const modOv = allowModAnimations && !nonBiped() && !deathState && hasActiveModOverlays()
+        ? stepAndSelectModOverlay(viewMode === 'third' ? 'thirdPerson' : 'firstPerson', dt, rig()?.arm?.skeleton, rig()?.sources)
+        : null;
+      if (modOv) modOvClock = modOv.time;
+      if (!actionState && !movementState && !jumpState && !idleState && !hitState && !deathState && !modOv) return;
       // THE WINNER, not a blend. See the two-slot note above: in first
       // person both animations are played on BlendMask_All, so the higher
       // priority takes every bone for as long as it is playing.
@@ -6578,7 +6654,7 @@ export function createFpArm() {
       // movement slot empties there, not by outranking it. The
       // per-bone-group vector is the recorded gap.
       const state = deathState || actionState || hitState || movementState || jumpState || idleState;   // MWNPC4: death over all, the recoil under the weapon
-      posedGroup = state.group;
+      posedGroup = state ? state.group : null;
       // MW-D14: and the TRACKS come from the same file as the clip. A
       // female actor can win her idle from xbase_anim_female.1st.kf and
       // her swing from the base xbase_anim.1st.kf, and posing one with
@@ -6609,10 +6685,25 @@ export function createFpArm() {
         // same, so the next posing frame lands where the clock is.
         if (pose) {
           posePartClocks(t.arm, weaponClockValue(), { frameTime: partClock });   // MW-BOW1: the bow draws, the arrow with it
+          let tTracks = tOverlay ? overlayFor(tBase, t.leftArm) : tBase;
+          let tSampler = tOverlay ? overlaySample : sampleTrack;
+          let tTime = state ? poseTime(state) : 0;
+          if (modOv) {
+            if (modOv.layer === 'full') {
+              tTracks = modOv.trackMap;
+              tSampler = sampleTrack;
+              tTime = modOv.time;
+            } else {
+              const mask = getModLayerMask(t.arm.skeleton, modOv.layer);
+              const composed = modOverlayCompose(tTracks, tSampler, modOv.trackMap, mask);
+              tTracks = composed.tracks;
+              tSampler = composed.sampler;
+            }
+          }
           poseAssembly(t.arm, {
-            tracks: tOverlay ? overlayFor(tBase, t.leftArm) : tBase,
-            sampleTrack: tOverlay ? overlaySample : sampleTrack,
-            time: poseTime(state),   // MS1: a backhand's window runs backwards
+            tracks: tTracks,
+            sampleTrack: tSampler,
+            time: tTime,   // MS1: a backhand's window runs backwards
             accumRoot: t.accumRoot,
             climb: thirdClimb(climbWorld, cam),   // CLIMB6
             mirror: mirrorFor('third', t, dt),   // TWO-HANDS: the second hand - the pair's left arm, a left-hand blow
@@ -6626,7 +6717,7 @@ export function createFpArm() {
           });
           uploadThirdMesh(t);
           // MAC-Q: the body's particle systems, on the clock its parts ride
-          stepRigEffects(t.arm, { dt: effectsDt, clock: tOverlay ? overlayClock : poseTime(state), renderer, mesh: thirdMesh, textures: t.textures, hidden: effectHidden });
+          stepRigEffects(t.arm, { dt: effectsDt, clock: tOverlay ? overlayClock : tTime, renderer, mesh: thirdMesh, textures: t.textures, hidden: effectHidden });
           stepCastFx('third', t.arm, thirdMesh, effectsDt);   // MW-SPELLFX1: the casting hands' glow
           frames++;   // the POSED frames - a skipped one is not a frame the skin saw
         }
@@ -6671,12 +6762,25 @@ export function createFpArm() {
         const hm = heldTracksFor(fTracks, fSampler);
         fTracks = hm.tracks; fSampler = hm.sampler;
       }
+      let fTime = state ? poseTime(state) : 0;
+      if (modOv) {
+        if (modOv.layer === 'full') {
+          fTracks = modOv.trackMap;
+          fSampler = sampleTrack;
+          fTime = modOv.time;
+        } else {
+          const mask = getModLayerMask(built.arm.skeleton, modOv.layer);
+          const composed = modOverlayCompose(fTracks, fSampler, modOv.trackMap, mask);
+          fTracks = composed.tracks;
+          fSampler = composed.sampler;
+        }
+      }
       const fClimb = held ? null : firstClimb(climbWorld, cam);   // CLIMB6: the hands reach the stone they hold (the sheet's hands are the sheet's)
       posePartClocks(built.arm, weaponClockValue(), { frameTime: partClock });   // MW-BOW1: the bow draws, the arrow with it
       poseAssembly(built.arm, {
         tracks: fTracks,
         sampleTrack: fSampler,
-        time: poseTime(state),   // MS1: a backhand's window runs backwards
+        time: fTime,   // MS1: a backhand's window runs backwards
         climb: fClimb,
         // TWO-HANDS AUDIT: the running hands, UNDER the climb's request - the run solved at its weight, the climb over it
         // at its own, each wrist eased by the climb from where the run put it: (1 - c) . run + c . climb, so the run
@@ -7522,10 +7626,24 @@ export function createFpArm() {
     const model = multiply(trs(0, 0, 0, 0, yawDeg, 0, -u * rs.weight, u * rs.height, u * rs.weight), NIF_TO_PASS);
     return model;
   }
+  if (allowModAnimations) {
+    bindModAnimRigStateGetter(() => ({
+      ready: !!(built && built.ok),
+      viewMode,
+      thirdActive: !!(thirdBuilt && thirdBuilt.ok && viewMode === 'third'),
+      activeGroup: posedGroup,
+      attackType,
+      upperName: UPPER_BODY_NAME[upper] ?? null,
+      nativeGroups: {
+        firstPerson: built?.groups ? [...built.groups] : [],
+        thirdPerson: thirdBuilt?.groups ? [...thirdBuilt.groups] : [],
+      },
+    }));
+  }
   return api;
 }
 
-export const fpArm = createFpArm();
+export const fpArm = createFpArm({ allowModAnimations: true });
 
 /** SHADOW-FANG (AUDIT D2) test seam: has the build already painted `image` in `skin` for `use` (the frame then only
  *  finds it)? */

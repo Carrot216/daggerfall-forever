@@ -12729,3 +12729,4 @@ alch.reagentSaved,1x {reagent} bespaard!
 "parley.roster.sendAway","Wegsturen"
 "parley.roster.call","Roepen"
 "parley.roster.dismiss","Ontslaan"
+menu.mods.panelError,"Mod-paneel kon niet worden geladen: {error}"

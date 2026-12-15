@@ -12729,3 +12729,4 @@ alch.reagentSaved,Спестен 1x {reagent}!
 "parley.roster.sendAway","Изпрати"
 "parley.roster.call","Повикай"
 "parley.roster.dismiss","Освободи"
+menu.mods.panelError,"Панелът на мода не можа да се зареди: {error}"

@@ -12729,3 +12729,4 @@ alch.reagentSaved,Menghemat 1x {reagent}!
 "parley.roster.sendAway","Suruh Pergi"
 "parley.roster.call","Panggil"
 "parley.roster.dismiss","Berhentikan"
+menu.mods.panelError,"Panel mod gagal dimuat: {error}"

@@ -7075,6 +7075,9 @@ body:has(.travelpanel-junction.show) .qtrack { visibility: hidden; }
 .px-sys .mod-setting-label, .px-sys .mod-setting-val { color: #d8cfae; text-shadow: 2px 2px 0 rgba(0,0,0,0.8); }
 .px-sys .mod-setting-select { background: #14181e; color: #d8cfae; border: 2px solid rgba(125,116,96,0.55); min-height: 36px; }
 .px-sys .mod-settings-reset { min-height: 36px; padding: 4px 14px; font-size: 14px; }
+.mod-custom-panel { margin-top: 8px; padding: 10px 12px; border-radius: 4px; background: rgba(0, 0, 0, 0.24); border: 1px solid rgba(125, 116, 96, 0.35); overflow: auto; max-height: 460px; }
+.px-sys .mod-custom-panel { background: rgba(0, 0, 0, 0.32); border-color: rgba(125, 116, 96, 0.45); color: #d8cfae; }
+.mod-panel-error { color: #e06c75; font-size: 13px; }
 
 /* UNIT INSPECT MODAL & BESTIARY ENCYCLOPEDIA */
 .ins-backdrop { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: center; justify-content: center;

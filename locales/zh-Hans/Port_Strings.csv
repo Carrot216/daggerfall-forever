@@ -12729,3 +12729,4 @@ alch.reagentSaved,节省了 1 个 {reagent}！
 "parley.roster.sendAway","遣回待命"
 "parley.roster.call","召唤"
 "parley.roster.dismiss","遣散"
+menu.mods.panelError,"模组面板加载失败：{error}"

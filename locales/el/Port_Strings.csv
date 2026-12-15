@@ -12729,3 +12729,4 @@ alch.reagentSaved,Εξοικονομήθηκε 1x {reagent}!
 "parley.roster.sendAway","Αποστολή"
 "parley.roster.call","Κλήση"
 "parley.roster.dismiss","Αποδέσμευση"
+menu.mods.panelError,"Αποτυχία φόρτωσης πίνακα mod: {error}"

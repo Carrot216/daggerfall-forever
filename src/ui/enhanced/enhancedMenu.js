@@ -240,7 +240,7 @@ import { localeForBrowser, catalogLocale } from '../../systems/localeCatalog.js'
 import { paneControls, discardControlsStaging, captureArmed, controlsPromptOpen, dismissControlsPrompt } from './enhancedControls.js';
 // FT0: the features home - one list over the three stores, filtered by kind
 import { OVERHAUL_PANELS, currentOption } from '../../systems/overhauls.js';
-import { drawModsPane } from './enhancedModsPane.js';
+import { drawModsPane, unmountActiveModPanels, releaseModsPane } from './enhancedModsPane.js';
 import { setVeAddon } from '../../systems/vanillaEnhanced/vanillaEnhanced.js';   // VE4: an add-on switched from the Texture Overhaul card
 import { installVanillaEnhancedPack } from '../../systems/vanillaEnhanced/vanillaEnhancedPack.js';   // VE4: the shipped mods listed before any host boots
 import { PLUS_THEMES } from './enhancedFrame.js';   // PLUS2: Enhanced Plus's colours
@@ -6809,6 +6809,7 @@ function renderInto() {
   stopPost();   // SERVER-POST: and the mailbox's, and the envelope's count
   stopSeason();   // SEASON-BOOK: and the season window's
   stopShop();   // SHOP: and the shop's, its previews let go
+  unmountActiveModPanels();
   app.innerHTML = '';
   // TITLE-DOOR: the boot home stands on the film's held title, so its host is see-through there (uiCalmStyle.js
   // TITLE_DOOR_CSS); every section keeps the opaque ground the canvas is hidden under
@@ -7263,6 +7264,7 @@ export function mountEnhancedMenu(host, {
       releaseGameLogPane();
       stopSeason();   // SEASON-BOOK: and the season window's
       stopShop();   // SHOP: and the shop's
+      releaseModsPane();
       releaseGrowthTab();   // GROWTH3: a face on the Growth stage goes with the window (full screen too)
       askUp?.();   // AUDIT GROWTH LANE3-9: and a Yes/No card standing over it
       // FIX-F: and the rebind pane's own capture listener, which is on

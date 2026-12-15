@@ -12729,3 +12729,4 @@ alch.reagentSaved,Saved 1x {reagent}!
 "parley.roster.sendAway","Send Away"
 "parley.roster.call","Call"
 "parley.roster.dismiss","Dismiss"
+menu.mods.panelError,"Mod panel failed to load: {error}"

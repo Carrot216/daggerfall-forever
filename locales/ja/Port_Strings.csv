@@ -12729,3 +12729,4 @@ alch.reagentSaved,{reagent} を1個節約！
 "parley.roster.sendAway","待機させる"
 "parley.roster.call","呼び出す"
 "parley.roster.dismiss","解雇"
+menu.mods.panelError,"Modパネルの読み込みに失敗しました: {error}"

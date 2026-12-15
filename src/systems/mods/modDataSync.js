@@ -5,7 +5,7 @@
 // non-destructive APIs for game systems (Combat, Potions, Encounters).
 // Defaults to exact vanilla values (zero side effects) if no mods are installed.
 
-import { getActiveMods, readModFile } from './modRegistry.js';
+import { getActiveMods, readModFile, readModFileBytes } from './modRegistry.js';
 import { deepMerge } from './jsonMerge.js';
 import { POTION_RECIPES } from '../potionRecipes.js';
 import { overrideModPotionRecipes, potionRecipeKey } from '../potions.js';
@@ -16,6 +16,11 @@ import { registerSpellRecordsAsset, unregisterSpellRecordsAsset, spellRecordFrom
 import { registerModAlchemyEffects, clearModAlchemyEffects } from '../alchemy/alchemyEffects.js';
 import { registerModIngredients, clearModIngredients } from '../alchemy/alchemyIngredients.js';
 import { registerModAlchemyTint } from '../alchemy/alchemyArt.js';
+import {
+  registerModAnimSource,
+  setModAnimOverride,
+  clearDataModAnimations,
+} from './modAnimationRegistry.js';
 
 export const MOD_ITEM_TEMPLATE_MIN = 9000;
 
@@ -73,6 +78,7 @@ function clearModContentRegistrations() {
   _modShopIngredients.length = 0;
   clearModAlchemyEffects();
   clearModIngredients();
+  clearDataModAnimations();
 }
 
 export const getModShopIngredients = (buildingName) =>
@@ -554,6 +560,56 @@ export function syncModData() {
       }
     } catch (e) {
       console.error(`[ModDataSync] Failed to parse legendaries data in mod ${mod.id}:`, e);
+    }
+  }
+
+  // 8. Custom .kf animation sources & group overrides (data.animations)
+  for (const mod of activeMods) {
+    const animPath = mod.manifest?.data?.animations;
+    if (!animPath) continue;
+    const raw = readModFile(mod.id, animPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.sources)) {
+        for (const entry of parsed.sources) {
+          if (!entry || typeof entry.file !== 'string' || !entry.file.trim()) continue;
+          const bytes = readModFileBytes(mod.id, entry.file);
+          if (!bytes) {
+            console.warn(`[ModDataSync] Missing animation file '${entry.file}' in mod '${mod.id}'`);
+            continue;
+          }
+          const sourceId = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : entry.file.trim();
+          const res = registerModAnimSource(mod.id, sourceId, bytes, {
+            target: entry.target || 'thirdPerson',
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+          if (!res.ok) {
+            console.warn(`[ModDataSync] Invalid animation '${entry.file}' in mod '${mod.id}': ${res.error}`);
+          }
+        }
+      }
+      if (Array.isArray(parsed?.overrides)) {
+        for (const entry of parsed.overrides) {
+          if (!entry || typeof entry.nativeGroup !== 'string' || !entry.nativeGroup.trim()) continue;
+          const sourceId = entry.source || entry.sourceId;
+          if (typeof sourceId !== 'string' || !sourceId.trim()) continue;
+          const res = setModAnimOverride(mod.id, {
+            nativeGroup: entry.nativeGroup,
+            sourceId,
+            group: entry.group || entry.nativeGroup,
+            target: entry.target || 'thirdPerson',
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+          if (!res.ok) {
+            console.warn(`[ModDataSync] Invalid animation override in mod '${mod.id}': ${res.error}`);
+          }
+        }
+      }
+    } catch (e) {
+      console.warn(`[ModDataSync] Failed to parse animations data in mod ${mod.id}:`, e?.message ?? e);
     }
   }
 

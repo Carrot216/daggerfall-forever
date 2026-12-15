@@ -12729,3 +12729,4 @@ alch.reagentSaved,¡Ahorrado 1x {reagent}!
 "parley.roster.sendAway","Enviar lejos"
 "parley.roster.call","Llamar"
 "parley.roster.dismiss","Despedir"
+menu.mods.panelError,"Error al cargar el panel del mod: {error}"

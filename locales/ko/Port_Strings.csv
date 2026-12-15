@@ -12729,3 +12729,4 @@ alch.reagentSaved,{reagent} 1개 절약!
 "parley.roster.sendAway","보내기"
 "parley.roster.call","부르기"
 "parley.roster.dismiss","해산"
+menu.mods.panelError,"모드 패널을 불러오지 못했습니다: {error}"

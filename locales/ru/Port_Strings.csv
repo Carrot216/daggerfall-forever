@@ -12729,3 +12729,4 @@ alch.reagentSaved,Сохранён 1x {reagent}!
 "parley.roster.sendAway","Отослать"
 "parley.roster.call","Призвать"
 "parley.roster.dismiss","Отпустить"
+menu.mods.panelError,"Не удалось загрузить панель мода: {error}"

@@ -12729,3 +12729,4 @@ alch.reagentSaved,Đã giữ lại 1x {reagent}!
 "parley.roster.sendAway","Cho lui"
 "parley.roster.call","Gọi lại"
 "parley.roster.dismiss","Giải tán"
+menu.mods.panelError,"Không thể tải bảng điều khiển mod: {error}"

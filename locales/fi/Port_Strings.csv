@@ -12729,3 +12729,4 @@ alch.reagentSaved,Säästetty 1x {reagent}!
 "parley.roster.sendAway","Lähetä pois"
 "parley.roster.call","Kutsu"
 "parley.roster.dismiss","Vapauta"
+menu.mods.panelError,"Modipaneelin lataus epäonnistui: {error}"

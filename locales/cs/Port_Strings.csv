@@ -12729,3 +12729,4 @@ alch.reagentSaved,Ušetřeno 1x {reagent}!
 "parley.roster.sendAway","Poslat pryč"
 "parley.roster.call","Zavolat"
 "parley.roster.dismiss","Propustit"
+menu.mods.panelError,"Panel módu se nepodařilo načíst: {error}"

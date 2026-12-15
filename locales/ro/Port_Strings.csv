@@ -12729,3 +12729,4 @@ alch.reagentSaved,1x {reagent} salvat!
 "parley.roster.sendAway","Trimite"
 "parley.roster.call","Cheamă"
 "parley.roster.dismiss","Concediază"
+menu.mods.panelError,"Încărcarea panoului modului a eșuat: {error}"

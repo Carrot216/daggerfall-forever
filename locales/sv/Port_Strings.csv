@@ -12729,3 +12729,4 @@ alch.reagentSaved,Sparade 1x {reagent}!
 "parley.roster.sendAway","Skicka bort"
 "parley.roster.call","Kalla"
 "parley.roster.dismiss","Avskeda"
+menu.mods.panelError,"Mod-panelen kunde inte laddas: {error}"

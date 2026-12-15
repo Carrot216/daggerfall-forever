@@ -12729,3 +12729,4 @@ alch.reagentSaved,1x {reagent} économisé !
 "parley.roster.sendAway","Renvoyer au camp"
 "parley.roster.call","Appeler"
 "parley.roster.dismiss","Congédier"
+menu.mods.panelError,"Échec du chargement du panneau du mod : {error}"

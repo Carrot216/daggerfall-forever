@@ -12729,3 +12729,4 @@ alch.reagentSaved,Megtakarítva 1x {reagent}!
 "parley.roster.sendAway","Elküldés"
 "parley.roster.call","Hívás"
 "parley.roster.dismiss","Elbocsátás"
+menu.mods.panelError,"A mod panel betöltése sikertelen: {error}"

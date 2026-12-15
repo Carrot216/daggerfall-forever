@@ -27,12 +27,45 @@ import {
   getPluginLoadGeneration,
   getPluginError,
 } from '../../systems/mods/modPluginLoader.js';
-import { getModPerks, notifyModSettingChanged } from '../../systems/mods/modPluginApi.js';
+import { getModPerks, getModPanels, setModPanelUnmountHook, notifyModSettingChanged } from '../../systems/mods/modPluginApi.js';
 import { getUnlockedPerks } from '../../systems/perks/perkRegistry.js';
 import { playerEntity } from '../../characters/playerEntity.js';
 import { t } from '../../systems/textManager.js';
 
 const _expandedSettingsMods = new Set();
+const _expandedPanels = new Set();
+/** @type {Map<string, { unmount: (() => void) | null, container: HTMLElement }>} */
+const _mountedPanels = new Map();
+
+function unmountPanelKey(key) {
+  const rec = _mountedPanels.get(key);
+  if (!rec) return;
+  _mountedPanels.delete(key);
+  if (typeof rec.unmount === 'function') {
+    try {
+      rec.unmount();
+    } catch (err) {
+      console.warn('[ModsPane] Panel unmount error:', err?.message ?? err);
+    }
+  }
+}
+
+export function unmountActiveModPanels() {
+  for (const key of [..._mountedPanels.keys()]) {
+    unmountPanelKey(key);
+  }
+}
+
+export function releaseModsPane() {
+  unmountActiveModPanels();
+  _expandedPanels.clear();
+}
+
+setModPanelUnmountHook((modId, panelId) => {
+  const key = `${modId}:${panelId}`;
+  unmountPanelKey(key);
+  _expandedPanels.delete(key);
+});
 
 const el = (tag, cls, txt) => {
   const n = document.createElement(tag);
@@ -50,6 +83,7 @@ const el = (tag, cls, txt) => {
 export function drawModsPane(body, rerender, opts = {}) {
   const { pause = false, online = false, isCurrent = () => true } = opts || {};
   const structureLocked = Boolean(pause || online);
+  unmountActiveModPanels();
 
   body.classList.add('wide');
   if (!isModsInitialized()) discoverMods();
@@ -270,6 +304,20 @@ export function drawModsPane(body, rerender, opts = {}) {
       actRow.append(settingsBtn);
     }
 
+    const panels = mod.enabled && !online ? getModPanels(mod.id) : [];
+    for (const panel of panels) {
+      const pKey = `${mod.id}:${panel.id}`;
+      const pLabel = panel.labelKey ? t(panel.labelKey, panel.label) : panel.label;
+      const panelBtn = el('button', 'act mod-panel-btn', `◫ ${pLabel}`);
+      panelBtn.type = 'button';
+      panelBtn.onclick = () => {
+        if (_expandedPanels.has(pKey)) _expandedPanels.delete(pKey);
+        else _expandedPanels.add(pKey);
+        rerender();
+      };
+      actRow.append(panelBtn);
+    }
+
     if (actRow.children.length > 0) {
       card.append(actRow);
     }
@@ -379,6 +427,25 @@ export function drawModsPane(body, rerender, opts = {}) {
       }
       settingsBox.append(resetBtn);
       card.append(settingsBox);
+    }
+
+    for (const panel of panels) {
+      const pKey = `${mod.id}:${panel.id}`;
+      if (!_expandedPanels.has(pKey)) continue;
+      const panelBox = el('div', 'mod-custom-panel');
+      panelBox.dataset.modId = mod.id;
+      panelBox.dataset.panelId = panel.id;
+      try {
+        const ret = panel.mount(panelBox);
+        const cleanup = typeof ret === 'function' ? ret : panel.unmount;
+        _mountedPanels.set(pKey, { unmount: cleanup ?? null, container: panelBox });
+      } catch (err) {
+        const msg = err?.message ? String(err.message) : String(err);
+        panelBox.replaceChildren(
+          el('div', 'mod-panel-error', t('menu.mods.panelError', 'Mod panel failed to load: {error}', { error: msg }))
+        );
+      }
+      card.append(panelBox);
     }
 
     listContainer.append(card);

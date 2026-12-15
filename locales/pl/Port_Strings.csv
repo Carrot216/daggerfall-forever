@@ -12729,3 +12729,4 @@ alch.reagentSaved,Oszczędzono 1x {reagent}!
 "parley.roster.sendAway","Odeślij"
 "parley.roster.call","Wezwij"
 "parley.roster.dismiss","Zwolnij"
+menu.mods.panelError,"Nie udało się wczytać panelu moda: {error}"

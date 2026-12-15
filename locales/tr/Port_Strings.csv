@@ -12729,3 +12729,4 @@ alch.reagentSaved,1x {reagent} korundu!
 "parley.roster.sendAway","Uzaklaştır"
 "parley.roster.call","Çağır"
 "parley.roster.dismiss","Gönder"
+menu.mods.panelError,"Mod paneli yüklenemedi: {error}"

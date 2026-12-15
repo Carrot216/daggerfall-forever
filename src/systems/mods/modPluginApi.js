@@ -73,6 +73,20 @@ import { registerStatusTip, unregisterStatusTip } from '../../ui/hud/statusTips.
 import { registerBeneficialEffectKey, unregisterBeneficialEffectKey } from '../allyCast.js';
 import { clearBleed } from '../blowEffects.js';
 import { ENEMY_GROUPS, enemyEntityGroup } from '../../combat/enemyGroups.js';
+import {
+  parseKfBytes,
+  registerModAnimSource,
+  unregisterModAnimSource,
+  listModAnimSources,
+  setModAnimOverride,
+  clearModAnimOverride,
+  getModAnimOverrides,
+  playModAnimOverlay,
+  stopModAnimOverlay,
+  clearModAnimationsForMod,
+  getModAnimRigState,
+  _resetModAnimationRegistry,
+} from './modAnimationRegistry.js';
 
 /** @type {Map<string, Record<string, any>>} */
 const _modStorageStore = new Map();
@@ -164,6 +178,20 @@ const _modCleanups = new Map();
 /** @type {Map<string, Map<string, any>>} */
 const _modStatusChips = new Map();
 let _modStatusChipsVersion = 0;
+
+/** @type {Map<string, Map<string, { modId: string, id: string, label: string, labelKey: string|null, mount: Function, unmount: Function|null }>>} */
+const _modPanels = new Map();
+/** @type {((modId: string, panelId: string) => void) | null} */
+let _onModPanelUnregistered = null;
+
+export function getModPanels(modId) {
+  const m = _modPanels.get(modId);
+  return m ? Array.from(m.values()) : [];
+}
+
+export function setModPanelUnmountHook(fn) {
+  _onModPanelUnregistered = typeof fn === 'function' ? fn : null;
+}
 
 /** @type {Set<string>} */
 var _activeModCommands;
@@ -345,6 +373,7 @@ export function cleanupModResources(modId, { preserveActiveEffects = false } = {
   modSettingListeners().delete(modId);
   unregisterModSkills(modId);
   unregisterRuntimeOfferedSpells(modId);
+  clearModAnimationsForMod(modId, { origin: 'plugin' });
   const cleanups = _modCleanups.get(modId);
   if (cleanups) {
     const prevSkip = _skipActiveEffectCleanup;
@@ -634,6 +663,76 @@ export function createModApi(modId) {
         if (map && map.delete(String(chipId))) {
           _modStatusChipsVersion++;
         }
+      },
+      /**
+       * Register a custom UI panel inside Pause / Main Menu -> System -> Mods.
+       * @param {{ id: string, label?: string, labelKey?: string, mount: (container: HTMLElement) => (void|(() => void)), unmount?: () => void }} def
+       * @returns {() => void}
+       */
+      registerPanel: (def) => {
+        if (!def || typeof def !== 'object' || typeof def.id !== 'string' || !def.id.trim() || typeof def.mount !== 'function') {
+          throw new TypeError('api.ui.registerPanel: requires { id: string, mount: Function }.');
+        }
+        const id = def.id.trim();
+        const record = {
+          modId,
+          id,
+          label: typeof def.label === 'string' && def.label.trim() ? def.label.trim() : id,
+          labelKey: typeof def.labelKey === 'string' && def.labelKey.trim() ? def.labelKey.trim() : null,
+          mount: def.mount,
+          unmount: typeof def.unmount === 'function' ? def.unmount : null,
+        };
+        let map = _modPanels.get(modId);
+        if (!map) {
+          map = new Map();
+          _modPanels.set(modId, map);
+        }
+        map.set(id, record);
+        const unregister = () => {
+          _onModPanelUnregistered?.(modId, id);
+          const m = _modPanels.get(modId);
+          if (m) {
+            m.delete(id);
+            if (m.size === 0) _modPanels.delete(modId);
+          }
+        };
+        addModCleanup(modId, unregister);
+        return unregister;
+      },
+    },
+
+    animations: {
+      parseKf: (bytes, name) => parseKfBytes(bytes, name),
+      registerSource: (sourceId, bytesOrParsed, opts) => {
+        const res = registerModAnimSource(modId, sourceId, bytesOrParsed, { ...opts, origin: 'plugin' });
+        if (res.ok) addModCleanup(modId, () => unregisterModAnimSource(modId, sourceId, { origin: 'plugin' }));
+        return res;
+      },
+      unregisterSource: (sourceId) => unregisterModAnimSource(modId, sourceId, { origin: 'plugin' }),
+      listSources: () => listModAnimSources(modId),
+      setOverride: (opts) => {
+        const res = setModAnimOverride(modId, { ...opts, origin: 'plugin' });
+        if (res.ok) {
+          addModCleanup(modId, () =>
+            clearModAnimOverride(modId, opts?.nativeGroup, { target: opts?.target || 'thirdPerson', origin: 'plugin' }),
+          );
+        }
+        return res;
+      },
+      clearOverride: (nativeGroup, opts) => clearModAnimOverride(modId, nativeGroup, { ...opts, origin: 'plugin' }),
+      getOverrides: () => getModAnimOverrides(modId),
+      playOverlay: (opts) => {
+        const res = playModAnimOverlay(modId, opts);
+        if (res.ok) addModCleanup(modId, () => stopModAnimOverlay(modId, res.id));
+        return res;
+      },
+      stopOverlay: (overlayId) => stopModAnimOverlay(modId, overlayId),
+      getState: () => getModAnimRigState(),
+      getNativeGroups: (target = 'thirdPerson') => {
+        const st = getModAnimRigState();
+        return target === 'firstPerson'
+          ? [...(st.nativeGroups?.firstPerson ?? [])]
+          : [...(st.nativeGroups?.thirdPerson ?? [])];
       },
     },
 
@@ -1429,6 +1528,8 @@ export function _resetModPluginApi() {
   _modCleanups.clear();
   _modStatusChips.clear();
   _modStatusChipsVersion++;
+  _modPanels.clear();
+  _resetModAnimationRegistry();
   activeModCommands().clear();
   pendingModCommands().length = 0;
   modSettingListeners().clear();
