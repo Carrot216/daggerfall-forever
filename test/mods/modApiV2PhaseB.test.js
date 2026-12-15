@@ -171,6 +171,12 @@ test('api.animations: registerSource, priority overrides, overlays, and cleanupM
   assert.equal(apiLow.animations.getOverrides().length, 0);
   assert.equal(hasModAnimationGroup('thirdPerson', 'walkforward'), false);
 
+  const fpArmSrc = readFileSync('src/combat/fpArm.js', 'utf8');
+  assert.match(fpArmSrc, /let lastModAnimVer = getModAnimationVersion\(\);/);
+  const modVerIdx = fpArmSrc.indexOf('if (modVer !== lastModAnimVer)');
+  const refreshMvIdx = fpArmSrc.indexOf('refreshMovement(cam, dt, inJump);');
+  assert.ok(modVerIdx > 0 && refreshMvIdx > modVerIdx, 'modVer check must run before refreshMovement');
+
   _resetModPluginApi();
 });
 

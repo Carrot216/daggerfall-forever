@@ -286,6 +286,7 @@ test('EnhancedModsPane & townTalk: renders Localhost port badge and townTalk emi
     const toneIdx = townTalkSrc.indexOf('_toneTarget = _toneNext;');
     const staticIdx = townTalkSrc.indexOf('const resolvedIsStatic =');
     assert.ok(toneIdx > 0 && staticIdx > toneIdx, 'openTalkWindow must latch _toneTarget before resolving NPC metadata');
+    assert.match(townTalkSrc, /const activePerson = isStatic === true \? null : \(_toneTarget \?\? _talkNpc \?\? null\);/);
 
     const worldModesSrc = fs.readFileSync('src/scenes/worldModes.js', 'utf8');
     const openCalls = worldModesSrc.match(/townTalk\.openTalkWindow\(/g) || [];

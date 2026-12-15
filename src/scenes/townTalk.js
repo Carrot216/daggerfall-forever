@@ -1005,7 +1005,7 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
   function openTalkWindow(greeting, { npcSeed = 0, npcName = '', portrait = null, push = false, onClosed = null, npcGender = null, npcRace = null, isStatic = null } = {}) {
     _toneTarget = _toneNext;   // LW7: the resident this conversation is with, if the mobile door named one - else nobody
     _toneNext = null;
-    const activePerson = _toneTarget ?? _talkNpc ?? null;
+    const activePerson = isStatic === true ? null : (_toneTarget ?? _talkNpc ?? null);
     const resolvedIsStatic = typeof isStatic === 'boolean' ? isStatic : !activePerson;
     const resolvedRace = npcRace || activePerson?.living?.res?.race || portrait?.head?.race || npcRaceNow();
     const resolvedGender = npcGender != null ? resolveNpcGender({ gender: npcGender }, portrait) : resolveNpcGender(activePerson, portrait);

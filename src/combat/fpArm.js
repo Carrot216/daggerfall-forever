@@ -3603,7 +3603,7 @@ export function gpuSkinOn(renderer, search) {
 }
 
 export function createFpArm({ allowModAnimations = false } = {}) {
-  let lastModAnimVer = -1;
+  let lastModAnimVer = getModAnimationVersion();
   const modLayerMasks = new WeakMap();
   let modOvMemo = null;
   let modOvClock = 0;
@@ -6611,6 +6611,13 @@ export function createFpArm({ allowModAnimations = false } = {}) {
       // order (refreshCurrentAnims, character.cpp:841-844: hit recoil,
       // jump, movement, idle last), and its inJump is what gates the
       // movestate ladder this frame.
+      if (allowModAnimations) {
+        const modVer = getModAnimationVersion();
+        if (modVer !== lastModAnimVer) {
+          lastModAnimVer = modVer;
+          if (!dead) { resetMovement(); resetIdle(); }
+        }
+      }
       const inJump = refreshJump((cam && cam.move) || null);
       refreshMovement(cam, dt, inJump);
       if (movementState) advanceClip(movementState, (movementSource || rig()).keys, dt * movementRate, null);
@@ -6632,13 +6639,6 @@ export function createFpArm({ allowModAnimations = false } = {}) {
         attackType, reversed: attackReversed, hand: attackHand, progress: actionState ? clipCompletion(actionState) : 0, strength: attackStrength,
         shown: weaponInHand(), hands: handsMode, torch: torchVisible(), spell: spellStance(), spellHand: spellHand && spellInHand, rifle: rifle.w, guard: pairDip(),
       }));
-      if (allowModAnimations) {
-        const modVer = getModAnimationVersion();
-        if (modVer !== lastModAnimVer) {
-          lastModAnimVer = modVer;
-          if (!dead) { resetMovement(); resetIdle(); }
-        }
-      }
       const modOv = allowModAnimations && !nonBiped() && !deathState && hasActiveModOverlays()
         ? stepAndSelectModOverlay(viewMode === 'third' ? 'thirdPerson' : 'firstPerson', dt, rig()?.arm?.skeleton, rig()?.sources)
         : null;
