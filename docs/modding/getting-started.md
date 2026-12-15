@@ -212,8 +212,8 @@ Skills registered via `api.skills.register` are owned by `modId` and automatical
 
 ### `api.animations` (Animation SDK & `data.animations`)
 * `api.animations.parseKf(bytes, name?)` — Parse raw `.kf` bytes into `{ ok, name, keys, groups, groupSet, trackMap }`.
-* `api.animations.registerSource(sourceId, bytesOrParsed, { target?, priority? })` / `unregisterSource(sourceId)` / `listSources()` — Register `.kf` animation sources (`target`: `'thirdPerson' | 'firstPerson' | 'both'`).
-* `api.animations.setOverride({ nativeGroup, sourceId, group, target?, priority? })` / `clearOverride(nativeGroup, { target? })` / `getOverrides()` — Override native player animation groups on the local `fpArm` rig (auto-cleaned on unload).
+* `api.animations.registerSource(sourceId, bytesOrParsed, { target?, priority? })` / `unregisterSource(sourceId)` / `listSources({ all? })` — Register `.kf` animation sources (`target`: `'thirdPerson' | 'firstPerson' | 'both'`; pass `{ all: true }` to inspect sources across all enabled mods).
+* `api.animations.setOverride({ nativeGroup, sourceId, group, target?, priority? })` / `clearOverride(nativeGroup, { target? })` / `getOverrides({ all? })` — Override native player animation groups on the local `fpArm` rig (auto-cleaned on unload; pass `{ all: true }` to inspect active overrides across all mods).
 * `api.animations.playOverlay({ sourceId, group, target?, layer?, looping?, priority?, speed? })` / `stopOverlay(overlayId)` — Play layered overlays (`layer`: `'full' | 'upper' | 'lower'`).
 * `api.animations.getState()` / `getNativeGroups(target?)` — Read-only snapshot of the local player's rig state and available native groups.
 * **Data-driven `animations.json`:** Set `"data": { "animations": "animations.json" }` in `manifest.json` with `{ "sources": [{ "id": "pack", "file": "anims/pack.kf", "target": "thirdPerson" }], "overrides": [{ "nativeGroup": "walkforward", "source": "pack", "group": "walkforward", "target": "thirdPerson" }] }` to apply `.kf` overrides with zero JavaScript.

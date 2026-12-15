@@ -730,7 +730,7 @@ export function createModApi(modId) {
         return res;
       },
       unregisterSource: (sourceId) => unregisterModAnimSource(modId, sourceId, { origin: 'plugin' }),
-      listSources: () => listModAnimSources(modId),
+      listSources: (opts = {}) => listModAnimSources(opts?.all ? null : modId),
       setOverride: (opts) => {
         const res = setModAnimOverride(modId, { ...opts, origin: 'plugin' });
         if (res.ok) {
@@ -741,7 +741,7 @@ export function createModApi(modId) {
         return res;
       },
       clearOverride: (nativeGroup, opts) => clearModAnimOverride(modId, nativeGroup, { ...opts, origin: 'plugin' }),
-      getOverrides: () => getModAnimOverrides(modId),
+      getOverrides: (opts = {}) => getModAnimOverrides(opts?.all ? null : modId),
       playOverlay: (opts) => {
         const res = playModAnimOverlay(modId, opts);
         if (res.ok) addModCleanup(modId, () => stopModAnimOverlay(modId, res.id));

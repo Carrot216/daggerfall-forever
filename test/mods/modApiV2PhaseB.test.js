@@ -154,6 +154,16 @@ test('api.animations: registerSource, priority overrides, overlays, and cleanupM
   apiLow.animations.setOverride({ nativeGroup: 'runforward', sourceId: 'xfix', group: bad.groups[0], target: 'thirdPerson' });
   assert.equal(resolveModAnimPick('thirdPerson', 'runforward', SKEL, {}), null);
 
+  // Cross-mod inspection ({ all: true }) exposes all mods' sources and overrides
+  const allSources = apiLow.animations.listSources({ all: true });
+  assert.ok(allSources.some((s) => s.modId === 'anim-low'));
+  assert.ok(allSources.some((s) => s.modId === 'anim-high'));
+  assert.ok(apiHigh.animations.listSources().every((s) => s.modId === 'anim-high'));
+
+  const allOverrides = apiHigh.animations.getOverrides({ all: true });
+  assert.equal(apiHigh.animations.getOverrides().length, 0);
+  assert.ok(allOverrides.some((o) => o.modId === 'anim-low'));
+
   // Cleanup removes all mod registrations
   cleanupModResources('anim-low');
   cleanupModResources('anim-high');

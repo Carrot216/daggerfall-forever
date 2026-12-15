@@ -1003,13 +1003,13 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
    *  talkToStaticNPC runs the C# ones inside the engine. Art-less or
    *  building-less sessions keep the keyed greeting chain. */
   function openTalkWindow(greeting, { npcSeed = 0, npcName = '', portrait = null, push = false, onClosed = null, npcGender = null, npcRace = null, isStatic = null } = {}) {
+    _toneTarget = _toneNext;   // LW7: the resident this conversation is with, if the mobile door named one - else nobody
+    _toneNext = null;
     const activePerson = _toneTarget ?? _talkNpc ?? null;
     const resolvedIsStatic = typeof isStatic === 'boolean' ? isStatic : !activePerson;
     const resolvedRace = npcRace || activePerson?.living?.res?.race || portrait?.head?.race || npcRaceNow();
-    const resolvedGender = npcGender || resolveNpcGender(activePerson, portrait);
+    const resolvedGender = npcGender != null ? resolveNpcGender({ gender: npcGender }, portrait) : resolveNpcGender(activePerson, portrait);
     const resolvedRegion = regionNow();
-    _toneTarget = _toneNext;   // LW7: the resident this conversation is with, if the mobile door named one - else nobody
-    _toneNext = null;
     // AUDIT 63 F44: TalkToStaticNPC is a PushWindow (TalkManager.cs:
     // :757, :767), and for ONE caller that distinction is visible -
     // DaggerfallGuildServicePopupWindow's TALK button is the only

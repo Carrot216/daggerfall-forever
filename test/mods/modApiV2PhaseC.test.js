@@ -283,6 +283,15 @@ test('EnhancedModsPane & townTalk: renders Localhost port badge and townTalk emi
     const townTalkSrc = fs.readFileSync('src/scenes/townTalk.js', 'utf8');
     assert.match(townTalkSrc, /emitModEvent\('dialogue:npcSpoke'/);
     assert.match(townTalkSrc, /emitModEvent\('dialogue:closed'/);
+    const toneIdx = townTalkSrc.indexOf('_toneTarget = _toneNext;');
+    const staticIdx = townTalkSrc.indexOf('const resolvedIsStatic =');
+    assert.ok(toneIdx > 0 && staticIdx > toneIdx, 'openTalkWindow must latch _toneTarget before resolving NPC metadata');
+
+    const worldModesSrc = fs.readFileSync('src/scenes/worldModes.js', 'utf8');
+    const openCalls = worldModesSrc.match(/townTalk\.openTalkWindow\(/g) || [];
+    assert.equal(openCalls.length, 2);
+    const staticMatches = worldModesSrc.match(/isStatic:\s*true,\s*npcGender:\s*npcData\?\.gender\s*\?\?\s*null/g) || [];
+    assert.equal(staticMatches.length, 2);
   } finally {
     _resetModPluginApi();
     _resetModRegistry();
