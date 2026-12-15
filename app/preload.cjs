@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld('daggerShell', {
     openFolder: () => ipcRenderer.send('dagger:open-mods-folder', modsStore.dir),
     list: () => modsStore.listMods(),
     readFile: (folder, relPath) => modsStore.readModFile(folder, relPath),
+    readFileBytes: (folder, relPath) => modsStore.readModFileBytes(folder, relPath),
+    listFiles: (folder, subDir) => modsStore.listModFiles(folder, subDir),
   },
   screenshots: {
     folderPath: shotStore.dir,

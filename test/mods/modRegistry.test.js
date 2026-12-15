@@ -209,9 +209,10 @@ test('ModRegistry: persists mod enabled flags and load order via daggerShell.sto
   }
 });
 
-test('Bundled mods: 13 mods ship with expected 8 ON / 5 OFF defaults and Osmicnosap mods initialize cleanly', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dff-mods-13-test-'));
+test('Bundled mods: 14 mods ship with expected 8 ON / 6 OFF defaults and Osmicnosap mods initialize cleanly', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dff-mods-14-test-'));
   const expectedDisabled = new Set([
+    'blood-magic',
     'blood-tithe',
     'duelists-flow',
     'heroic-feats',
@@ -226,7 +227,7 @@ test('Bundled mods: 13 mods ship with expected 8 ON / 5 OFF defaults and Osmicno
   try {
     const storage = createModsStorage(tmpDir, { seedExamples: true });
     const list = storage.listMods();
-    assert.equal(list.length, 13);
+    assert.equal(list.length, 14);
 
     for (const item of list) {
       const shouldBeDisabled = expectedDisabled.has(item.id);

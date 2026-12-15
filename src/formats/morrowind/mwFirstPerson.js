@@ -691,13 +691,18 @@ export function composeStanceGroup(base, type, hasGroup) {
  */
 export function movementAnimState({
   forward = 0, strafe = 0, running = false, sneaking = false,
-  turning = 0, thirdPerson = false,
+  swimming = false, turning = 0, thirdPerson = false,
 } = {}) {
-  const prefix = sneaking ? 'sneak' : running ? 'run' : 'walk';
+  const prefix = swimming
+    ? (running ? 'swimrun' : 'swimwalk')
+    : sneaking ? 'sneak' : running ? 'run' : 'walk';
   const strafing = Math.abs(strafe) > Math.abs(forward) * 2;
   if (strafing) return strafe > 0 ? `${prefix}right` : `${prefix}left`;
   if (forward !== 0 || strafe !== 0) return forward >= 0 ? `${prefix}forward` : `${prefix}back`;
-  if (turning && thirdPerson && !sneaking) return turning > 0 ? 'turnright' : 'turnleft';
+  if (turning && thirdPerson && (swimming || !sneaking)) {
+    const turnPrefix = swimming ? 'swimturn' : 'turn';
+    return turning > 0 ? `${turnPrefix}right` : `${turnPrefix}left`;
+  }
   return null;
 }
 
@@ -731,6 +736,9 @@ export function composeMovementGroup(base, type, hasGroup) {
   if (!hasGroup(name)) {
     const walked = name.replace('run', 'walk');
     if (walked !== name && hasGroup(walked)) return { group: walked, walked: true };
+    if (typeof base === 'string' && base.startsWith('swim')) {
+      return composeMovementGroup(base.slice(4), type, hasGroup);
+    }
     return { group: null, walked: false };
   }
   return { group: name, walked: false };

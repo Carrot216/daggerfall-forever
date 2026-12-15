@@ -11,6 +11,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const BUNDLED_MARKER = '.dff-bundled.json';
+const MAX_MOD_BINARY_BYTES = 16 * 1024 * 1024;
+const MAX_MOD_LIST_FILES = 2000;
+const MAX_MOD_LIST_DEPTH = 12;
 
 function createModsStorage(userDataRoot, { seedExamples = false, bundledExamplesDir = null } = {}) {
   const modsDir = path.join(userDataRoot, 'Mods');
@@ -173,11 +176,6 @@ function createModsStorage(userDataRoot, { seedExamples = false, bundledExamples
   ensureDir();
   seedBundledExamples();
 
-  function sanitizeRelPath(relPath) {
-    const normalized = path.normalize(relPath).replace(/^(\.\.(\/|\\|$))+/, '');
-    return normalized.replace(/^[/\\]+/, '');
-  }
-
   function listMods() {
     ensureDir();
     seedBundledExamples();
@@ -218,28 +216,143 @@ function createModsStorage(userDataRoot, { seedExamples = false, bundledExamples
     return results;
   }
 
-  function readModFile(modFolder, relPath) {
-    const cleanRel = sanitizeRelPath(relPath);
-    const fullPath = path.join(modsDir, modFolder, cleanRel);
-    // Security check: ensure path is within modsDir/modFolder
-    const expectedPrefix = path.join(modsDir, modFolder);
-    if (!fullPath.startsWith(expectedPrefix)) {
+  function resolveModSubpath(modFolder, relPath, { allowDir = false, allowRoot = false } = {}) {
+    if (typeof modFolder !== 'string' || !modFolder.trim() || /[/\\]/.test(modFolder) || modFolder === '.' || modFolder === '..') {
+      return null;
+    }
+    if (typeof relPath !== 'string' || relPath.includes('\0')) {
+      return null;
+    }
+    const cleanRel = relPath.replace(/\\/g, '/').trim();
+    const parts = cleanRel.split('/').filter((p) => p.length > 0 && p !== '.');
+    if (parts.some((p) => p === '..')) {
       console.warn(`[ModsStorage] Blocked path traversal attempt: ${relPath}`);
       return null;
     }
-    try {
-      if (!fs.existsSync(fullPath)) return null;
-      return fs.readFileSync(fullPath, 'utf8');
-    } catch (e) {
-      console.error(`[ModsStorage] Error reading ${fullPath}:`, e?.message ?? e);
+    if (!allowRoot && parts.length === 0) {
       return null;
     }
+
+    const modRoot = path.resolve(modsDir, modFolder);
+    if (!fs.existsSync(modRoot)) return null;
+    let realModsDir;
+    let realModRoot;
+    try {
+      realModsDir = fs.realpathSync(modsDir);
+      realModRoot = fs.realpathSync(modRoot);
+    } catch {
+      return null;
+    }
+    if (realModRoot !== realModsDir && !realModRoot.startsWith(realModsDir + path.sep)) {
+      console.warn(`[ModsStorage] Blocked mod root outside Mods dir: ${modFolder}`);
+      return null;
+    }
+
+    const candidate = parts.length === 0 ? modRoot : path.resolve(modRoot, parts.join(path.sep));
+    if (candidate !== modRoot && !candidate.startsWith(modRoot + path.sep)) {
+      console.warn(`[ModsStorage] Blocked path traversal attempt: ${relPath}`);
+      return null;
+    }
+    if (!fs.existsSync(candidate)) return null;
+
+    let realCandidate;
+    let stat;
+    try {
+      realCandidate = fs.realpathSync(candidate);
+      if (realCandidate !== realModRoot && !realCandidate.startsWith(realModRoot + path.sep)) {
+        console.warn(`[ModsStorage] Blocked symlink escape outside mod folder: ${relPath}`);
+        return null;
+      }
+      stat = fs.statSync(realCandidate);
+    } catch {
+      return null;
+    }
+
+    if (allowDir ? !stat.isDirectory() : !stat.isFile()) return null;
+    return { realCandidate, realModRoot, stat };
+  }
+
+  function readModFile(modFolder, relPath) {
+    const resolved = resolveModSubpath(modFolder, relPath);
+    if (!resolved) return null;
+    try {
+      return fs.readFileSync(resolved.realCandidate, 'utf8');
+    } catch (e) {
+      console.error(`[ModsStorage] Error reading ${resolved.realCandidate}:`, e?.message ?? e);
+      return null;
+    }
+  }
+
+  function readModFileBytes(modFolder, relPath) {
+    const resolved = resolveModSubpath(modFolder, relPath);
+    if (!resolved) return null;
+    if (resolved.stat.size > MAX_MOD_BINARY_BYTES) {
+      console.warn(`[ModsStorage] Blocked oversized binary read (${resolved.stat.size} bytes): ${relPath}`);
+      return null;
+    }
+    try {
+      const buf = fs.readFileSync(resolved.realCandidate);
+      return new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+    } catch (e) {
+      console.error(`[ModsStorage] Error reading bytes ${resolved.realCandidate}:`, e?.message ?? e);
+      return null;
+    }
+  }
+
+  function listModFiles(modFolder, subDir = '') {
+    const resolved = resolveModSubpath(modFolder, typeof subDir === 'string' ? subDir : '', {
+      allowDir: true,
+      allowRoot: true,
+    });
+    if (!resolved) return [];
+
+    const { realCandidate: startDir, realModRoot } = resolved;
+    const startRel = path.relative(realModRoot, startDir).split(path.sep).filter(Boolean).join('/');
+    const out = [];
+    const visitedRealDirs = new Set([startDir]);
+
+    const walk = (absDir, relPrefix, depth) => {
+      if (depth > MAX_MOD_LIST_DEPTH || out.length >= MAX_MOD_LIST_FILES) return;
+      let entries;
+      try {
+        entries = fs.readdirSync(absDir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const ent of entries) {
+        if (out.length >= MAX_MOD_LIST_FILES) break;
+        if (ent.name.startsWith('.') || ent.name === 'node_modules') continue;
+        const absChild = path.join(absDir, ent.name);
+        let realChild;
+        let stat;
+        try {
+          realChild = fs.realpathSync(absChild);
+          if (!realChild.startsWith(realModRoot + path.sep)) continue;
+          stat = fs.statSync(realChild);
+        } catch {
+          continue;
+        }
+        const relPath = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
+        if (stat.isDirectory()) {
+          if (visitedRealDirs.has(realChild)) continue;
+          visitedRealDirs.add(realChild);
+          walk(realChild, relPath, depth + 1);
+        } else if (stat.isFile()) {
+          out.push(relPath);
+        }
+      }
+    };
+
+    walk(startDir, startRel, 0);
+    return out.sort();
   }
 
   return {
     dir: modsDir,
     listMods,
     readModFile,
+    readModFileBytes,
+    listModFiles,
   };
 }
 

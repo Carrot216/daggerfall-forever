@@ -196,10 +196,17 @@ export function setModEnabled(modId, enabled) {
  */
 export function readModFile(modId, relPath) {
   const mod = _mods.get(modId);
-  if (!mod) return null;
+  if (!mod || typeof relPath !== 'string') return null;
 
   if (mod.isVirtual) {
-    return mod.files?.get(relPath) ?? null;
+    const val = mod.files?.get(relPath);
+    if (val == null) return null;
+    if (typeof val === 'string') return val;
+    if (val instanceof Uint8Array || val instanceof ArrayBuffer) {
+      const view = val instanceof Uint8Array ? val : new Uint8Array(val);
+      return new TextDecoder().decode(view);
+    }
+    return null;
   }
 
   // Desktop electron bridge
@@ -213,6 +220,77 @@ export function readModFile(modId, relPath) {
   }
 
   return null;
+}
+
+/**
+ * Read a binary file belonging to a mod as a Uint8Array.
+ * @param {string} modId
+ * @param {string} relPath
+ * @returns {Uint8Array|null}
+ */
+export function readModFileBytes(modId, relPath) {
+  const mod = _mods.get(modId);
+  if (!mod || typeof relPath !== 'string') return null;
+
+  const clean = relPath.replace(/\\/g, '/').trim();
+  if (!clean || clean.startsWith('/') || clean.split('/').includes('..')) return null;
+
+  if (mod.isVirtual) {
+    const val = mod.files?.get(clean);
+    if (val == null) return null;
+    if (val instanceof Uint8Array) return new Uint8Array(val);
+    if (val instanceof ArrayBuffer) return new Uint8Array(val.slice(0));
+    if (typeof val === 'string') return new TextEncoder().encode(val);
+    return null;
+  }
+
+  if (typeof window !== 'undefined' && window.daggerShell?.mods?.readFileBytes) {
+    try {
+      const bytes = window.daggerShell.mods.readFileBytes(mod.folder, clean);
+      if (!bytes) return null;
+      return bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    } catch (e) {
+      console.error(`[ModRegistry] Failed to read mod bytes ${modId}/${clean}:`, e);
+      return null;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * List relative POSIX file paths inside a mod's directory (or optional subdirectory).
+ * @param {string} modId
+ * @param {string} [subDir='']
+ * @returns {string[]}
+ */
+export function listModFiles(modId, subDir = '') {
+  const mod = _mods.get(modId);
+  if (!mod) return [];
+
+  const rawSub = typeof subDir === 'string' ? subDir.replace(/\\/g, '/').trim() : '';
+  if (rawSub.startsWith('/') || rawSub.split('/').includes('..')) return [];
+  const cleanSub = rawSub.replace(/^\/+|\/+$/g, '');
+
+  if (mod.isVirtual) {
+    const keys = Array.from(mod.files?.keys() ?? []);
+    const filtered = cleanSub
+      ? keys.filter((k) => k === cleanSub || k.startsWith(cleanSub + '/'))
+      : keys;
+    return filtered.sort();
+  }
+
+  if (typeof window !== 'undefined' && window.daggerShell?.mods?.listFiles) {
+    try {
+      const list = window.daggerShell.mods.listFiles(mod.folder, cleanSub);
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      console.error(`[ModRegistry] Failed to list mod files ${modId}/${cleanSub}:`, e);
+      return [];
+    }
+  }
+
+  return [];
 }
 
 /**

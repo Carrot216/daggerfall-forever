@@ -46,7 +46,7 @@ import { getInteractionMode, setInteractionMode, interactionModeText, onInteract
 import { onMotorStep } from '../../player/motor.js';
 import { currentWeather, currentWeatherEnum } from '../weather/weatherSim.js';
 import { dateFromClassicMinutes } from '../gameDate.js';
-import { getModSetting, setModSetting, getModSettingsSchema, readModFile } from './modRegistry.js';
+import { getModSetting, setModSetting, getModSettingsSchema, readModFile, readModFileBytes, listModFiles } from './modRegistry.js';
 import { registerItemUseHandler, itemUseHandler, setItemFields, mintCondition, templateByIndex } from '../item/itemTemplates.js';
 import { legendaryById, applyRarity } from '../loot/lootRarity.js';
 import {
@@ -1367,6 +1367,28 @@ export function createModApi(modId) {
         } catch {
           return null;
         }
+      },
+      /**
+       * Read a binary file strictly inside this mod's folder.
+       * @param {string} relPath
+       * @returns {Uint8Array|null}
+       */
+      readBytes: (relPath) => {
+        if (typeof relPath !== 'string' || !relPath.trim()) return null;
+        const clean = relPath.replace(/\\/g, '/').trim();
+        if (clean.startsWith('/') || clean.split('/').includes('..')) return null;
+        return readModFileBytes(modId, clean);
+      },
+      /**
+       * List relative POSIX file paths strictly inside this mod's folder.
+       * @param {string} [subDir='']
+       * @returns {string[]}
+       */
+      list: (subDir = '') => {
+        if (subDir != null && typeof subDir !== 'string') return [];
+        const clean = String(subDir ?? '').replace(/\\/g, '/').trim();
+        if (clean.startsWith('/') || clean.split('/').includes('..')) return [];
+        return listModFiles(modId, clean);
       },
     },
 

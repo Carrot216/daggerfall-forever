@@ -306,9 +306,11 @@ export const FP_IDLE_BASE = 'idle';
  *  reference's line. */
 export const carriedLeftVisible = (type) => !(weaponFlags(type) & MW_TWO_HANDED);
 export const FP_IDLE_SNEAK = 'idlesneak';
+export const FP_IDLE_SWIM = 'idleswim';
 /** MW-D51: the carried light's group - base_anim.kf's "Torch", played on the left arm. */
 export const TORCH_GROUP = 'torch';
-export function idleBaseFor({ sneaking = false, inJump = false, hasGroup = () => false } = {}) {
+export function idleBaseFor({ sneaking = false, swimming = false, inJump = false, hasGroup = () => false } = {}) {
+  if (swimming && !inJump && hasGroup(FP_IDLE_SWIM)) return FP_IDLE_SWIM;
   return sneaking && !inJump && hasGroup(FP_IDLE_SNEAK) ? FP_IDLE_SNEAK : FP_IDLE_BASE;
 }
 
@@ -3903,6 +3905,7 @@ export function createFpArm() {
   // smoothing, because the reference has none and adding one would be a
   // port decision wearing a rule's clothes.
   let sneaking = false;
+  let swimming = false;
   // The source each slot won, kept beside the clip because a clip and
   // the tracks that pose it come from the SAME file.
   let idleSource = null;
@@ -4368,8 +4371,9 @@ export function createFpArm() {
     // MW-D52: the idle STATE picks the base - "idlesneak" while sneaking
     // on the ground where a source carries it, else the plain idle with
     // its weapon suffix. The sneak idle takes no suffix and no loop dice.
-    const base = idleBaseFor({ sneaking, inJump: !!jumpState, hasGroup });
-    const compose = () => (base === FP_IDLE_SNEAK ? { group: base } : composeStanceGroup(base, type, hasGroup));
+    const base = idleBaseFor({ sneaking, swimming, inJump: !!jumpState, hasGroup });
+    const bareIdle = base === FP_IDLE_SNEAK || base === FP_IDLE_SWIM;
+    const compose = () => (bareIdle ? { group: base } : composeStanceGroup(base, type, hasGroup));
     if (!force && idleState && idleState.playing) {
       // Only the GROUP can have gone stale; a playing idle of the right
       // group is left exactly where it is.
@@ -4380,7 +4384,7 @@ export function createFpArm() {
     if (!composed.group) { idleState = null; idleGroup = null; return; }
     // Rule 10's condition: the dice roll happens only when the stance HAS
     // a short group. Bare hands away idle forever.
-    const short = base === FP_IDLE_SNEAK ? null : weaponShortGroup(type);
+    const short = bareIdle ? null : weaponShortGroup(type);
     const loopCount = short ? FP_IDLE_LOOPS() : Infinity;
     // :822-825 - a restart of the SAME group resumes from where it was.
     const startPoint = idleGroup === composed.group ? clipCompletion(idleState) : 0;
@@ -4924,6 +4928,7 @@ export function createFpArm() {
       strafe: mv ? mv.strafe : 0,
       running: !!(mv && mv.running),
       sneaking,
+      swimming,
       turning: turnDir,
       thirdPerson: viewMode === 'third' && !nonBiped(),   // MWNPC9: turning animations are a biped's (character.cpp:2178)
     });
@@ -4935,7 +4940,7 @@ export function createFpArm() {
       if (movementState) { resetMovement(); resetIdle(); }
       return;
     }
-    const isTurn = base.startsWith('turn');
+    const isTurn = base.startsWith('turn') || base.startsWith('swimturn');
     // MW-D29: the STANCE is part of the early-out key. The reference
     // forces refreshMovementAnims on every weapon-type transition
     // (forcestateupdate at character.cpp:1361/:1372/:1431 flows into
@@ -5338,7 +5343,7 @@ export function createFpArm() {
         lastYaw = null; turnDir = 0; turnHold = 0;
         upper = UPPER_BODY.None; attackType = null; holdWindUp = false;
         blowType = null; attackHand = null;   // AUDIT MIXED-PAIR L3-7: a blow a rebuild cuts takes its hand and group with it
-        weaponShown = false; arrowShown = false; notes.length = 0; aimFactor = 0; sneaking = false;
+        weaponShown = false; arrowShown = false; notes.length = 0; aimFactor = 0; sneaking = false; swimming = false;
         idleSource = null; actionSource = null; poseSource = null;
         // A REBUILT ARM STARTS SHEATHED, whatever the last one was doing.
         // The build is triggered by a button, and the player is not
@@ -5401,7 +5406,7 @@ export function createFpArm() {
       upper = UPPER_BODY.None; attackType = null; holdWindUp = false;
       blowType = null; attackHand = null;   // AUDIT MIXED-PAIR L3-7
       weaponShown = false; arrowShown = false;
-      notes.length = 0; aimFactor = 0; sneaking = false;
+      notes.length = 0; aimFactor = 0; sneaking = false; swimming = false;
       idleSource = null; actionSource = null; poseSource = null;
       torchLit = false; torchState = null; torchSource = null; torchGroup = null; torchMissRig = null;   // MW-D51
       hipLit = false; pendingHipLight = null; hipLantern.reset();   // HT-WAIST
@@ -6482,6 +6487,7 @@ export function createFpArm() {
       partClock += dt;   // MW-BOW1: frame time, an AutoPlay node's clock
       const cam = seatedCamera(camera && camera());   // WAGONS3: seated (a wagon's bench), the body plays no stride under the seat
       sneaking = !!(cam && cam.sneaking);
+      swimming = !!(cam && cam.move && cam.move.swimming && !cam.move.riding) && viewMode === 'third' && !nonBiped();
       // CLIMB6: the climb's limbs, every frame (a frame that does not pose still walks the gait: a peer's travel)
       const climbWorld = climbLaw.update(dt, (cam && cam.climb) || null);
       climbHands = climbWorld.w >= 0.5 && !!(cam && cam.climb);
