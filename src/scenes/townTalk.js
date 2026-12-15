@@ -85,6 +85,37 @@ import { createTalkWindow, talkDoorReady } from '../ui/talkDoor.js';   // ET1: t
 import { requestLook } from '../player/pointerLock.js';   // ET1: the panel's Goodbye relocks inside its own gesture (MAC1)
 import { nativeMetrics, pointToNative } from '../ui/native/nativePanel.js';   // U8b: pointer routing
 import { preloadExteriorAutomapArt } from '../ui/exteriorAutomapWindow.js';   // ROAD-C c2/S10: the town map's native art
+import { emitModEvent } from '../systems/mods/modEventBus.js';
+
+function resolveNpcGender(person, portrait) {
+  const g = person?.gender ?? person?.living?.res?.gender ?? null;
+  if (typeof g === 'string') {
+    const low = g.trim().toLowerCase();
+    if (low === 'female' || low === 'f') return 'female';
+    if (low === 'male' || low === 'm') return 'male';
+  }
+  if (g === GENDERS.Female) return 'female';
+  if (g === GENDERS.Male) return 'male';
+  if (typeof person?.isWoman === 'boolean') return person.isWoman ? 'female' : 'male';
+  if (typeof portrait?.head?.female === 'boolean') return portrait.head.female ? 'female' : 'male';
+  return null;
+}
+
+function emitNpcSpoke({ kind, question = null, answer, npcName = '', npcRace = null, npcGender = null, npcSeed = 0, isStatic = false, regionIndex = 0 }) {
+  if (typeof answer !== 'string' || !answer.trim()) return;
+  emitModEvent('dialogue:npcSpoke', {
+    kind,
+    question: typeof question === 'string' && question.trim() ? question : null,
+    answer,
+    npcName: String(npcName || ''),
+    npcRace: npcRace || null,
+    npcGender: npcGender || null,
+    npcSeed: Number(npcSeed) || 0,
+    isStatic: Boolean(isStatic),
+    regionIndex: Number(regionIndex) || 0,
+    timestamp: Date.now(),
+  });
+}
 
 export const TONE_NAMES = ['Polite', 'Normal', 'Blunt'];   // T3f: TalkTone -> index (DFU TalkToneToIndex)
 
@@ -971,7 +1002,12 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
    *  resets are NOT here: the mobile path runs its own above, and
    *  talkToStaticNPC runs the C# ones inside the engine. Art-less or
    *  building-less sessions keep the keyed greeting chain. */
-  function openTalkWindow(greeting, { npcSeed = 0, npcName = '', portrait = null, push = false, onClosed = null } = {}) {
+  function openTalkWindow(greeting, { npcSeed = 0, npcName = '', portrait = null, push = false, onClosed = null, npcGender = null, npcRace = null, isStatic = null } = {}) {
+    const activePerson = _toneTarget ?? _talkNpc ?? null;
+    const resolvedIsStatic = typeof isStatic === 'boolean' ? isStatic : !activePerson;
+    const resolvedRace = npcRace || activePerson?.living?.res?.race || portrait?.head?.race || npcRaceNow();
+    const resolvedGender = npcGender || resolveNpcGender(activePerson, portrait);
+    const resolvedRegion = regionNow();
     _toneTarget = _toneNext;   // LW7: the resident this conversation is with, if the mobile door named one - else nobody
     _toneNext = null;
     // AUDIT 63 F44: TalkToStaticNPC is a PushWindow (TalkManager.cs:
@@ -1002,6 +1038,21 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
     // literal with no macro in it, so the box's ExpandMacros pass is a
     // no-op here and the row is the string.
     if (sup) { showOverlay(new ActionTextBox([sup.text])); return; }
+    const emitClosed = () => {
+      emitModEvent('dialogue:closed', { npcName: String(npcName || ''), npcSeed: Number(npcSeed) || 0 });
+      onClosed?.();
+    };
+    emitNpcSpoke({
+      kind: 'greeting',
+      question: null,
+      answer: greeting,
+      npcName,
+      npcRace: resolvedRace,
+      npcGender: resolvedGender,
+      npcSeed,
+      isStatic: resolvedIsStatic,
+      regionIndex: resolvedRegion,
+    });
     const eng = engine();
     // ET1: the door's readiness is the skin's - the panel needs no art.
     if (talkDoorReady() && directory.length) {
@@ -1055,20 +1106,55 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
         workQuestion: () => (eng?.pipeline ? eng.pipeline.getQuestionText(workListItem(), tone) : null),
         askWork: () => {
           _toneHeard();
-          return eng.pipeline.getAnswerText(workListItem(), {
+          const workAns = eng.pipeline.getAnswerText(workListItem(), {
             npcSeed,
             // TalkManager.WorkAvailable - the town's npcsWithWork pool
             // (TK-iv owns it); no work in town = record 8078 verbatim
             workAvailable: eng.session?.workAvailable ?? false,
           });
+          let workQ = null;
+          try { workQ = eng?.pipeline?.getQuestionText?.(workListItem(), tone) ?? null; } catch { workQ = null; }
+          emitNpcSpoke({
+            kind: 'answer',
+            question: workQ,
+            answer: workAns,
+            npcName,
+            npcRace: resolvedRace,
+            npcGender: resolvedGender,
+            npcSeed,
+            isStatic: resolvedIsStatic,
+            regionIndex: resolvedRegion,
+          });
+          return workAns;
         },
         answer: (row) => {
+          let qText = null;
+          try {
+            qText = row.legacy ? row.legacy.question?.(tone) : row.listItem
+              ? eng?.pipeline?.getQuestionText?.(row.listItem, tone)
+              : questionText(row);
+          } catch { qText = row?.label ?? null; }
+          let a;
           // COURT-DEEDS (AUDIT FB1026d B3): a row that hears the tone itself is handed it, to read the regard either side
-          if (row.legacy?.hearsTone) return row.legacy.answer(tone, _toneTaste(), _toneHeard);
-          _toneHeard();   // LW7: the question's tone, in a resident's regard
-          if (row.legacy) return row.legacy.answer(tone, _toneTaste());   // LEGACY5: the host's answer - TONE-TASTE: and how the tone was taken
-          if (row.listItem) return eng.pipeline.getAnswerText(row.listItem, { npcSeed });
-          const a = answerText(row); _questionsAsked++; return a;   // AUDIT 17e F13, moved to DFU's own site
+          if (row.legacy?.hearsTone) a = row.legacy.answer(tone, _toneTaste(), _toneHeard);
+          else {
+            _toneHeard();   // LW7: the question's tone, in a resident's regard
+            if (row.legacy) a = row.legacy.answer(tone, _toneTaste());   // LEGACY5: the host's answer - TONE-TASTE: and how the tone was taken
+            else if (row.listItem) a = eng.pipeline.getAnswerText(row.listItem, { npcSeed });
+            else { a = answerText(row); _questionsAsked++; }   // AUDIT 17e F13, moved to DFU's own site
+          }
+          emitNpcSpoke({
+            kind: 'answer',
+            question: qText,
+            answer: a,
+            npcName,
+            npcRace: resolvedRace,
+            npcGender: resolvedGender,
+            npcSeed,
+            isStatic: resolvedIsStatic,
+            regionIndex: resolvedRegion,
+          });
+          return a;
         },
         // ROAD-D D10: the counter climbs in the ANSWER, not here.
         // UpdateQuestion now runs on every SELECTION (the window's
@@ -1098,10 +1184,10 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
         // when nothing is left standing under the conversation - the
         // popup's TALK (push) returns to a popup that wants the cursor.
         relock: () => { let under = 0; windows.eachCoveredWindow(() => { under++; }); if (!under) requestLook(canvas); },
-      }), onClosed);   // AUDIT 63 F44: the popup's TALK leaves its window standing under the conversation
+      }), emitClosed);   // AUDIT 63 F44: the popup's TALK leaves its window standing under the conversation
       return;
     }
-    showGreeting(greeting, mount, onClosed);
+    showGreeting(greeting, mount, emitClosed);
   }
 
   /** TK-vi: THE WINDOW ON THE TREE. DaggerfallTalkWindow's Where-is

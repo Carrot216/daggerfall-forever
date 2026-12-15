@@ -2224,6 +2224,24 @@ ipcMain.on('dagger:open-mods-folder', (e, targetPath) => {
   fs.mkdirSync(dir, { recursive: true });
   shell.openPath(dir);
 });
+
+let _mainModsLocalFetcher = null;
+ipcMain.handle('dagger:mod-fetch-local', async (event, req) => {
+  if (gameWindow && !gameWindow.isDestroyed() && event.sender !== gameWindow.webContents) {
+    return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: 'Unauthorized IPC sender.' };
+  }
+  try {
+    if (!_mainModsLocalFetcher) {
+      const { createModsStorage } = require('./lib/modsStorage.cjs');
+      const { createModLocalFetcher } = require('./lib/modLocalFetch.cjs');
+      const store = createModsStorage(app.getPath('userData'), { seedExamples: false });
+      _mainModsLocalFetcher = createModLocalFetcher(store);
+    }
+    return await _mainModsLocalFetcher(req);
+  } catch (err) {
+    return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: err?.message ?? String(err) };
+  }
+});
 // FPS-VSYNC (AUDIT 28e): whether this launch lifted Chromium's wait - the page paces its frames by the cap then
 // (src/systems/frameCap.js installFramePacer), since a held frame costs a whole refresh with the wait lifted
 ipcMain.on('dagger:frames-lifted', (e) => { e.returnValue = FRAME_SWITCHES.length > 0; });

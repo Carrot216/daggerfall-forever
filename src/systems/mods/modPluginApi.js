@@ -46,7 +46,7 @@ import { getInteractionMode, setInteractionMode, interactionModeText, onInteract
 import { onMotorStep } from '../../player/motor.js';
 import { currentWeather, currentWeatherEnum } from '../weather/weatherSim.js';
 import { dateFromClassicMinutes } from '../gameDate.js';
-import { getModSetting, setModSetting, getModSettingsSchema, readModFile, readModFileBytes, listModFiles } from './modRegistry.js';
+import { getMod, getModSetting, setModSetting, getModSettingsSchema, readModFile, readModFileBytes, listModFiles } from './modRegistry.js';
 import { registerItemUseHandler, itemUseHandler, setItemFields, mintCondition, templateByIndex } from '../item/itemTemplates.js';
 import { legendaryById, applyRarity } from '../loot/lootRarity.js';
 import {
@@ -183,6 +183,20 @@ let _modStatusChipsVersion = 0;
 const _modPanels = new Map();
 /** @type {((modId: string, panelId: string) => void) | null} */
 let _onModPanelUnregistered = null;
+
+/** @type {Map<string, Set<string>>} */
+const _modAudioChannels = new Map();
+
+/** @type {((req: any) => Promise<any>) | null} */
+let _localFetchBridge = null;
+
+/**
+ * Injectable loopback fetch bridge for unit tests.
+ * @param {((req: any) => Promise<any>) | null} fn
+ */
+export function _setModLocalFetchBridge(fn) {
+  _localFetchBridge = typeof fn === 'function' ? fn : null;
+}
 
 export function getModPanels(modId) {
   const m = _modPanels.get(modId);
@@ -374,6 +388,13 @@ export function cleanupModResources(modId, { preserveActiveEffects = false } = {
   unregisterModSkills(modId);
   unregisterRuntimeOfferedSpells(modId);
   clearModAnimationsForMod(modId, { origin: 'plugin' });
+  const audioChannels = _modAudioChannels.get(modId);
+  if (audioChannels) {
+    for (const ch of audioChannels) {
+      try { audio?.stopChannel?.(ch); } catch { /* ignore */ }
+    }
+    _modAudioChannels.delete(modId);
+  }
   const cleanups = _modCleanups.get(modId);
   if (cleanups) {
     const prevSkip = _skipActiveEffectCleanup;
@@ -746,6 +767,94 @@ export function createModApi(modId) {
         } catch {
           return false;
         }
+      },
+      /**
+       * Ephemerally decode and play audio bytes (e.g. TTS WAV) without caching in `audio.buffers`.
+       * @param {Uint8Array|ArrayBuffer|ArrayBufferView} bytes
+       * @param {{ volume?: number, pitch?: number, channel?: string, interrupt?: boolean }} [opts]
+       */
+      playBuffer: async (bytes, opts = {}) => {
+        if (typeof audio?.playBuffer !== 'function') {
+          return { ok: false, error: 'Audio buffer playback is unavailable.' };
+        }
+        const rawCh = typeof opts?.channel === 'string' && opts.channel.trim() ? opts.channel.trim() : 'default';
+        const nsChannel = `mod:${modId}:${rawCh}`;
+        let set = _modAudioChannels.get(modId);
+        if (!set) {
+          set = new Set();
+          _modAudioChannels.set(modId, set);
+        }
+        set.add(nsChannel);
+        return audio.playBuffer(bytes, { ...opts, channel: nsChannel });
+      },
+      /**
+       * Stop any active ephemeral audio playback on a mod-scoped channel.
+       * @param {string} [channel='default']
+       */
+      stopChannel: (channel = 'default') => {
+        const rawCh = typeof channel === 'string' && channel.trim() ? channel.trim() : 'default';
+        audio?.stopChannel?.(`mod:${modId}:${rawCh}`);
+      },
+    },
+
+    net: {
+      /**
+       * Perform a strictly loopback-only (127.0.0.1) HTTP request to a port declared in manifest.json `localPorts`.
+       * Desktop-only; disabled in online sessions.
+       * @param {number} port
+       * @param {string} reqPath
+       * @param {{ method?: 'GET'|'POST', headers?: Record<string, string>, body?: string|Uint8Array|Record<string, any>, timeoutMs?: number }} [opts]
+       */
+      fetchLocal: async (port, reqPath, opts = {}) => {
+        if (_worldRef?.isOnline || (typeof window !== 'undefined' && /** @type {any} */ (window).__dffOnline)) {
+          return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: 'Local network requests are disabled in online mode.' };
+        }
+        const mod = getMod(modId);
+        const declared = Array.isArray(/** @type {any} */ (mod?.manifest)?.localPorts)
+          ? /** @type {any} */ (mod.manifest).localPorts
+          : [];
+        if (!Number.isInteger(port) || port < 1024 || port > 65535 || !declared.includes(port)) {
+          return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: `Port ${port} is not declared in manifest.json localPorts.` };
+        }
+        const shellMods = typeof window !== 'undefined' ? /** @type {any} */ (window).daggerShell?.mods : null;
+        const fetcher = _localFetchBridge
+          ?? (typeof shellMods?.fetchLocal === 'function'
+            ? (req) => shellMods.fetchLocal(req)
+            : null);
+        if (!fetcher) {
+          return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: 'Local service bridge is only available in the desktop app.' };
+        }
+        const reqHeaders = { ...(opts?.headers || {}) };
+        let body = opts?.body ?? null;
+        if (body != null && typeof body === 'object' && !(body instanceof Uint8Array) && !(body instanceof ArrayBuffer) && !ArrayBuffer.isView(body)) {
+          body = JSON.stringify(body);
+          if (!Object.keys(reqHeaders).some((k) => k.toLowerCase() === 'content-type')) {
+            reqHeaders['Content-Type'] = 'application/json';
+          }
+        }
+        const res = await fetcher({
+          modId,
+          port,
+          path: reqPath,
+          method: opts?.method || 'GET',
+          headers: reqHeaders,
+          body,
+          timeoutMs: opts?.timeoutMs,
+        });
+        if (!res || typeof res !== 'object') {
+          return { ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: 'Invalid response from local fetch bridge.' };
+        }
+        const bytes = res.bytes instanceof Uint8Array ? res.bytes : (res.bytes ? new Uint8Array(res.bytes) : new Uint8Array(0));
+        const decoder = new TextDecoder();
+        return {
+          ok: Boolean(res.ok),
+          status: Number(res.status) || 0,
+          contentType: String(res.contentType || ''),
+          error: res.error || null,
+          bytes,
+          text: () => decoder.decode(bytes),
+          json: () => JSON.parse(decoder.decode(bytes)),
+        };
       },
     },
 
@@ -1529,6 +1638,13 @@ export function _resetModPluginApi() {
   _modStatusChips.clear();
   _modStatusChipsVersion++;
   _modPanels.clear();
+  for (const channels of _modAudioChannels.values()) {
+    for (const ch of channels) {
+      try { audio?.stopChannel?.(ch); } catch { /* ignore */ }
+    }
+  }
+  _modAudioChannels.clear();
+  _localFetchBridge = null;
   _resetModAnimationRegistry();
   activeModCommands().clear();
   pendingModCommands().length = 0;

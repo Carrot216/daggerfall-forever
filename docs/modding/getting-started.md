@@ -130,6 +130,7 @@ export default function init(api) {
   * Tick & time: `worldTick`, `secondTick`, `magicRound`
   * Combat: `combatAttackResolved`, `combat:enemyKill`, `weaponWallClank`, `playerCast`, `spellLanded`, `playerKill`, `playerStruck`
   * Inventory & movement: `itemTaken`, `player:crouchChanged`, `player:sneakChanged`, `player:interactionModeChanged`
+  * Dialogue: `dialogue:npcSpoke` (`{ kind, question, answer, npcName, npcRace, npcGender, npcSeed, isStatic, regionIndex, timestamp }`), `dialogue:closed`
   * Skills & Perks: `skillRaised`, `perk:unlocked`
 
 ### `api.modifiers`
@@ -166,9 +167,12 @@ All registered modifiers are tracked per mod and **automatically removed** when 
 * `api.ui.t(key, fallbackEn, vars)` — Translate a key across the 26-language text core (reads your mod's `locales.json` first).
 * `api.ui.setStatusChip(chipId, { name, kind?, glyph?, foot?, blink?, meta?, lines?, tipFoot? })` — Render a live HUD status chip with hover tooltip. `kind`: `'buff' | 'debuff' | 'set' | 'warn' | 'danger'`.
 * `api.ui.clearStatusChip(chipId)` — Remove a HUD status chip (also auto-cleared on mod unload).
+* `api.ui.registerPanel({ id, label?, labelKey?, mount, unmount? })` — Register a custom panel inside **Main Menu / Pause → System → Mods** (disabled in online sessions, with guaranteed teardown on close/rerender/unload and error isolation).
 
 ### `api.audio`
 * `api.audio.play(clipName, volume = 0.7)` — Play a built-in `SOUND` clip safely.
+* `api.audio.playBuffer(bytes, { volume?, pitch?, channel?, interrupt? })` — Ephemerally decode and play audio bytes (e.g. WAV/TTS) without retaining buffers in memory; supports channel interruption and returns `{ ok, duration, stop }`.
+* `api.audio.stopChannel(channel = 'default')` — Stop active ephemeral playback and cancel in-flight decodes on a mod-scoped channel.
 
 ### `api.console`
 * `api.console.register(name, description, usage, fn)` — Register a console command (auto-unregistered on mod unload).
@@ -203,6 +207,19 @@ Skills registered via `api.skills.register` are owned by `modId` and automatical
 ### `api.files`
 * `api.files.read(relPath)` — Read a UTF-8 file strictly inside this mod's folder (`..` and absolute paths are blocked).
 * `api.files.readJson(relPath)` — Read and parse a JSON file strictly inside this mod's folder.
+* `api.files.readBytes(relPath)` — Read a binary file strictly inside this mod's folder as a `Uint8Array` (symlink-safe, capped at 16 MB).
+* `api.files.list(subDir = '')` — List sorted relative POSIX file paths inside this mod's folder.
+
+### `api.animations` (Animation SDK & `data.animations`)
+* `api.animations.parseKf(bytes, name?)` — Parse raw `.kf` bytes into `{ ok, name, keys, groups, groupSet, trackMap }`.
+* `api.animations.registerSource(sourceId, bytesOrParsed, { target?, priority? })` / `unregisterSource(sourceId)` / `listSources()` — Register `.kf` animation sources (`target`: `'thirdPerson' | 'firstPerson' | 'both'`).
+* `api.animations.setOverride({ nativeGroup, sourceId, group, target?, priority? })` / `clearOverride(nativeGroup, { target? })` / `getOverrides()` — Override native player animation groups on the local `fpArm` rig (auto-cleaned on unload).
+* `api.animations.playOverlay({ sourceId, group, target?, layer?, looping?, priority?, speed? })` / `stopOverlay(overlayId)` — Play layered overlays (`layer`: `'full' | 'upper' | 'lower'`).
+* `api.animations.getState()` / `getNativeGroups(target?)` — Read-only snapshot of the local player's rig state and available native groups.
+* **Data-driven `animations.json`:** Set `"data": { "animations": "animations.json" }` in `manifest.json` with `{ "sources": [{ "id": "pack", "file": "anims/pack.kf", "target": "thirdPerson" }], "overrides": [{ "nativeGroup": "walkforward", "source": "pack", "group": "walkforward", "target": "thirdPerson" }] }` to apply `.kf` overrides with zero JavaScript.
+
+### `api.net` (Desktop Loopback Services)
+* `api.net.fetchLocal(port, path, { method?, headers?, body?, timeoutMs? })` — Desktop-only, strictly `127.0.0.1` HTTP bridge (`GET`/`POST` only, no DNS, no redirects, 25 MB response cap, disabled in online sessions). Requires `"localPorts": [5000]` (`1024..65535`) in `manifest.json`, shown as a `Localhost :5000` badge in the Mod Manager.
 
 ### `api.perks` & `api.storage` & `api.onCleanup`
 * `api.perks.register({ id, name, desc, icon?, check? })` / `has(id)` / `unlock(id)` / `getAll()`

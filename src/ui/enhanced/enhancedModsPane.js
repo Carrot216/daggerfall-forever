@@ -219,6 +219,14 @@ export function drawModsPane(body, rerender, opts = {}) {
       tags.append(el('span', 'mod-tag tag-script', 'Script'));
     }
 
+    const rawPorts = /** @type {any} */ (mod.manifest)?.localPorts;
+    const localPorts = Array.isArray(rawPorts)
+      ? rawPorts.filter((p) => Number.isInteger(p) && p >= 1024 && p <= 65535)
+      : [];
+    if (localPorts.length > 0) {
+      tags.append(el('span', 'mod-tag tag-local-port', `Localhost ${localPorts.map((p) => `:${p}`).join(', ')}`));
+    }
+
     headerRow.append(titleArea, tags);
     card.append(headerRow);
 

@@ -7078,6 +7078,7 @@ body:has(.travelpanel-junction.show) .qtrack { visibility: hidden; }
 .mod-custom-panel { margin-top: 8px; padding: 10px 12px; border-radius: 4px; background: rgba(0, 0, 0, 0.24); border: 1px solid rgba(125, 116, 96, 0.35); overflow: auto; max-height: 460px; }
 .px-sys .mod-custom-panel { background: rgba(0, 0, 0, 0.32); border-color: rgba(125, 116, 96, 0.45); color: #d8cfae; }
 .mod-panel-error { color: #e06c75; font-size: 13px; }
+.tag-local-port { background: rgba(66, 135, 245, 0.2); border: 1px solid rgba(100, 165, 255, 0.45); color: #9fc5ff; }
 
 /* UNIT INSPECT MODAL & BESTIARY ENCYCLOPEDIA */
 .ins-backdrop { position: fixed; inset: 0; z-index: 2147482000; display: flex; align-items: center; justify-content: center;

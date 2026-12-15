@@ -648,6 +648,91 @@ export class AudioEngine {
     return buf.duration;
   }
 
+  /**
+   * Stop and disconnect any active ephemeral playback on `channel`, cancelling in-flight decodes.
+   * @param {string} channel
+   */
+  stopChannel(channel) {
+    if (!channel) return;
+    const gens = (this._ephemeralChannelGen ??= new Map());
+    gens.set(channel, (gens.get(channel) ?? 0) + 1);
+    const live = this._ephemeralChannels?.get(channel);
+    if (!live) return;
+    for (const entry of [...live]) {
+      try { entry.stop?.(); } catch { /* ignore */ }
+    }
+    this._ephemeralChannels.delete(channel);
+  }
+
+  /**
+   * Ephemerally decode and play an audio buffer without retaining it in `this.buffers`.
+   * @param {Uint8Array|ArrayBuffer|ArrayBufferView} bytes
+   * @param {{ volume?: number, pitch?: number, channel?: string|null, interrupt?: boolean }} [opts]
+   */
+  async playBuffer(bytes, { volume = 0.8, pitch = 1, channel = null, interrupt = true } = {}) {
+    let raw = null;
+    if (bytes instanceof Uint8Array || bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) {
+      raw = bytes;
+    }
+    if (!raw || raw.byteLength === 0) {
+      return { ok: false, error: 'Empty audio data' };
+    }
+    if (!this._ready()) {
+      return { ok: false, error: 'Audio context is not running' };
+    }
+
+    const ch = typeof channel === 'string' && channel.trim() ? channel.trim() : null;
+    const gens = (this._ephemeralChannelGen ??= new Map());
+    const channels = (this._ephemeralChannels ??= new Map());
+    if (ch && interrupt) {
+      this.stopChannel(ch);
+    }
+    const gen = ch ? (gens.get(ch) ?? 0) : 0;
+
+    try {
+      const buf = await this.ctx.decodeAudioData(decodableCopy(raw));
+      if (!this._ready() || (ch && (gens.get(ch) ?? 0) !== gen)) {
+        return { ok: false, cancelled: true };
+      }
+      const vol = Number.isFinite(Number(volume)) ? Math.max(0, Math.min(2, Number(volume))) : 0.8;
+      const rate = Number.isFinite(Number(pitch)) && Number(pitch) > 0 ? Math.max(0.25, Math.min(4, Number(pitch))) : 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      const gain = this.ctx.createGain();
+      gain.gain.value = vol * this._scale;
+      src.connect(gain).connect(this._out());
+
+      let stopped = false;
+      /** @type {{ stop: () => void }} */
+      const entry = {
+        stop: () => {
+          if (stopped) return;
+          stopped = true;
+          try { src.stop(); } catch { /* already ended */ }
+          try { src.disconnect(); } catch { /* ignore */ }
+          try { gain.disconnect(); } catch { /* ignore */ }
+          if (ch) channels.get(ch)?.delete(entry);
+        },
+      };
+
+      if (ch) {
+        let set = channels.get(ch);
+        if (!set) {
+          set = new Set();
+          channels.set(ch, set);
+        }
+        set.add(entry);
+      }
+
+      src.onended = () => entry.stop();
+      src.start();
+      return { ok: true, duration: buf.duration / rate, stop: entry.stop };
+    } catch (err) {
+      return { ok: false, error: err?.message ?? String(err) };
+    }
+  }
+
   /** RPT1026-EVENTS VOICE-CAP: may a one-shot reaching the ear at `level` take a voice now (voiceRoom over the ones still
    *  sounding - the quietest faded out for it at REAL_VOICES)? AUDIT RPT1026 I2: `flat` a flat shot's, which always may. */
   _voiceTake(level, flat = false) {

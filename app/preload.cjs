@@ -60,6 +60,7 @@ contextBridge.exposeInMainWorld('daggerShell', {
     readFile: (folder, relPath) => modsStore.readModFile(folder, relPath),
     readFileBytes: (folder, relPath) => modsStore.readModFileBytes(folder, relPath),
     listFiles: (folder, subDir) => modsStore.listModFiles(folder, subDir),
+    fetchLocal: (req) => ipcRenderer.invoke('dagger:mod-fetch-local', req),
   },
   screenshots: {
     folderPath: shotStore.dir,
