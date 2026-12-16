@@ -695,6 +695,8 @@ import {
   isParleyCompanionKey,
   parleyIdOfKey,
   getParleyCompanion,
+  getParleyCompanions,
+  setParleyStandReasonProvider,
   rescueAllParleyCompanionItems,
   awardParleyCompanionXp,
   isMonsterCompanion,
@@ -11045,7 +11047,7 @@ export async function bootWorld(canvas, renderer, params, status) {
    *  SD-ALONE (2026-10-08, Mac: "We need to make sure companions dont enter the rift"): nor in the Shattered Hour, the
    *  same way - lifted as the player steps through the Rift, stood behind them again out of the Hour. */
   function companionPlace({ crew = true } = {}) {   // REVENANT-COMPANION: the sworn's layer asks it without the naval arc's gate
-    if ((crew && !navalOn()) || !walkMode || !playerSpawned || _loading || modes?.transitioning || travelView?.active || csaRuntime?.isSailing?.()) return null;
+    if ((crew && !navalOn()) || !walkMode || !playerSpawned || worldMoveBusy() || modes?.transitioning || travelView?.active || csaRuntime?.isSailing?.()) return null;
     if (madeRuleHere('companions') === 'out') return null;   // GATE-ALONE: they wait outside the gate; SD-ALONE: nor through the Rift; EG-PLAY: nor into the Spire - EG-H2: the made level's law
     const spotOf = (col) => (from, dx, dz) => { const p = [from[0], from[1], from[2]]; try { col?.move(p, dx, 0, dz, 1.8); } catch { /* the leader's own spot */ } return [p[0], p[1], p[2]]; };   // AUDIT CC-A3: the swept spot's own height (a slope's, a stair's)
     const mode = _mode();
@@ -11504,16 +11506,20 @@ export async function bootWorld(canvas, renderer, params, status) {
     },
   });
 
+  const parleyStandBlockReason = (c) => {
+    if (!parleyEnabled() || !parleyRecruitingEnabled()) return 'disabled';
+    if (isMonsterCompanion(c)) {
+      if (_mode() === 'interior') return 'interior';
+      if (_mode() === 'exterior' && _isPlayerInTownStrict() && parleyTownMonstersMode() === 'wait') return 'town';
+    }
+    return null;
+  };
+  setParleyStandReasonProvider(parleyStandBlockReason);
+  const _parleyWaitingNotified = new Map();
+
   const _parleyParty = createParleyPartyAdapter({
     onWake: (c) => townTalk?.say?.(t('parley.comp.recovered', '{name} has recovered and rejoins you.', { name: parleyDisplayName(c) })),
-    shouldStand: (c) => {
-      if (!parleyEnabled() || !parleyRecruitingEnabled()) return false;
-      if (isMonsterCompanion(c)) {
-        if (_mode() === 'interior') return false;
-        if (_mode() === 'exterior' && _isPlayerInTownStrict() && parleyTownMonstersMode() === 'wait') return false;
-      }
-      return true;
-    },
+    shouldStand: (c) => parleyStandBlockReason(c) === null,
   });
 
   const parleyAshore = createCrewAshore({
@@ -11641,7 +11647,6 @@ export async function bootWorld(canvas, renderer, params, status) {
           rec.ai.isHostile = false;
           rec.ai.moving = true;
           rec._parleyLastTgt = nearest;
-          if (typeof rec.ai.resumeLive === 'function') rec.ai.resumeLive();
           return;
         }
       }
@@ -11652,6 +11657,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   const handleParleyOffRescue = (k) => {
     if (k !== 'dffParley' && k !== 'dffParleyRecruiting') return;
     if (parleyEnabled() && parleyRecruitingEnabled()) return;
+    _parleyWaitingNotified.clear();
     try { parleyAshore.clear(); } catch { /* ignore */ }
     const res = rescueAllParleyCompanionItems(playerEntity);
     if (res.returnedCount > 0) {
@@ -12311,7 +12317,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   });
   /** AUDIT (2026-10-02): the sworn's layer lifted for a load - its bodies, the words still to say, and every member (so
    *  no spell the last game's body wore stands with the loaded one). */
-  const clearSworn = () => { revenantAshore.clear(); parleyAshore.clear(); _revenantArrivals.clear(); _revenantDepartures.length = 0; _revenantBetrayals.length = 0; forgetSwornMember(); };   // AUDIT FEUD: and a turning queued under a window - the loaded game's is its own
+  const clearSworn = () => { revenantAshore.clear(); parleyAshore.clear(); _parleyWaitingNotified.clear(); _revenantArrivals.clear(); _revenantDepartures.length = 0; _revenantBetrayals.length = 0; forgetSwornMember(); };   // AUDIT FEUD: and a turning queued under a window - the loaded game's is its own
   setRetinueBodies((id) => revenantAshore.bodies().find((b) => b.revenantCompanion === id && !b.dead && !b._knockedOut)?.entity ?? null);   // AUDIT FEUD: a knocked-out one stands for nothing - no turning, no warning, no witness
   registerCompanionRoster('crew', () => (navalOn() ? (naval?.companions?.party ?? []).map((c) => ({ name: c.name, role: c.role })) : []));
   /** REVENANT-COMPANION: A SWORN ONE'S WORD IN A FIGHT, now and then and never a chatter - as it goes in (BARK_BATTLE), over
@@ -12440,6 +12446,29 @@ export async function bootWorld(canvas, renderer, params, status) {
     try { championAshore.frame(); } catch (e) { console.warn('[champions] divine', e?.message ?? e); }
     try { conjurationAshore.frame(); } catch (e) { console.warn('[conjuration] summons', e?.message ?? e); }
     try { parleyAshore.frame(); } catch (e) { console.warn('[parley] companions', e?.message ?? e); }
+    if (playerSpawned && !worldMoveBusy() && !modes?.transitioning && parleyEnabled() && parleyRecruitingEnabled()) {
+      const comps = getParleyCompanions();
+      const liveIds = new Set();
+      for (const c of comps) {
+        liveIds.add(c.id);
+        const why = c.state === 'with' ? parleyStandBlockReason(c) : null;
+        if (why === 'town' || why === 'interior') {
+          if (_parleyWaitingNotified.get(c.id) !== why) {
+            _parleyWaitingNotified.set(c.id, why);
+            townTalk?.say?.(
+              why === 'town'
+                ? t('parley.comp.waitsTown', '{name} waits outside the town gates.', { name: parleyDisplayName(c) })
+                : t('parley.comp.waitsInterior', '{name} waits outside the building.', { name: parleyDisplayName(c) }),
+            );
+          }
+        } else {
+          _parleyWaitingNotified.delete(c.id);
+        }
+      }
+      for (const id of _parleyWaitingNotified.keys()) {
+        if (!liveIds.has(id)) _parleyWaitingNotified.delete(id);
+      }
+    }
     if (playerSpawned && apotheosisChampionParty.party.length > 0) {
       const nowAuraMs = performance.now();
       if (nowAuraMs - _champAuraLastMs >= 2000) {
@@ -35360,6 +35389,15 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
                 for (let i = 0; i < extFoes.length; i++) {
                   const f = extFoes[i];
                   if (!f || f.dead) continue;
+                  if (
+                    f.companion != null ||
+                    f.shipmate ||
+                    f.livingRole === 'parley_companion' ||
+                    f.livingRole === 'undead_minion' ||
+                    f.livingRole === 'apotheosis_champion' ||
+                    f.livingRole === 'conjuration_summon' ||
+                    f.livingRole === 'recruited_companion'
+                  ) continue;
                   const isWarSkirmishFoe = f.livingSiteKind === LIVING_SITE_KINDS.WAR_SKIRMISH
                     || f.entity?.team === 'WarSideA'
                     || f.entity?.team === 'WarSideB';

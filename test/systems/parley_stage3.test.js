@@ -1,6 +1,8 @@
 import '../modsOff.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import { FEATURES, checkFeature } from '../../src/systems/features.js';
 import { whereIs } from '../../src/ui/settings/settingsMap.js';
@@ -38,9 +40,13 @@ import {
   isPackCapable,
   isMonsterCompanion,
   parleyDisplayName,
+  parleyWaitingReason,
+  setParleyStandReasonProvider,
   sanitizeParleySaveData,
   _resetParleyPartyForTests,
 } from '../../src/systems/parley/parleyParty.js';
+import { createCrewAshore } from '../../src/scenes/crewAshore.js';
+import { companionSlot } from '../../src/systems/naval/crewCompanions.js';
 import {
   buildParleyDealsSpec,
   buildParleyCompanionSpec,
@@ -406,4 +412,111 @@ test('Stage 3 regression guards: stable adapter member identity & female foe gen
   dismissParleyCompanion(r1.companion.id, player);
   assert.equal(adapter.party.length, 1);
   assert.equal(adapter.party[0], firstRead[1]);
+});
+
+test('Stage 3 regression: parleyWaitingReason honors state & provider for town/interior', () => {
+  _resetParleyPartyForTests();
+  setParleyStandReasonProvider((c) => (isMonsterCompanion(c) ? 'town' : null));
+  assert.equal(parleyWaitingReason({ state: 'with', isClass: false }), 'town');
+  assert.equal(parleyWaitingReason({ state: 'with', isClass: true }), null);
+  assert.equal(parleyWaitingReason({ state: 'away', isClass: false }), null);
+  assert.equal(parleyWaitingReason({ state: 'resting', isClass: false }), null);
+  assert.equal(parleyWaitingReason({ state: 'away', isClass: false }, { ignoreState: true }), 'town');
+
+  setParleyStandReasonProvider((c) => (isMonsterCompanion(c) ? 'interior' : null));
+  assert.equal(parleyWaitingReason({ state: 'with', isClass: false }), 'interior');
+  _resetParleyPartyForTests();
+  assert.equal(parleyWaitingReason({ state: 'with', isClass: false }), null);
+});
+
+test('Stage 3 regression: 2+ companions stand via createCrewAshore and Send Away -> Call respawns', async () => {
+  _resetParleyPartyForTests();
+  const player = makePlayer({ level: 12, skill: 95, personality: 80 });
+  const r1 = recruitParleyCompanion(makeFoe({ monsterType: 128, isClass: true, level: 8, rapport: 90, player }), player, { roll01: 0.01 });
+  const r2 = recruitParleyCompanion(makeFoe({ monsterType: 7, level: 6, rapport: 90, player }), player, { roll01: 0.01 });
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+
+  const adapter = createParleyPartyAdapter();
+  const live = [];
+  const place = {
+    key: 'world:test',
+    spawn: async (mobile, feet, o) => {
+      const rec = {
+        mobileType: mobile,
+        dead: false,
+        entity: { health: 50, maxHealth: 50, team: 'PlayerAlly', mobileTeam: 'PlayerAlly' },
+        ai: { feet: [...feet], yaw: o.yaw, isHostile: false },
+      };
+      live.push(rec);
+      return rec;
+    },
+    remove: (rec) => {
+      const idx = live.indexOf(rec);
+      if (idx >= 0) live.splice(idx, 1);
+    },
+    has: (rec) => live.includes(rec),
+  };
+
+  const ashore = createCrewAshore({
+    party: () => adapter,
+    place: () => place,
+    leader: () => ({ feet: [10, 0, 10], yaw: 0, grounded: true }),
+    now: () => 1000,
+  });
+
+  ashore.frame();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(ashore.bodies().length, 2);
+  assert.equal(live.length, 2);
+
+  // Send Away removes body cleanly
+  assert.equal(sendParleyCompanionAway(r2.companion.id), true);
+  ashore.frame();
+  assert.equal(ashore.bodies().length, 1);
+  assert.equal(live.length, 1);
+
+  // Call brings companion back into the world
+  assert.equal(callParleyCompanion(r2.companion.id, 1005).ok, true);
+  ashore.frame();
+  await new Promise((r) => setTimeout(r, 15));
+  assert.equal(ashore.bodies().length, 2);
+  assert.equal(live.length, 2);
+});
+
+test('Stage 3 regression: companionSlot preserves i=0,1 and fans out i=2,3', () => {
+  const s0 = companionSlot(0, 0, 2);
+  const s1 = companionSlot(0, 1, 2);
+  assert.deepEqual(s0, [-1.1, -1.8]);
+  assert.deepEqual(s1, [1.1, -1.8]);
+
+  const s2 = companionSlot(0, 2, 4);
+  const s3 = companionSlot(0, 3, 4);
+  assert.deepEqual(s2, [-1.1, -3.3]);
+  assert.deepEqual(s3, [1.1, -3.3]);
+  assert.notDeepEqual(s2, s0);
+  assert.notDeepEqual(s3, s1);
+});
+
+test('Stage 3 regression: world.js guards fast-travel, teleport race, and Aggressive target persistence', () => {
+  const worldSrc = fs.readFileSync(path.resolve('src/scenes/world.js'), 'utf8');
+
+  // 1. Travel Options roadside encounter loop skips companions/summons
+  const travelStart = worldSrc.indexOf('// Peaceful roadside Living Tamriel encounters & War Skirmishes');
+  assert.ok(travelStart > 0);
+  const travelSlice = worldSrc.slice(travelStart, travelStart + 700);
+  assert.match(travelSlice, /f\.companion\s*!=\s*null/);
+  assert.match(travelSlice, /parley_companion/);
+
+  // 2. companionPlace guards against mid-teleport/mid-load with worldMoveBusy()
+  const cpStart = worldSrc.indexOf('function companionPlace(');
+  assert.ok(cpStart > 0);
+  const cpSlice = worldSrc.slice(cpStart, cpStart + 350);
+  assert.match(cpSlice, /worldMoveBusy\(\)/);
+
+  // 3. parleyAshore onFrame must not wipe rec.ai.target via resumeLive() right after acquiring nearest
+  const paStart = worldSrc.indexOf('rec._parleyLastTgt = nearest;');
+  assert.ok(paStart > 0);
+  const paSlice = worldSrc.slice(paStart, paStart + 120);
+  assert.doesNotMatch(paSlice, /resumeLive\s*\(/);
 });

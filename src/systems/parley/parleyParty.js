@@ -50,6 +50,17 @@ const EPITHET_DEFAULTS = Object.freeze([
 ]);
 
 let _state = { v: 1, nextId: 1, companions: [] };
+let _standReasonProvider = null;
+
+export function setParleyStandReasonProvider(fn) {
+  _standReasonProvider = typeof fn === 'function' ? fn : null;
+}
+
+export function parleyWaitingReason(comp, { ignoreState = false } = {}) {
+  if (!comp || !_standReasonProvider) return null;
+  if (!ignoreState && comp.state !== 'with') return null;
+  return _standReasonProvider(comp) ?? null;
+}
 
 export const isParleyCompanionKey = (key) => typeof key === 'string' && key.startsWith(PARLEY_COMPANION_PREFIX);
 export const parleyIdOfKey = (key) => (isParleyCompanionKey(key) ? key.slice(PARLEY_COMPANION_PREFIX.length) : null);
@@ -193,6 +204,7 @@ export const getParleyCompanion = (id) => _state.companions.find((c) => c.id ===
 
 export function _resetParleyPartyForTests() {
   _state = { v: 1, nextId: 1, companions: [] };
+  _standReasonProvider = null;
 }
 
 /**

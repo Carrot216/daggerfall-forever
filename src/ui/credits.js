@@ -1133,6 +1133,29 @@ export const CREDITS = Object.freeze({
       },
       link: 'https://www.nexusmods.com/daggerfallunity/mods/1422',
     }),
+    Object.freeze({
+      title: 'Language Skills Overhaul',
+      author: 'Macadaynu',
+      get what() {
+        return t(
+          'credits.languageSkillsOverhaul.what',
+          'Inspired Daggerfall Forever\u2019s Parley & Tongues feature: active talk-down attempts, pacified creature dialogue, curated field barter, species-specific services, and optional companion recruiting.',
+        );
+      },
+      get terms() {
+        return t(
+          'credits.languageSkillsOverhaul.terms',
+          'Independent clean-room reimplementation of the concept for Daggerfall Forever. No code or assets from the original mod are included.',
+        );
+      },
+      get contact() {
+        return t('credits.contact.nexus', '{author}, through the Nexus page ({page})', {
+          author: 'Macadaynu',
+          page: 'daggerfallunity mod 257',
+        });
+      },
+      link: 'https://www.nexusmods.com/daggerfallunity/mods/257',
+    }),
   ]),
 });
 

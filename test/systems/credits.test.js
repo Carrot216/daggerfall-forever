@@ -158,6 +158,10 @@ test('Inspired by: clean-room reimplementations credit the original mod author w
   assert.ok(swa, 'Smooth Weapon Animation by Seluje must be credited in CREDITS.inspiredBy');
   for (const k of ['title', 'author', 'what', 'terms', 'link']) assert.ok(swa[k], `inspiredBy entry lacks ${k}`);
   assert.match(swa.link, /nexusmods\.com\/daggerfallunity\/mods\/1422/);
+  const lso = CREDITS.inspiredBy.find((m) => m.title === 'Language Skills Overhaul' && m.author === 'Macadaynu');
+  assert.ok(lso, 'Language Skills Overhaul by Macadaynu must be credited in CREDITS.inspiredBy');
+  for (const k of ['title', 'author', 'what', 'terms', 'link']) assert.ok(lso[k], `inspiredBy entry lacks ${k}`);
+  assert.match(lso.link, /nexusmods\.com\/daggerfallunity\/mods\/257/);
   const menu = read('src/ui/enhanced/enhancedMenu.js');
   assert.match(menu, /group\(t\('menu\.credits\.inspiredBy', 'Inspired by'\), CREDITS\.inspiredBy\)/);
 });

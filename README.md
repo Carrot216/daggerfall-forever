@@ -158,3 +158,4 @@ J. W. Bjerk (eleazzaar) -- www.jwbjerk.com/art
 
 Inspired by:
 * Smooth Weapon Animation by Seluje (https://www.nexusmods.com/daggerfallunity/mods/1422) — independent clean-room reimplementation of the 2D weapon smoothing concept for Daggerfall Forever (no original code or assets included).
+* Language Skills Overhaul by Macadaynu (https://www.nexusmods.com/daggerfallunity/mods/257) — independent clean-room reimplementation of pacified enemy interactions and language-skill roleplay for Daggerfall Forever (no original code or assets included).

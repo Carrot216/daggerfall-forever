@@ -271,8 +271,9 @@ export function companionRows({ boat, crewed, hands, now, companions }) {
  * @param {number} yaw @param {number} i @param {number} n
  */
 export function companionSlot(yaw, i, n) {
-  const back = 1.8,
-    side = n > 1 ? (i === 0 ? -1 : 1) * 1.1 : 0;
+  const row = Math.floor(i / 2);
+  const back = 1.8 + row * 1.5;
+  const side = n > 1 ? (i % 2 === 0 ? -1 : 1) * 1.1 : 0;
   const fx = Math.sin(yaw),
     fz = Math.cos(yaw);
   return [-fx * back + fz * side, -fz * back - fx * side];

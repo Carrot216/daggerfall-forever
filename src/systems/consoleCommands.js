@@ -235,6 +235,7 @@ import {
   parleyPersonalityCap,
   parleyDisplayName,
   dismissParleyCompanion,
+  parleyWaitingReason,
 } from './parley/parleyParty.js';
 import {
   triggerCombatFeelDemo,
@@ -6620,7 +6621,10 @@ registerCommand(
       if (!list.length) return `Parley Roster: 0 / ${cap} (Personality).`;
       return [
         `Parley Roster: ${list.length} / ${cap} (Personality)`,
-        ...list.map((c) => `- ${parleyDisplayName(c)} [${c.id}] Lv.${c.level} (${c.state}, ${c.stance}, loyalty ${c.loyalty}%)`),
+        ...list.map((c) => {
+          const waitWhy = c.state === 'with' ? parleyWaitingReason(c) : null;
+          return `- ${parleyDisplayName(c)} [${c.id}] Lv.${c.level} (${c.state}${waitWhy ? `, waiting:${waitWhy}` : ''}, ${c.stance}, loyalty ${c.loyalty}%)`;
+        }),
       ].join('\n');
     }
     if (sub === 'dismissall') {
