@@ -114,7 +114,7 @@ export function dumpTimelineLog(triggerReason = 'manual') {
   const payload = {
     meta: {
       category: 'timeline',
-      gameVersion: '0.8.7',
+      gameVersion: '0.8.8',
       timestamp: new Date().toISOString(),
       sessionDurationSeconds: Math.round((Date.now() - sessionStartTime) / 1000),
       triggerReason,

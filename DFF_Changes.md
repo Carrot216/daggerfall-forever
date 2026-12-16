@@ -274,18 +274,18 @@
 
 ---
 
-## 24. Parley & Tongues — Pacified Interactions & Companion Recruiting (Stages 1–3 Complete)
+## 25. Parley & Tongues — Pacified Interactions & Companion Recruiting (Stages 1–3 Complete)
 - **Essence & Intent:** Transform classic language skills and Personality into a full, save-safe roleplay pillar across all 4 scene hosts — supporting active talk-down on `Interact` (safe with Modern Mouse Combat), rich species-specific parley options, and optional companion recruiting without altering vanilla `formulas.js` or `COMPANION_SLOTS`.
 - **What Changed:**
   - **Active Pacify & Ephemeral Parley (`parleyCore.js`):** Pressing `Interact` in `Grab`/`Talk` within `10m` performs an instant non-blocking talk-down attempt (capped at `3` / `1` / `Off`, `3.5s` cooldown), factoring sheathed weapon, `Comprehend Languages`, Bestiary Tier 4, wounded intelligent foes, Bosmer Green Pact, and Lich affinity. Optional `Spriggan` extension calms land beasts (`feat:dff-parley-beasts`). Quest foes, bosses, elites, arena fighters, guards, and special actors are strictly excluded.
   - **Roleplay Menu, Curated Barter, Tribute & 7 Species Services (`parleyServices.js`, `parleyDialog.js`):** Interacting with any pacified creature opens a `≤ 6`-option `ChoiceWindow` with live Rapport (`0–100%`) and transparent `%` odds: Converse & Bestiary Study, Offer Gift, Negotiate Safe Passage (calming kin within `12m`), Dungeon Guidance (`exitDoors` / unclaimed loot / quest targets) & World Rumors, Curated Field Barter (real inventory transfer with `equipSlot` cleanup), Intimidate/Demand Tribute, and 7 archetype services (*Sylvan Blessing*, *Orc Field Sharpen & Mend*, *Daedra Dark Pact*, *Giant Thunderous Roar*, *Humanoid Insider Tip*, *Beast Keen Scent*, *Undead Dark Lore*).
-  - **Persistent Companions (`parleyParty.js`, `parleyAshore`, `companionRoster.js`):** Independent slot pool capped by live Personality (`1–4`) and governing language skill (`35/65/95 → 1–3`), persisted strictly in `modData['dff.parley']` (`v: 1`) with `ITEM-WALK` pack repair, stances (`Follow/Wait/Defensive/Aggressive`), pack storage, KO recovery (`6h`), soft leveling (capped at player level), monster gate/interior waiting rules, and automatic item rescue on dismiss or Hot-Toggle OFF.
+  - **Persistent Companions (`parleyParty.js`, `parleyAshore`, `companionRoster.js`):** Independent slot pool capped by live Personality (`1–4`) and governing language skill (`35/65/95 → 1–3`), persisted strictly in `modData['dff.parley']` (`v: 1`) with `ITEM-WALK` pack repair, stances (`Follow/Wait/Defensive/Aggressive`), pack storage, KO recovery (`6h`), soft leveling (capped at player level), fast-travel and teleport following, monster gate/interior waiting rules with clear `Waiting outside` status and notices in `companionRoster.js`, hardened food/barter/revenant pacify edge cases, automatic item rescue on dismiss or Hot-Toggle OFF, and *Language Skills Overhaul* attribution (`credits.js`, `README.md`).
   - **5 Live Settings (`Settings › DFF › Parley & Languages`):** `feat:dff-parley`, `feat:dff-parley-active`, `feat:dff-parley-beasts`, `feat:dff-parley-recruiting`, `feat:dff-parley-town-monsters`, plus `parley` QA console command and 26-language localization.
 - **Key Modules:** `src/systems/parley/` (`parleyConfig.js`, `parleyCore.js`, `parleyServices.js`, `parleyParty.js`, `parleyDialog.js`), `src/player/mobileEnemyActivate.js`, `src/scenes/world.js`, `src/scenes/worldModes.js`, `src/scenes/exteriorFoes.js`, `src/scenes/dungeonContext.js`, `src/ui/companionRoster.js`, `src/systems/save/save.js`.
 
 ---
 
-## 25. Skill Books (Scholarly Study — All 35 Classic + 5 CSF Skills)
+## 26. Skill Books (Scholarly Study — All 35 Classic + 5 CSF Skills)
 - **Essence & Intent:** Reward reading and book hunting across Tamriel with anti-hoarding, lore-authentic skill progression across all 35 classic skills and 5 built-in CSF skills (`Conjuration`, `Light/Medium/Heavy Armor`, `Chronomancy`) while preserving `Master Skills (100–200)` real-use rules and existing book/bookshelf invariants.
 - **What Changed:**
   - **Hybrid Progression (`skillBooks.js`, `skillBooksData.js`, `skillBookRate.js`):** Each skill has 3 tiers (**Tier I Primer** up to `45`, **Tier II Treatise** up to `75`, **Tier III Master Codex** up to `95`), combining classic/port books with 76 compact UTF-8 manuals (`430..505`). Studying a unique book once grants practical insight (or direct points for the 9 Languages) plus a permanent learning-speed bonus (`+5%/book` below `100`, `+2%/book` overcap `100–200`, `+15%/book` for Languages) that carries excess insight across rests (`pendingBookInsight`).
@@ -295,7 +295,7 @@
 
 ---
 
-## 26. Effect-Based Alchemy, Timed Weapon Poisons & Mod Alchemy API
+## 27. Effect-Based Alchemy, Timed Weapon Poisons & Mod Alchemy API
 - **Essence & Intent:** Upgrade alchemy into a Skyrim-style effect discovery and mixing loop (`feat:skyrim-alchemy`, ON by default under `DFF › Alchemy`) with timed weapon poisons, Dual Wield support, and full Mod API v2 extensibility, while preserving all 20 classic recipes, `Elixir of Unlife`, and online `POTION-DOOR`.
 - **What Changed:**
   - **78 Reagents × 4 Discoverable Effects & Dual Progression (`builtinAlchemy.js`, `alchemyEffects.js`, `alchemyIngredients.js`, `alchemyStore.js`, `alchemyEngine.js`):** Every classic ingredient (`0..77`) has 4 lore-aligned effects from 35 always-on core `effects.js` entries (independent of `dffExpandedSpells`). Supports `feat:alchemy-progression` (`Alchemy Skill (CSF)` default `dff:alchemy` or `Professions (Herbalism + Provisioning)` split where `Herbalism` governs `Inspect` depth, up to `25%` reagent conservation, and `+0..20%` purity bonus while `Provisioning` governs brewing), quadratic potency scaling (`0.65x → 3.50x`), `+25%` triple-reagent concentration bonus, progressive `Potent` chance (`0% → 28%` + station/Distiller/Herbalism), dynamic `chanceBase` scaling on Paralyze/Silence/Spell Absorption, recipe-scroll study (`learnFromRecipeScroll`), `Purity` side-effect filtering at rank `75+`, and anti-exploit pricing (`<= 650g`).
@@ -306,7 +306,7 @@
 
 ---
 
-## 27. Comprehensive UI & HUD QoL Overhaul
+## 28. Comprehensive UI & HUD QoL Overhaul
 - **Essence & Intent:** Eliminate everyday friction across inventory, shops, alchemy, journal/quests, hotbar, and the gameplay HUD with zero-bloat, spoiler-safe, signature-guarded improvements.
 - **What Changed:**
   - **Spoiler-Safe Pack Search, Mini-Dropdowns & Multi-Mode Sort (`itemSearch.js`, `packSort.js`, `enhancedInventory.js`):** Added live cross-tab search across all 9 inventory pages (matching visible names, revealed materials, rarity, identified magic powers, alchemy effects/coatings, and `quest`/`junk`/`locked`/`broken`/`unidentified` tags with strict anti-spoiler guards for unidentified items), Rarity and Material mini-dropdowns, in-place `virtualRows` refill with focus/caret preservation, and a 6-mode sort selector (`Default`, `Value`, `Weight`, `Gold/kg`, `Condition`, `Name`) keeping quest items first and quickslots stable.
@@ -318,12 +318,12 @@
 
 ---
 
-## 28. Native Modding API v2.x (Binary Files, Animation SDK, Mod Panels, Dialogue & Local Audio Services) + Native 3P Swimming
+## 29. Native Modding API v2.x (Binary Files, Animation SDK, Mod Panels, Dialogue & Local Audio Services) + Native 3P Swimming
 - **Essence & Intent:** Replace brittle bundle-scraping and DOM-injection workarounds with stable, sandboxed Mod API v2.x primitives for `.kf` animations, binary mod assets, custom Mod Manager panels, NPC dialogue events, ephemeral voice playback, and strictly `127.0.0.1` local services, while enabling native 3rd-person swimming animations in core Daggerfall Forever.
 - **What Changed:**
   - **Hardened Binary & File Listing (`api.files.readBytes`, `api.files.list`):** Added symlink-safe `realpathSync` containment and prefix-collision protection in `modsStorage.cjs`, `16 MB` per-file cap, and sandboxed binary/list access in `modRegistry.js` and `modPluginApi.js`.
   - **Native 3rd-Person Swimming Animations (`mwFirstPerson.js`, `fpArm.js`):** Activated `idleswim` and `swimwalk*`/`swimrun*`/`swimturn*` locomotion for third-person biped players with automatic fallback to land locomotion for custom skeletons lacking swim clips, preserving upper-body attacks, spells, and carried lights.
-  - **Official Animation SDK (`modAnimationRegistry.js`, `api.animations`, `data.animations`):** Added `parseKf`, priority-arbitrated `registerSource` / `setOverride`, multi-layer `playOverlay` (`full` / `upper` / `lower`), rig-rebuild survival, skeleton `trackBinding` validation, and zero-JS `manifest.json` `data.animations` packs scoped strictly to the local player's `fpArm`.
+  - **Official Animation SDK (`modAnimationRegistry.js`, `api.animations`, `data.animations`):** Added `parseKf`, priority-arbitrated `registerSource` / `setOverride` (plus `{ all: true }` cross-mod inspection), multi-layer `playOverlay` (`full` / `upper` / `lower`), rig-rebuild survival, initial `fpArm` pose sync, skeleton `trackBinding` validation, and zero-JS `manifest.json` `data.animations` packs scoped strictly to the local player's `fpArm`.
   - **Safe Mod Manager UI Panels (`api.ui.registerPanel`):** Enabled active mods to mount custom panels inside `Pause / Main Menu → System → Mods` with guaranteed `unmount` teardown on rerenders/tab switches/close/unload, error isolation (`menu.mods.panelError` across 26 locales), and online-mode locking.
-  - **Dialogue, Ephemeral Audio & Loopback Services (`townTalk.js`, `audio.js`, `modLocalFetch.cjs`):** Added canonical `dialogue:npcSpoke` (with `npcName`, `npcRace`, `npcGender`, `npcSeed`) and `dialogue:closed` mod events; added leak-free ephemeral `audio.playBuffer` / `api.audio.playBuffer` with channel interruption (`stopChannel`); and added desktop-only, `127.0.0.1`-locked `api.net.fetchLocal` gated by `manifest.localPorts` (`1024..65535`, no redirects, transparency badge in Mod Manager).
+  - **Dialogue, Ephemeral Audio & Loopback Services (`townTalk.js`, `audio.js`, `modLocalFetch.cjs`):** Added canonical `dialogue:npcSpoke` (with `npcName`, `npcRace` with isolated static NPC race, `npcGender`, `npcSeed`) and `dialogue:closed` mod events; added leak-free ephemeral `audio.playBuffer` / `api.audio.playBuffer` with channel interruption (`stopChannel`); and added desktop-only, `127.0.0.1`-locked `api.net.fetchLocal` gated by `manifest.localPorts` (`1024..65535`, no redirects, transparency badge in Mod Manager).
 - **Key Modules:** `app/lib/modsStorage.cjs`, `app/lib/modLocalFetch.cjs`, `app/main.cjs`, `app/preload.cjs`, `src/systems/mods/modRegistry.js`, `src/systems/mods/modAnimationRegistry.js`, `src/systems/mods/modDataSync.js`, `src/systems/mods/modPluginApi.js`, `src/combat/fpArm.js`, `src/formats/morrowind/mwFirstPerson.js`, `src/scenes/townTalk.js`, `src/systems/audio.js`, `src/ui/enhanced/enhancedModsPane.js`, `src/ui/enhanced/enhancedMenu.js`.

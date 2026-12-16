@@ -68,8 +68,9 @@ Every mod must declare a `manifest.json` at its root:
 | `description` | No | Summary displayed in the Mod Manager. |
 | `enabled` | No | Default enabled state (`true` or `false`). |
 | `locales` | No | Relative path to an autonomous `locales.json` mapping language codes (`en`, `ru`, `de`, `ja`, etc.) to `{ key: text }`. |
-| `data` | No | Map of data categories (`combat`, `potions`, `ingredients`, `alchemyEffects`, `materials`, `quality`, `items`, `spells`, `legendaries`) to relative JSON paths. |
+| `data` | No | Map of data categories (`combat`, `potions`, `ingredients`, `alchemyEffects`, `materials`, `quality`, `items`, `spells`, `legendaries`, `animations`) to relative JSON paths. |
 | `settings` | No | Array of Mini-MCM setting schemas (`boolean`, `number`, `select`) rendered under **⚙ Settings** in the Mod Manager. |
+| `localPorts` | No | Array of desktop-only `127.0.0.1` ports (`1024..65535`) authorized for `api.net.fetchLocal`, badged in the Mod Manager. |
 | `entry` | No | Relative path to the JS plugin entrypoint (e.g. `"plugin.js"`). |
 
 ### Data Categories (`manifest.json → data`)
@@ -82,6 +83,7 @@ Every mod must declare a `manifest.json` at its root:
 * `items` — Array of custom item templates. **Custom `index` must be an integer `>= 9000`** (indices `< 9000` are reserved for vanilla and built-in DFF items and will be skipped). Supports `nameKey` and `loreKey`.
 * `spells` — Array of `SpellRecords.json`-compatible spell definitions merged into `SPELLS.STD` and offered by spell vendors (`vendorGroups`, e.g. `["MagesGuild"]` or `["Temples"]`). Supports `nameKey`, `customSchool`, `castMeta`, `tags`, Chain targeting (`rangeType: 5`), and namespaced custom effects (`{ "type": -1, "subType": -1, "key": "modId:slug", ... }`). Spells registered via `data.spells` or `api.spells.registerOffered` are automatically tagged `modSpell: true`.
 * `legendaries` — Array of legendary item records (`id`, `name`, `group`, `templates`, `affixes`, `enchantment?`, `power?`, `lore?`). Supports `nameKey`, `loreKey`, and `power.nameKey`/`briefKey`/`textKey`.
+* `animations` — `.kf` animation sources and group overrides for `thirdPerson`, `firstPerson`, or `both` without JavaScript.
 
 ### Mini-MCM Settings Schema (`manifest.json → settings`)
 Each entry in `settings` supports:
