@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -8,11 +9,157 @@ import { createServer } from 'vite';
 export const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
 const DEFAULT_IGNORED_CONSOLE_ERRORS = [/CURSOR\.IMG|status of 404/i];
+const require = createRequire(import.meta.url);
+
+export const PREFS_STORAGE_KEY = 'dagger.ui.v1';
+
+export const CLEAN_PROBE_PREFS = Object.freeze({
+  _rev: 2,
+  tutorialPopups: false,
+  skipStartVideo: true,
+  language: 'en',
+  languageOffered: true,
+  skin: 'enhanced',
+});
+
+export const QUIET_WORLD_PREFS = Object.freeze({
+  ...CLEAN_PROBE_PREFS,
+  offlineStarfall: 'off',
+  livingUrban: 0,
+  livingWilderness: 0,
+  livingTravel: 0,
+  livingAdventurers: 0,
+  livingRoadAdventurers: 0,
+  livingCamps: 0,
+  livingNemesis: 0,
+  livingQuarantine: 0,
+  ambientLife: false,
+  weatherEvents: false,
+});
+
+/** Build merged uiPrefs object for pre-seeding a clean Playwright context. */
+export function buildInitPrefs({ quietWorld = false, prefs = null } = {}) {
+  return {
+    ...(quietWorld ? QUIET_WORLD_PREFS : CLEAN_PROBE_PREFS),
+    ...(prefs && typeof prefs === 'object' ? prefs : {}),
+  };
+}
+
+export const SCENE_PRESETS = Object.freeze({
+  sandbox: Object.freeze({
+    path: '/play/',
+    params: Object.freeze({
+      world: true,
+      shot: true,
+      play: true,
+      region: 'Daggerfall',
+      loc: 'Arkbridge',
+      class: '1',
+      novideo: true,
+      nofoes: true,
+      grass: 'off',
+      skin: 'enhanced',
+    }),
+    quietWorld: true,
+  }),
+  dungeon: Object.freeze({
+    path: '/play/',
+    params: Object.freeze({
+      world: true,
+      shot: true,
+      play: true,
+      class: '1',
+      novideo: true,
+      nofoes: true,
+      grass: 'off',
+      skin: 'enhanced',
+    }),
+    quietWorld: false,
+  }),
+  'dungeon-live': Object.freeze({
+    path: '/play/',
+    params: Object.freeze({
+      world: true,
+      shot: true,
+      play: true,
+      class: '1',
+      novideo: true,
+      grass: 'off',
+      skin: 'enhanced',
+    }),
+    quietWorld: false,
+  }),
+  testroom: Object.freeze({
+    path: '/play/',
+    params: Object.freeze({
+      world: true,
+      shot: true,
+      play: true,
+      test: 'nord-warrior',
+      novideo: true,
+      nofoes: true,
+      grass: 'off',
+      skin: 'enhanced',
+    }),
+    quietWorld: true,
+  }),
+  interior: Object.freeze({
+    path: '/play/',
+    params: Object.freeze({
+      interior: 'MAGEAA00.RMB:0',
+      shot: true,
+      novideo: true,
+      skin: 'enhanced',
+    }),
+    quietWorld: false,
+  }),
+});
+
+/** Build a scene URL from a named preset and optional query parameter overrides. */
+export function buildPresetUrl(baseUrl, presetName = 'sandbox', overrides = {}) {
+  const preset = SCENE_PRESETS[presetName];
+  if (!preset) {
+    const valid = Object.keys(SCENE_PRESETS).join(', ');
+    throw new Error(`Unknown scene preset "${presetName}". Valid presets: ${valid}`);
+  }
+  const merged = { ...preset.params, ...(overrides && typeof overrides === 'object' ? overrides : {}) };
+  const parts = [];
+  for (const [key, val] of Object.entries(merged)) {
+    if (val === false || val === null || val === undefined) continue;
+    if (val === true) parts.push(encodeURIComponent(key));
+    else parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(val))}`);
+  }
+  const cleanBase = String(baseUrl ?? '').replace(/\/+$/, '');
+  const query = parts.join('&');
+  return `${cleanBase}${preset.path}${query ? `?${query}` : ''}`;
+}
+
+/** Resolve ARENA2_PATH from env or auto-detect via app/lib/arena2Detect.cjs. */
+export function resolveArena2Path() {
+  const envPath = process.env.ARENA2_PATH?.trim() ?? '';
+  if (envPath && existsSync(envPath) && statSync(envPath).isDirectory()) {
+    return envPath;
+  }
+  try {
+    const { detectArena2 } = require('../../app/lib/arena2Detect.cjs');
+    const found = detectArena2();
+    const match = Array.isArray(found)
+      ? found.find((entry) => entry?.dir && existsSync(entry.dir) && statSync(entry.dir).isDirectory())
+      : null;
+    if (match?.dir) {
+      process.env.ARENA2_PATH = match.dir;
+      return match.dir;
+    }
+  } catch {
+    /* ignore auto-detect failure */
+  }
+  return null;
+}
 
 /** Verify that ARENA2_PATH points to an existing local ARENA2 directory. */
 export function requireArena2Path() {
-  const arena2Path = process.env.ARENA2_PATH?.trim() ?? '';
-  if (!arena2Path || !existsSync(arena2Path) || !statSync(arena2Path).isDirectory()) {
+  const arena2Path = resolveArena2Path();
+  if (!arena2Path) {
     throw new Error(
       'ARENA2_PATH must point to an existing local Daggerfall ARENA2 directory before running live-world E2E probes.',
     );
@@ -30,6 +177,16 @@ export function createCheckLedger() {
     console.log(`${pass ? 'OK  ' : 'FAIL'} ${label}${detail ? ` — ${detail}` : ''}`);
     return pass;
   };
+  const checkOrDiag = async (page, label, ok, detail = '', { shotsDir = null, session = null } = {}) => {
+    const pass = check(label, ok, detail);
+    if (!pass && page) {
+      await captureFailureDiag(page, label, {
+        shotsDir: shotsDir ?? session?.shotsDir ?? null,
+        session,
+      }).catch(() => {});
+    }
+    return pass;
+  };
   const summary = () => {
     const failed = results.filter((r) => !r.ok);
     return {
@@ -39,7 +196,7 @@ export function createCheckLedger() {
       failures: failed,
     };
   };
-  return { check, results, summary };
+  return { check, checkOrDiag, results, summary };
 }
 
 /** Parse a `health / maxHealth` UI string into numbers. */
@@ -93,23 +250,31 @@ async function launchBrowserWithWebGL() {
   throw new Error('Failed to launch Chrome, Edge, or Chromium with WebGL2 support.');
 }
 
-/** Start Vite dev server and a WebGL2-capable Playwright browser session. */
+/** Start Vite dev server (or reuse PLAY_URL) and a WebGL2-capable Playwright browser session. */
 export async function startLiveSession({
-  port = 5225,
+  port = 0,
   requireArena2 = true,
   shotsDir = process.env.SHOTS?.trim() || null,
+  baseUrl: explicitBaseUrl = process.env.PLAY_URL?.trim() || null,
   ignoredConsoleErrors = DEFAULT_IGNORED_CONSOLE_ERRORS,
 } = {}) {
-  const arena2Path = requireArena2 ? requireArena2Path() : (process.env.ARENA2_PATH?.trim() || null);
-  const server = await createServer({
-    root: REPO_ROOT,
-    server: { host: '127.0.0.1', port, strictPort: true, hmr: false, watch: null },
-    logLevel: 'warn',
-  });
-  await server.listen();
-  const actualPort = server.httpServer?.address()?.port ?? port;
-  const baseUrl = `http://127.0.0.1:${actualPort}`;
-  console.log(`Vite dev server listening on ${baseUrl}`);
+  const arena2Path = requireArena2 ? requireArena2Path() : resolveArena2Path();
+  let server = null;
+  let baseUrl;
+  if (explicitBaseUrl) {
+    baseUrl = explicitBaseUrl.replace(/\/+$/, '');
+    console.log(`Using existing dev server at ${baseUrl}`);
+  } else {
+    server = await createServer({
+      root: REPO_ROOT,
+      server: { host: '127.0.0.1', port, strictPort: port !== 0, hmr: false, watch: null },
+      logLevel: 'warn',
+    });
+    await server.listen();
+    const actualPort = server.httpServer?.address()?.port ?? port;
+    baseUrl = `http://127.0.0.1:${actualPort}`;
+    console.log(`Vite dev server listening on ${baseUrl}`);
+  }
 
   let browser;
   const contexts = new Set();
@@ -119,7 +284,7 @@ export async function startLiveSession({
   try {
     browser = await launchBrowserWithWebGL();
   } catch (err) {
-    await server.close().catch(() => {});
+    if (server) await server.close().catch(() => {});
     throw err;
   }
 
@@ -138,9 +303,38 @@ export async function startLiveSession({
     });
   };
 
-  const openPage = async ({ viewport = { width: 1280, height: 800 } } = {}) => {
+  const openPage = async ({
+    viewport = { width: 1280, height: 800 },
+    cleanProfile = true,
+    quietWorld = false,
+    prefs = null,
+  } = {}) => {
     const context = await browser.newContext({ viewport });
     contexts.add(context);
+    if (cleanProfile || quietWorld || prefs) {
+      await context.addInitScript(
+        ({ storageKey, seedKey, merged }) => {
+          try {
+            if (window.sessionStorage.getItem(seedKey)) return;
+            window.sessionStorage.setItem(seedKey, '1');
+            let existing = {};
+            const raw = window.localStorage.getItem(storageKey);
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === 'object') existing = parsed;
+            }
+            window.localStorage.setItem(storageKey, JSON.stringify({ ...existing, ...merged }));
+          } catch {
+            /* non-origin pages (e.g. about:blank) cannot access storage */
+          }
+        },
+        {
+          storageKey: PREFS_STORAGE_KEY,
+          seedKey: '__dff_probe_seeded',
+          merged: buildInitPrefs({ quietWorld, prefs }),
+        },
+      );
+    }
     const page = await context.newPage();
     attachListeners(page);
     return { context, page };
@@ -152,10 +346,10 @@ export async function startLiveSession({
     }
     contexts.clear();
     if (browser) await browser.close().catch(() => {});
-    await server.close().catch(() => {});
+    if (server) await server.close().catch(() => {});
   };
 
-  return {
+  const session = {
     arena2Path,
     baseUrl,
     shotsDir,
@@ -166,6 +360,52 @@ export async function startLiveSession({
     openPage,
     close,
   };
+
+  session.openPreset = async (
+    preset = 'sandbox',
+    {
+      viewport = { width: 1280, height: 800 },
+      params = {},
+      prefs = null,
+      quietWorld,
+      cleanProfile = true,
+      label = preset,
+      timeoutMs = 150000,
+      settleFrames = 5,
+      tgm = false,
+    } = {},
+  ) => {
+    const presetDef = SCENE_PRESETS[preset];
+    if (!presetDef) {
+      const valid = Object.keys(SCENE_PRESETS).join(', ');
+      throw new Error(`Unknown scene preset "${preset}". Valid presets: ${valid}`);
+    }
+    const resolvedQuietWorld = quietWorld ?? presetDef.quietWorld;
+    const { context, page } = await openPage({
+      viewport,
+      cleanProfile,
+      quietWorld: resolvedQuietWorld,
+      prefs,
+    });
+    const url = buildPresetUrl(baseUrl, preset, params);
+    try {
+      await bootWorldPage(page, url, { label, timeoutMs, settleFrames });
+      if (tgm) await execConsole(page, 'tgm');
+    } catch (err) {
+      await captureFailureDiag(page, `${label}_boot`, { shotsDir, session }).catch(() => {});
+      throw err;
+    }
+    return {
+      context,
+      page,
+      url,
+      pressAction: (actionName, opts) => pressAction(page, actionName, opts),
+      execConsole: (cmd, opts) => execConsole(page, cmd, opts),
+      diag: (tag) => captureFailureDiag(page, tag, { shotsDir, session }),
+    };
+  };
+
+  return session;
 }
 
 /** Advance N animation frames in the active page. */
@@ -588,4 +828,178 @@ export async function readPauseCharacterHealth(page) {
 /** Read displayed Health from the Main Menu Continue preview card. */
 export async function readContinueHealth(page) {
   return readStatsHealthInCard(page, '#enhanced-menu .card');
+}
+
+const MOUSE_BUTTON_MAP = Object.freeze({
+  Mouse0: 'left',
+  Mouse1: 'middle',
+  Mouse2: 'right',
+});
+
+/** Parse a DFF binding code (e.g. 'F9', 'Mouse2', 'ShiftLeft+F11') into a Playwright action descriptor. */
+export function parseBindingToPlaywright(code) {
+  if (typeof code !== 'string') return null;
+  const trimmed = code.trim();
+  if (!trimmed) return null;
+  if (MOUSE_BUTTON_MAP[trimmed]) {
+    return { kind: 'mouse', button: MOUSE_BUTTON_MAP[trimmed] };
+  }
+  const parts = trimmed
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length === 0) return null;
+  const key = parts[parts.length - 1];
+  const modifiers = parts.slice(0, -1);
+  return { kind: 'key', key, modifiers };
+}
+
+/** Read the currently bound code for an inputActions action from the live game page. */
+export async function getActionCode(page, actionName) {
+  return page.evaluate(async (act) => {
+    const [{ bindings }, { codeForAction }] = await Promise.all([
+      import('/src/ui/input.js'),
+      import('/src/systems/inputActions.js'),
+    ]);
+    return codeForAction(bindings(), act) ?? null;
+  }, actionName);
+}
+
+/** Read all currently bound action -> code pairs from the live game page. */
+export async function getAllBindings(page) {
+  return page.evaluate(async () => {
+    const [{ bindings }, { ACTIONS, codeForAction }] = await Promise.all([
+      import('/src/ui/input.js'),
+      import('/src/systems/inputActions.js'),
+    ]);
+    const store = bindings();
+    const out = {};
+    for (const action of ACTIONS) {
+      const code = codeForAction(store, action);
+      if (code) out[action] = code;
+    }
+    return out;
+  });
+}
+
+/** Resolve and press the live keybind (or mouse button) for a named inputActions action. */
+export async function pressAction(page, actionName, { blur = true, waitAfterMs = 0, waitFrameCount = 0 } = {}) {
+  const code = await getActionCode(page, actionName);
+  if (!code) {
+    throw new Error(`Action "${actionName}" is not bound in live inputActions bindings.`);
+  }
+  const parsed = parseBindingToPlaywright(code);
+  if (!parsed) {
+    throw new Error(`Could not parse binding "${code}" for action "${actionName}".`);
+  }
+  if (blur) {
+    await page.evaluate(() => {
+      if (document.activeElement && document.activeElement !== document.body) {
+        document.activeElement.blur?.();
+      }
+    });
+  }
+  if (parsed.kind === 'mouse') {
+    const vp = page.viewportSize() ?? { width: 1280, height: 800 };
+    await page.mouse.click(Math.round(vp.width / 2), Math.round(vp.height / 2), { button: parsed.button });
+  } else {
+    for (const mod of parsed.modifiers) {
+      await page.keyboard.down(mod);
+    }
+    try {
+      await page.keyboard.press(parsed.key);
+    } finally {
+      for (let i = parsed.modifiers.length - 1; i >= 0; i--) {
+        await page.keyboard.up(parsed.modifiers[i]);
+      }
+    }
+  }
+  if (waitFrameCount > 0) await waitFrames(page, waitFrameCount);
+  if (waitAfterMs > 0) await page.waitForTimeout(waitAfterMs);
+  return { action: actionName, code };
+}
+
+/** Execute a console command directly via window.__console without toggling the DOM console UI. */
+export async function execConsole(page, cmd, { waitFrameCount = 1 } = {}) {
+  await page.waitForFunction(() => typeof window.__console === 'function', null, { timeout: 60000 });
+  const output = await page.evaluate((c) => window.__console(c), cmd);
+  if (waitFrameCount > 0) await waitFrames(page, waitFrameCount);
+  return String(output ?? '');
+}
+
+/** Capture a compact diagnostic snapshot (and optional screenshot) when a probe step fails. */
+export async function captureFailureDiag(page, label = 'failure', { shotsDir = null, session = null } = {}) {
+  const slug = String(label)
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60) || 'failure';
+  const resolvedShotsDir = shotsDir ?? session?.shotsDir ?? null;
+  let shotPath = null;
+  if (resolvedShotsDir) {
+    shotPath = await maybeShot(page, resolvedShotsDir, `fail_${slug}.png`).catch(() => null);
+  }
+  let pageState = {};
+  try {
+    pageState = await page.evaluate(async () => {
+      let overlayOpen = null;
+      let tacticalPaused = null;
+      let player = null;
+      try {
+        overlayOpen = (await import('/src/ui/enhanced/enhancedOverlays.js')).overlayOpen();
+      } catch {
+        /* ignore */
+      }
+      try {
+        tacticalPaused = (await import('/src/player/tacticalPause.js')).isTacticalPaused();
+      } catch {
+        /* ignore */
+      }
+      try {
+        const { playerEntity } = await import('/src/characters/playerEntity.js');
+        const pos = window.__player?.pos ? [...window.__player.pos].map((n) => Number(n.toFixed(2))) : null;
+        player = {
+          health: playerEntity.health ?? null,
+          maxHealth: playerEntity.maxHealth ?? null,
+          magicka: playerEntity.magicka ?? null,
+          maxMagicka: playerEntity.maxMagicka ?? null,
+          pos,
+        };
+      } catch {
+        /* ignore */
+      }
+      const ae = document.activeElement;
+      const modalNotice = [...document.querySelectorAll('#enhanced-notice .notice:not(.notice-toast):not(.notice-out)')].find(
+        (el) => {
+          const style = getComputedStyle(el);
+          return style.display !== 'none' && style.visibility !== 'hidden' && (el.textContent ?? '').trim().length > 0;
+        },
+      );
+      const dlg = [...document.querySelectorAll('.dlg-shell:not(.dlg-covered)')].find(
+        (el) => getComputedStyle(el).display !== 'none',
+      );
+      return {
+        url: location.href,
+        title: document.title,
+        frame: window.__frame ?? null,
+        activeElement: ae ? { tag: ae.tagName, id: ae.id || null, cls: ae.className || null } : null,
+        overlayOpen,
+        pauseOpen: Boolean(document.getElementById('enhanced-pause')),
+        tacticalPaused,
+        noticeText: modalNotice ? (modalNotice.textContent ?? '').trim().slice(0, 160) : '',
+        dlgText: dlg ? (dlg.textContent ?? '').trim().slice(0, 160) : '',
+        player,
+      };
+    });
+  } catch (err) {
+    pageState = { evalError: String(err?.message ?? err) };
+  }
+  const diag = {
+    ...pageState,
+    shotPath,
+    pageErrors: session?.pageErrors?.slice(-5) ?? [],
+    consoleErrors: session?.consoleErrors?.slice(-5) ?? [],
+  };
+  console.log(`[FAIL DIAG: ${label}] ${JSON.stringify(diag)}`);
+  return diag;
 }
