@@ -1913,6 +1913,16 @@ export const FEATURES = Object.freeze([
     kinds: Object.freeze(['enhanced']),
     control: Object.freeze({ store: 'prefs', key: 'mwItemIcons', initial: false, online: 'player' }),
   }),
+  // MW-ARTIFACT-MODELS: Unique Morrowind 3D models & icons for iconic artifacts
+  Object.freeze({
+    id: 'mw-artifact-models',
+    group: 'world',
+    get title() { return t('features.mwArtifactModels.title', 'Morrowind Artifact Models'); },
+    get note() { return t('features.mwArtifactModels.note', 'With Morrowind data, iconic Elder Scrolls artifacts use their unique Morrowind 3D models and icons in your hands, on your body, in inventory, and on wall mounts. Off uses standard material models.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'mwArtifactModels', initial: true, online: 'player' }),
+  }),
   // MW-FOE-BODIES: Mobs & Foes in Morrowind bodies
   Object.freeze({
     id: 'mw-foe-bodies',

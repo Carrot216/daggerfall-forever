@@ -265,6 +265,15 @@
 
 ---
 
+## 23. Morrowind Assets Expansion — Lazy Media Foundation & 44 Unique Artifact Models (Stages 0–1)
+- **Essence & Intent:** Prepare the Morrowind asset pipeline for large loose audio/music folders without boot stalls or RAM bloat, generalize `.tga → .dds` icon/bookart path resolution, and give 44 iconic Elder Scrolls artifacts their authentic Morrowind/Tribunal/Bloodmoon 3D models and icons.
+- **What Changed:**
+  - **Lazy Loose Media Foundation (`dataSource.js`, `mwTexture.js`, `enhancedMenu.js`):** Batched IndexedDB writes (`64` files/tx with progress), excluded loose `sound/` and `music/` (`.wav`, `.mp3`, `.ogg`) from eager RAM loading and per-file startup size reads while preserving fingerprint detection, added `listMorrowindMedia` / `loadMorrowindMediaBlob` / `morrowindMediaCounts` and `Audio` readout on `card:morrowind`, and generalized `correctIconPath` (with `b_` big-icon preference) & `correctBookArtPath` in `mwTexture.js`.
+  - **44 Unique Artifact Models & Icons (`mwArtifactMap.js`, `mwItemMap.js`, `fpArm.js`, `itemIconUrl.js`, `npcBodies.js`):** Mapped 15 vanilla `MAGIC.DEF` artifacts and 29 `esRelics` (including Jewellery rings & amulets, Ring-slot 3D head wear for *Masque of Clavicus* when no helmet is equipped, paired L/R *Fists of Randagulf*, and *Bloodmoon* *Mantle of Woe* & *Hircine's Ring*) across 1P/3P hands & body, weapon sheathing, inventory icons, and housing wall mounts — while preserving classic `TEXTURE.432` and custom tinted `ES_RELICS_ARCHIVE` icons for unmapped artifacts (*Wabbajack*, *Ebony Blade*, etc.). Live-toggleable via **`Morrowind Artifact Models`** (`feat:mw-artifact-models`, `ON` by default under `Graphics › With Morrowind data`) across all 26 locales.
+- **Key Modules:** `src/formats/morrowind/mwArtifactMap.js`, `src/scenes/dataSource.js`, `src/formats/morrowind/mwTexture.js`, `src/formats/morrowind/mwItemMap.js`, `src/combat/fpArm.js`, `src/ui/item/itemIconUrl.js`, `src/characters/npcBodies.js`, `src/systems/features.js`, `src/ui/settings/settingsMap.js`, `src/ui/enhanced/enhancedMenu.js`.
+
+---
+
 ## 24. Enemy Effect Icons, Tactical Pause, Unit Inspect & Progressive Bestiary
 - **Essence & Intent:** Let players inspect live buffs, debuffs, statuses, and boss affixes directly on enemy units, pause combat tactically with a free cursor to hover tooltips and pick 3D targets, and discover Tamriel's ~140 creature species through progressive field research rather than opaque stat sheets (with an optional `Full Data` mode).
 - **What Changed:**

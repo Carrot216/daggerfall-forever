@@ -351,9 +351,9 @@ export async function clearStoredData() {
 /** Put the accepted files from a pick into `store`. `accept(name)`
  *  answers whether a file belongs to this domain, so a pack folder
  *  with its readme and cover art in it just works. Returns the count. */
-async function storeAssets(store, files, accept, keyOf = null) {
+async function storeAssets(store, files, accept, keyOf = null, onProgress = null) {
   const d = await getDb();
-  let kept = 0;
+  const pending = [];
   for (const f of files) {
     const base = f.name.slice(f.name.lastIndexOf('/') + 1);
     if (!accept(base)) continue;
@@ -368,13 +368,23 @@ async function storeAssets(store, files, accept, keyOf = null) {
     // being cloned whole. The other stores keep their bytes: a music or
     // texture file is read whole the one time it plays or paints.
     const val = (store === MW_STORE || /\.dfmod$/i.test(key)) ? blobOf(f) : await f.arrayBuffer();   // DFMOD1: a bundle is hundreds of MB - kept as the Blob it arrived as
+    pending.push({ key, val });
+  }
+  const total = pending.length;
+  const BATCH_SIZE = 64;
+  let kept = 0;
+  for (let i = 0; i < total; i += BATCH_SIZE) {
+    const chunk = pending.slice(i, i + BATCH_SIZE);
     await new Promise((res, rej) => {
       const tx = d.transaction(store, 'readwrite');
-      tx.objectStore(store).put(val, key);
+      const os = tx.objectStore(store);
+      for (const entry of chunk) os.put(entry.val, entry.key);
       tx.oncomplete = () => res();
       tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error ?? new Error(`${store}: write aborted`));
     });
-    kept++;
+    kept += chunk.length;
+    if (total > BATCH_SIZE) onProgress?.(`storing ${kept} / ${total} files...`);
   }
   return kept;
 }
@@ -397,7 +407,9 @@ async function assetNames(store) {
 
 /** The stored value for one asset - an ArrayBuffer or, for a Morrowind
  *  file since MW-LOAD, a Blob - or null. */
+let _sizingMw = false;
 async function assetValue(store, fileName) {
+  if (_sizingMw && store === MW_STORE && isMwLazyMediaKey(fileName)) return { size: 0 };
   const d = await getDb();
   return new Promise((res, rej) => {
     const tx = d.transaction(store, 'readonly');
@@ -583,6 +595,11 @@ export function mwLoosePath(name) {
   return p.slice(p.lastIndexOf('/') + 1);
 }
 const MW_LOOSE_EXT = /\.(nif|kf|dds|tga|wav)$/i;
+export const MW_MEDIA_EXT = /\.(mp3|ogg)$/i;
+export const isMwLazyMediaKey = (key) => {
+  const p = String(key ?? '').replace(/\\/g, '/').toLowerCase();
+  return p.startsWith('sound/') || p.startsWith('music/') || /\.(wav|mp3|ogg)$/i.test(p);
+};
 
 /** MW-D40: the {has, get} duck the whole MW stack already speaks
  *  (fpArm resolves everything via `archives.find((a) => a.has(path))`),
@@ -601,7 +618,7 @@ export function makeLooseArchive(files) {
   };
 }
 
-export async function storeMorrowindFiles(files) {
+export async function storeMorrowindFiles(files, onProgress = null) {
   // .bsa archives + .esm/.esp records; MwBsaFile magic-checks at read,
   // so a wrong archive fails loudly there, not silently here.
   // MW-D40: LOOSE files join - a mod like Pegas Horse Ranch ships
@@ -609,9 +626,15 @@ export async function storeMorrowindFiles(files) {
   // is that loose data files override archived ones. Archives and
   // plugins keep their basename keys (stable for existing attaches);
   // loose files key by canonical relative path.
-  return storeAssets(MW_STORE, files,
-    (n) => /\.(bsa|esm|esp)$/i.test(n) || MW_LOOSE_EXT.test(n),
-    (f, base) => (MW_LOOSE_EXT.test(base) ? mwLoosePath(f.webkitRelativePath || f.name) : base));
+  return storeAssets(
+    MW_STORE,
+    files,
+    (n) => /\.(bsa|esm|esp)$/i.test(n) || MW_LOOSE_EXT.test(n) || MW_MEDIA_EXT.test(n),
+    (f, base) => (MW_MEDIA_EXT.test(base)
+      ? mwLoosePath(f.webkitRelativePath || f.name)
+      : (MW_LOOSE_EXT.test(base) ? mwLoosePath(f.webkitRelativePath || f.name) : base)),
+    onProgress,
+  );
 }
 export const storedMorrowindNames = () => assetNames(MW_STORE);
 // IG2: THE SWAP-SPEED CACHES (Mac: "load times when swapping weapons,
@@ -639,6 +662,7 @@ export const loadMorrowindFile = async (fileName) => {
 };
 export const clearStoredMorrowind = async () => {
   _mwArchiveCache = null; _mwFileCache = null; _mwRecordsCache = null;
+  _mwMediaCounts = { sounds: 0, music: 0 }; _mwMediaIndexCache = null;
   // AUDIT MW-TORCH F8 (MWA2's Remove data): the COUNT is the answer every
   // consumer reads (the card's rows, autoBuildArms's data gate, the peer
   // bodies' enabled), and it only ever moved in the two counting doors -
@@ -787,7 +811,7 @@ async function _openMorrowindArchives(gen) {
   // exact seam fpArm already speaks, and can also OVERRIDE an
   // archived file of the same path. Resident like the archives are -
   // the IG2 cost statement above covers both.
-  const looseNames = (await storedMorrowindNames()).filter((n) => MW_LOOSE_EXT.test(n));
+  const looseNames = (await storedMorrowindNames()).filter((n) => MW_LOOSE_EXT.test(n) && !isMwLazyMediaKey(n));
   if (looseNames.length) {
     const loose = new Map();
     for (const n of looseNames) {
@@ -914,6 +938,47 @@ async function storedMorrowindSizes(names) {
  *  cheap door below and the full pass cannot drift apart. */
 const archiveCount = (names) => names.filter((n) => /\.bsa$/i.test(n)).length;
 
+let _mwMediaCounts = { sounds: 0, music: 0 };
+let _mwMediaIndexCache = null;   // { gen, sounds: string[], music: string[] }
+
+function mediaCountsOf(names) {
+  let sounds = 0;
+  let music = 0;
+  for (const n of names ?? []) {
+    const p = String(n ?? '').replace(/\\/g, '/').toLowerCase();
+    if (!isMwLazyMediaKey(p)) continue;
+    if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music++;
+    else sounds++;
+  }
+  return { sounds, music };
+}
+
+export const morrowindMediaCounts = () => ({ ..._mwMediaCounts });
+
+export async function listMorrowindMedia() {
+  if (_mwMediaIndexCache && _mwMediaIndexCache.gen === _mwGeneration) {
+    return { sounds: _mwMediaIndexCache.sounds, music: _mwMediaIndexCache.music };
+  }
+  const gen = _mwGeneration;
+  const names = await storedMorrowindNames();
+  const sounds = [];
+  const music = [];
+  for (const n of names) {
+    const p = String(n ?? '').replace(/\\/g, '/').toLowerCase();
+    if (!isMwLazyMediaKey(p)) continue;
+    if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music.push(p);
+    else sounds.push(p);
+  }
+  sounds.sort();
+  music.sort();
+  const res = { gen, sounds, music };
+  if (gen === _mwGeneration) _mwMediaIndexCache = res;
+  return { sounds, music };
+}
+
+export const loadMorrowindMediaBlob = (key) => assetBlob(MW_STORE, String(key ?? '').replace(/\\/g, '/').toLowerCase());
+export const loadMorrowindMediaBytes = (key) => assetBytes(MW_STORE, String(key ?? '').replace(/\\/g, '/').toLowerCase());
+
 /**
  * AUDIT 65 XL-6: THE BOOT DOOR'S HALF - the archive count off the stored
  * NAMES alone. One getAllKeys, no value read, no write: a surface that
@@ -931,6 +996,7 @@ let _mwCountedNames = null;   // the names the cheap door counted, sorted - so a
 export async function countMorrowindArchives() {
   const names = await storedMorrowindNames();
   _mwCountedNames = [...names].sort().join('\n');
+  _mwMediaCounts = mediaCountsOf(names);
   _mwCount = archiveCount(names);
   return _mwCount;
 }
@@ -940,8 +1006,10 @@ export async function countMorrowindArchives() {
 export async function registerMorrowindData() {
   const names = await storedMorrowindNames();
   const next = archiveCount(names);
+  _sizingMw = true;
   const sizes = await storedMorrowindSizes(names);
   const print = mwFingerprint(names, sizes);
+  _sizingMw = false;
   // MW-D9g: `_mwFingerprint` STARTS AT null, MEANING "NOT COUNTED YET",
   // AND LEARNING A SET IS NOT A CHANGE.
   //
@@ -967,7 +1035,9 @@ export async function registerMorrowindData() {
     ? print !== _mwFingerprint
     : (_mwCountedNames !== null && [...names].sort().join('\n') !== _mwCountedNames);
   if (changed) { _mwGeneration++; _mwArchiveCache = null; _mwFileCache = null; _mwRecordsCache = null; }   // IG2: a new attach drops the swap caches; MW-LOAD: and the record memo
+  if (changed) _mwMediaIndexCache = null;
   _mwFingerprint = print;
+  _mwMediaCounts = mediaCountsOf(names);
   _mwCount = next;
   return _mwCount;
 }
@@ -988,9 +1058,9 @@ export async function pickMorrowindFiles() {
       browser, like your ARENA2 folder.</p>
       <p style="color:#999">Used for the optional 3D models. You need
       to own Morrowind. Tribunal.bsa and Bloodmoon.bsa are used too if
-      they are in the folder. So are loose mod files (meshes, textures
-      and sounds, such as a Pegas Horse Ranch folder), and they take
-      priority over the archives.</p>`,
+      they are in the folder. Loose mod files (meshes, textures,
+      Sound/ and Music/) are also supported without clearing existing
+      archives, and take priority over the archives.</p>`,
     store: storeMorrowindFiles,
     register: registerMorrowindData,
   });

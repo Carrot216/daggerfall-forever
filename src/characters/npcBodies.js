@@ -350,6 +350,16 @@ export function itemIconsOn() {
   return isEnhanced() && morrowindDataCount() > 0 && getPref('mwItemIcons') !== false;
 }
 
+/** Whether the Morrowind Artifact Models setting is enabled (independent of whether archives are attached). */
+export function artifactModelsPrefOn() {
+  return getPref('mwArtifactModels') !== false;
+}
+
+/** Are unique Morrowind 3D models/icons for artifacts active? */
+export function artifactModelsOn() {
+  return isEnhanced() && morrowindDataCount() > 0 && artifactModelsPrefOn();
+}
+
 /** MWNPC5b: a host's lane - the gate, the data generation and the tier read as every host reads them. */
 export function createHostNpcBodies({ renderer, collider = () => null, tiers = NPC_BODY_TIERS }) {   // MWNPC6: `tiers` a population's own caps (WATCH_BODY_TIERS)
   return createNpcBodies({ renderer, enabled: npcBodiesOn, generation: morrowindDataGeneration, tier: () => getPref('mwNpcBodies') ?? NPC_BODIES_DEFAULT, collider, tiers, budget: NPC_FRAME_BUDGET });   // MWNPC11: every host's lane on the one frame
