@@ -12792,3 +12792,7 @@ features.mwMusic.title,Música de Morrowind
 features.mwMusic.note,"Con datos de Morrowind, reproduce la banda sonora de Morrowind en exploración, combate y momentos especiales: Desactivado, solo en Morrowind o en todo Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,En todas partes
+features.mwProps3d.title,Objetos 3D de Morrowind
+features.mwProps3d.note,"Con datos de Morrowind, muestra barriles, sacos, cestas, urnas, braseros, hogueras y cráneos cercanos como modelos 3D estáticos sin alterar colisiones ni botín: Desactivado, Cerca (32) o Completo (64)."
+features.mwProps3d.near,Cerca (32)
+features.mwProps3d.full,Completo (64)

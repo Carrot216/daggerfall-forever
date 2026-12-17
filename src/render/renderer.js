@@ -3992,11 +3992,11 @@ export class Renderer {
    * Frame uniforms re-upload from the beginFrame caches, mirroring
    * the water/billboard paths.
    */
-  drawCharacter(mesh, modelMatrix) {
+  drawCharacter(mesh, modelMatrix, { shadow = true } = {}) {
     this._close2D();   // PERF-2D: the baseline back, before anything that needs it
     const gl = this.gl;
     const c = this._char;
-    if (this._casting && this._spriteDepth === 0 && this._studioDepth === 0) this._shadows.recordCharacter(mesh, modelMatrix);   // EL7: the rigs cast - never from the sprite target or the studio bake
+    if (shadow && this._casting && this._spriteDepth === 0 && this._studioDepth === 0) this._shadows.recordCharacter(mesh, modelMatrix);   // EL7: the rigs cast - never from the sprite target or the studio bake
     this._use(this.charProgram);
     this._uploadCloudShadow('char');   // VC4
     gl.uniformMatrix4fv(c.model, false, modelMatrix);

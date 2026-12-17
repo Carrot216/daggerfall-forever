@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind-musiikki
 features.mwMusic.note,"Morrowind-tiedoilla toistaa Morrowindin ääniraidan tutkimiseen, taisteluun ja erikoishetkiin: Pois, vain Morrowindissa tai kaikkialla Tamrielissa."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Kaikkialla
+features.mwProps3d.title,Morrowindin 3D-esineet
+features.mwProps3d.note,"Morrowind-tiedoilla piirtää läheiset tynnyrit, säkit, korit, uurnat, hiiliastiat, nuotiot ja pääkallot staattisina 3D-malleina muuttamatta törmäyksiä tai saalista: Pois, Lähellä (32) tai Täysi (64)."
+features.mwProps3d.near,Lähellä (32)
+features.mwProps3d.full,Täysi (64)

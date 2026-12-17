@@ -12792,3 +12792,7 @@ features.mwMusic.title,Hudba z Morrowindu
 features.mwMusic.note,"S daty Morrowindu přehrává soundtrack Morrowindu při průzkumu, boji a zvláštních chvílích: Vypnuto, pouze v Morrowindu nebo po celém Tamrielu."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Všude
+features.mwProps3d.title,3D objekty z Morrowindu
+features.mwProps3d.note,"S daty Morrowindu vykreslí okolní sudy, pytle, koše, urny, ohniště, táboráky a lebky jako statické 3D modely beze změny kolizí a kořisti: Vypnuto, Blízko (32) nebo Plný (64)."
+features.mwProps3d.near,Blízko (32)
+features.mwProps3d.full,Plný (64)

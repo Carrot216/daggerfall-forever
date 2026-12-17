@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind-Musik
 features.mwMusic.note,"Streamt mit Morrowind-Daten den Morrowind-Soundtrack für Erkundung, Kampf und besondere Momente: Aus, nur in Morrowind oder überall in Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Überall
+features.mwProps3d.title,Morrowind-3D-Requisiten
+features.mwProps3d.note,"Stellt mit Morrowind-Daten nahe Fässer, Säcke, Körbe, Urnen, Feuerschalen, Lagerfeuer und Schädel als statische 3D-Modelle dar, ohne Kollisionen oder Beute zu ändern: Aus, Nah (32) oder Voll (64)."
+features.mwProps3d.near,Nah (32)
+features.mwProps3d.full,Voll (64)

@@ -7037,6 +7037,40 @@ registerCommand(
   },
 );
 
+registerCommand(
+  'mwprops',
+  'Morrowind 3D static props diagnostics, preview & mode switch: status | off | near | full | preview [lights|clutter|all] | clear',
+  'mwprops <status|off|near|full|preview|clear>',
+  async (args = []) => {
+    const [props3d, prefs] = await Promise.all([
+      import('../scenes/mwProps3d.js'),
+      import('./uiPrefs.js'),
+    ]);
+    const sub = String(args[0] ?? 'status').toLowerCase();
+    if (sub === 'preview') {
+      const group = String(args[1] ?? 'lights').toLowerCase();
+      const sc = getDebugSceneContext();
+      const pos = sc?.getPlayerPos?.() ?? null;
+      const yaw = sc?.getPlayerYaw?.() ?? 0;
+      const res = props3d.spawnMwPropsPreview(pos, yaw, group);
+      if (!res.ok) return `mwprops preview: ${res.error}`;
+      return `Spawned ${res.count} preview 3D props (${group}) in front of player: ${res.labels.join(', ')}`;
+    }
+    if (sub === 'clear') {
+      const removed = props3d.clearMwPropsPreview();
+      return `Cleared ${removed} preview 3D props.`;
+    }
+    if (sub === 'off' || sub === 'near' || sub === 'full') {
+      prefs.setPref('mwProps3d', sub);
+    } else if (sub !== 'status') {
+      return 'Usage: mwprops <status|off|near|full|preview|clear>';
+    }
+    const s = props3d.mwPropsStatus();
+    const errSuffix = s.templatesFailed > 0 && s.errors?.length ? ` [${s.errors.join('; ')}]` : '';
+    return `Morrowind 3D Props: mode=${s.mode}, budget=${s.budget}, radius=${s.radius}m, active=${s.active}/${s.total}, templates(ready=${s.templatesReady}, loading=${s.templatesLoading}, failed=${s.templatesFailed})${errSuffix}`;
+  },
+);
+
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so
  *  the seam answers the same way rather than running the command. */

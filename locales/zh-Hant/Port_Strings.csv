@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind 音樂
 features.mwMusic.note,擁有 Morrowind 資料時，在探索、戰鬥與特殊時刻播放 Morrowind 原聲音樂：關閉、僅限 Morrowind 地區，或全泰姆瑞爾。
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,隨處
+features.mwProps3d.title,Morrowind 3D 物件
+features.mwProps3d.note,擁有 Morrowind 資料時，將附近的木桶、麻袋、籃子、骨灰甕、火盆、營火與骷髏以靜態 3D 模型算繪，不改變碰撞或戰利品：關閉、近距離 (32) 或完整 (64)。
+features.mwProps3d.near,近距離 (32)
+features.mwProps3d.full,完整 (64)

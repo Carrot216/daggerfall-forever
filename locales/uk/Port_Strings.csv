@@ -12792,3 +12792,7 @@ features.mwMusic.title,Музика Morrowind
 features.mwMusic.note,"За наявності даних Morrowind відтворює саундтрек Morrowind під час дослідження, бою та особливих подій: Вимкн., лише в Морровінді або по всьому Тамріелю."
 features.mwMusic.morrowind,Морровінд
 features.mwMusic.everywhere,Усюди
+features.mwProps3d.title,3D-пропи Morrowind
+features.mwProps3d.note,"За наявності даних Morrowind відображає найближчі бочки, мішки, кошики, урни, жаровні, багаття й черепи як статичні 3D-моделі без зміни колізій і здобичі: Вимкн., Близько (32) або Повний (64)."
+features.mwProps3d.near,Близько (32)
+features.mwProps3d.full,Повний (64)

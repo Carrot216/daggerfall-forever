@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind-musik
 features.mwMusic.note,"Med Morrowind-data spelas Morrowinds soundtrack vid utforskning, strid och särskilda ögonblick: Av, endast i Morrowind eller överallt i Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Överallt
+features.mwProps3d.title,3D-rekvisita från Morrowind
+features.mwProps3d.note,"Med Morrowind-data visas närliggande tunnor, säckar, korgar, urnor, fyrfat, lägereldar och kranier som statiska 3D-modeller utan att ändra kollisioner eller byte: Av, Nära (32) eller Full (64)."
+features.mwProps3d.near,Nära (32)
+features.mwProps3d.full,Full (64)

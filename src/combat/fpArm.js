@@ -213,7 +213,7 @@ function findLoaded(archives, path) {
  *  answer with the warning image and its reason, exactly as it always
  *  has. Without a generation there is no memo to fill, and
  *  collectArmTextures decodes as before. */
-async function preloadArmTextures(pieces, archives, gen = null) {
+export async function preloadArmTextures(pieces, archives, gen = null) {
   const paths = [];
   const want = [];   // MW-TEXTHREAD: [file, path] - the memo is keyed by the file the piece names
   const seen = new Set();

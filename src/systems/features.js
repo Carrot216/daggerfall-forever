@@ -1986,6 +1986,27 @@ export const FEATURES = Object.freeze([
       ]),
     }),
   }),
+  // Stage 8: Morrowind 3D Props (Off / Near (32) / Full (64), default Near)
+  Object.freeze({
+    id: 'mw-props-3d',
+    group: 'world',
+    get title() { return t('features.mwProps3d.title', 'Morrowind 3D Props'); },
+    get note() { return t('features.mwProps3d.note', 'With Morrowind data, render nearby barrels, sacks, baskets, urns, braziers, campfires, and skulls as static 3D meshes without altering collisions or loot: Off, Near (32), or Full (64).'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'mwProps3d',
+      initial: 'near',
+      classic: 'off',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('off', OFF),
+        tier('near', () => t('features.mwProps3d.near', 'Near (32)')),
+        tier('full', () => t('features.mwProps3d.full', 'Full (64)')),
+      ]),
+    }),
+  }),
   // Stage 6: Morrowind Audio Layer (Creature Sounds, Spell/UI SFX, Combat & NPC Voices)
   Object.freeze({
     id: 'mw-creature-sounds',

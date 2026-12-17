@@ -12792,3 +12792,7 @@ features.mwMusic.title,Nhạc Morrowind
 features.mwMusic.note,"Khi có dữ liệu Morrowind, phát nhạc nền Morrowind khi khám phá, chiến đấu và khoảnh khắc đặc biệt: Tắt, chỉ tại Morrowind hoặc khắp Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Mọi nơi
+features.mwProps3d.title,Vật thể 3D Morrowind
+features.mwProps3d.note,"Khi có dữ liệu Morrowind, hiển thị thùng, bao tải, giỏ, bình, lò than, lửa trại và đầu lâu gần đó dưới dạng mô hình 3D tĩnh mà không đổi va chạm hay chiến lợi phẩm: Tắt, Gần (32) hoặc Đầy đủ (64)."
+features.mwProps3d.near,Gần (32)
+features.mwProps3d.full,Đầy đủ (64)

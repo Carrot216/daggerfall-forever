@@ -12792,3 +12792,7 @@ features.mwMusic.title,Música de Morrowind
 features.mwMusic.note,"Com dados de Morrowind, reproduz a trilha sonora de Morrowind na exploração, combate e momentos especiais: Desligado, apenas em Morrowind ou em toda Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Em toda parte
+features.mwProps3d.title,Objetos 3D de Morrowind
+features.mwProps3d.note,"Com dados de Morrowind, renderiza barris, sacos, cestos, urnas, braseiros, fogueiras e crânios próximos como modelos 3D estáticos sem alterar colisões ou saque: Desligado, Perto (32) ou Completo (64)."
+features.mwProps3d.near,Perto (32)
+features.mwProps3d.full,Completo (64)

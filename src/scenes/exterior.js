@@ -43,6 +43,8 @@ import { waterBedOf, flatGrid } from '../world/water/waterBed.js';   // WATER-NE
 import { createRipples, createRippleStir, RIPPLE_SPAN, RIPPLE_CELLS } from '../world/water/waterRipples.js';   // AUDIT WATER-NEXT m12: the rings round a wading player, the streaming world's own stir
 import { GROUND_OFFSET, GROUND_TILE_DIM } from '../world/rmbLayout.js';
 import { GROUND_RECORD_LIMIT } from '../world/terrain/terrainTiles.js';   // AUDIT WATER-NEXT m8: MeshReader.cs:487's marker, one home
+import { createMwPropsLayer } from './mwProps3d.js';
+import { mwPropSpecOf } from '../formats/morrowind/mwPropsMap.js';
 import { climbRigInput } from '../player/climb/climbPose.js';   // CLIMB6: the body's limbs on the climb
 import { PlayerMotor, startRestGroundedCheck, motionBagOf, CAPSULE_RADIUS } from '../player/motor.js';   // the rest gate's grounded input, one home; WW2: the one motion bag
 import { exteriorSurfaces, downProbe, rayDistanceFor, ON_EXTERIOR_WATER, exteriorSwimming } from '../player/exteriorSurface.js';   // ROAD-B (b3): PlayerMotor's three exterior surface methods; OT1: IsPlayerSwimming above ground
@@ -1195,6 +1197,7 @@ export async function bootExterior(canvas, renderer, params, status) {
     seasonal: seasons ? { key: (a) => (seasons.lookup(a, 1) ? `s${seasons.installedSeason}.${seasons.generation}` : ''), picture: (a, r) => seasons.lookup(a, r)?.texture ?? null, generation: () => seasons.generation } : null,   // AUDIT LPT C2: the season only where it re-skins the tree's own archive (world.js)
   }) : null;
   const lptHandles = [], lptGroups = [], lptSway = new Map(), lptWindfall = new Map();   // WINDFALL1: and its share under Windfall's law
+  const mwProps = createMwPropsLayer(renderer);
   for (const [key, centers] of flatGroups) {
     const [archive, record] = key.split('_').map(Number);
     const t = textureFiles.get(archive);
@@ -1230,12 +1233,25 @@ export async function bootExterior(canvas, renderer, params, status) {
       continue;
     }
     const size = plain;   // the record, uploaded (world/naturePicture.js)
-    const batch = renderer.createBillboardBatch(archive, record, size, centers);
-    batch._box = flatBatchAabb(centers, size);   // EV3: world-space here - this host has no floating origin
-    batch.sway = floraSwayOf(archive, natureArchive, size.h);   // WIND3: the flora lean with the wind, nothing else does
-    batch.windfall = windfallResponse(archive, record);   // WINDFALL1: its record's wind mask (every nature batch, as the mod patches them)
-    armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
-    billboardBatches.push(batch);
+    if (mwPropSpecOf(archive, record)) {
+      for (const c of centers) {
+        const single = [c];
+        const batch = renderer.createBillboardBatch(archive, record, size, single);
+        batch._box = flatBatchAabb(single, size);
+        batch.sway = floraSwayOf(archive, natureArchive, size.h);
+        batch.windfall = windfallResponse(archive, record);
+        armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
+        billboardBatches.push(batch);
+        mwProps.add(archive, record, batch, c, size);
+      }
+    } else {
+      const batch = renderer.createBillboardBatch(archive, record, size, centers);
+      batch._box = flatBatchAabb(centers, size);   // EV3: world-space here - this host has no floating origin
+      batch.sway = floraSwayOf(archive, natureArchive, size.h);   // WIND3: the flora lean with the wind, nothing else does
+      batch.windfall = windfallResponse(archive, record);   // WINDFALL1: its record's wind mask (every nature batch, as the mod patches them)
+      armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
+      billboardBatches.push(batch);
+    }
     flatCount += centers.length;
     if (isCoverFlat(archive, record, size)) collider.cover.add('tact1:flats', centers.flatMap((c) => coverProxies(c, size, { tree: archive === natureArchive && isTreeRecord(natureArchive, record) })));   // TACT1; AUDIT TACT B2: a tree's trunk and crown
   }
@@ -6369,6 +6385,7 @@ export async function bootExterior(canvas, renderer, params, status) {
     bloodMarks.draw(camRight, UP_Y);   // BLOOD1a: the marks go down BEFORE the billboards, so a body standing in its own blood is over it and not under it. ABOVE setFlatWind for the reason its own neighbour gives: WIND3 pins the wind and the draw as ADJACENT.
     if (lowPolyTrees && lptSets.length) { if (cullOn) spherePlanes(_pv, _lptPlanes); lowPolyTrees.frame(lptSets, cam.pos[0], cam.pos[1], cam.pos[2], lptOpts); }   // LPT1: the near 3D trees, for the flats' call below - culled to the frame's view (AUDIT LPT B4)
     renderer.setFlatWind(floraSwayOn() && wd.on ? [wd.windV[0], wd.windV[1], now / 1000, wd.gust] : null, floraSwayOn() && wd.on ? windfallLaw : null);   // WIND3: the flats lean with the one wind; the flora batches carry their share (sway); WINDFALL1: by the mod's law while it is on
+    mwProps.draw(cam.pos);
     renderer.drawBillboards(_visBatches, camRight, UP_Y);
     if (_castBatches.length) renderer.recordShadowBillboards(_castBatches, camRight, UP_Y);   // SHADOW-REACH: for the maps alone, on the same wind
     if (magic.batches().length) renderer.drawBillboards(magic.batches(), camRight, UP_Y);   // M2: spell missiles in flight

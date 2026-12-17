@@ -183,6 +183,7 @@ export function createBaseRoom({ drawList, batches, lights, collider }) {
     },
     hide,
     show,
+    isHidden(key) { return Boolean(pieces.get(key)?.hidden); },
     /** The list the room keeps taken out - every piece out, and the names it was told to keep that it does not have. */
     hidden() {
       const out = new Set(stray);

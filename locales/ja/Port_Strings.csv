@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind BGM
 features.mwMusic.note,Morrowindデータがある場合、探索・戦闘・特別な場面でMorrowindのサウンドトラックを再生します：オフ、Morrowind地域のみ、またはタムリエル全域。
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,全域
+features.mwProps3d.title,Morrowind 3D小物
+features.mwProps3d.note,Morrowindデータがある場合、近くの樽・袋・籠・壺・火鉢・焚き火・頭蓋骨を当たり判定や戦利品を変えずに静的3Dモデルで表示します：オフ、近距離 (32)、フル (64)。
+features.mwProps3d.near,近距離 (32)
+features.mwProps3d.full,フル (64)

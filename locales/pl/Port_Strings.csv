@@ -12792,3 +12792,7 @@ features.mwMusic.title,Muzyka z Morrowind
 features.mwMusic.note,"Z danymi Morrowind odtwarza ścieżkę dźwiękową z Morrowind podczas eksploracji, walki i wyjątkowych chwil: Wył., tylko Morrowind lub wszędzie w Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Wszędzie
+features.mwProps3d.title,Obiekty 3D z Morrowind
+features.mwProps3d.note,"Z danymi Morrowind wyświetla pobliskie beczki, worki, kosze, urny, koksowniki, ogniska i czaszki jako statyczne modele 3D bez zmiany kolizji i łupów: Wył., Blisko (32) lub Pełny (64)."
+features.mwProps3d.near,Blisko (32)
+features.mwProps3d.full,Pełny (64)
