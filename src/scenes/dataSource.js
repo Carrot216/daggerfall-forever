@@ -661,7 +661,7 @@ export const loadMorrowindFile = async (fileName) => {
   return bytes;
 };
 export const clearStoredMorrowind = async () => {
-  _mwArchiveCache = null; _mwFileCache = null; _mwRecordsCache = null;
+  _mwArchiveCache = null; _mwFileCache = null; _mwRecordsCache = null; _mwBooksCache = null;
   _mwMediaCounts = { sounds: 0, music: 0 }; _mwMediaIndexCache = null;
   // AUDIT MW-TORCH F8 (MWA2's Remove data): the COUNT is the answer every
   // consumer reads (the card's rows, autoBuildArms's data gate, the peer
@@ -671,6 +671,7 @@ export const clearStoredMorrowind = async () => {
   // generation (every cache keyed on the old one stands down).
   _mwCount = 0; _mwCountedNames = null; _mwFingerprint = null; _mwGeneration += 1;
   await clearDerivedPrefix(ARM_RECORDS_PREFIX);   // MW-LOAD: the record sets are ANSWERS ABOUT the files
+  await clearDerivedPrefix(MW_BOOKS_PREFIX);
   return clearAssets(MW_STORE);
 };
 
@@ -691,6 +692,8 @@ export const clearStoredMorrowind = async () => {
 // older build can never be read as current.
 const ARM_RECORDS_PREFIX = 'mw-arm-records';
 let _mwRecordsCache = null;   // { gen, files: Map<name, records> }
+const MW_BOOKS_PREFIX = 'mwbooks';
+let _mwBooksCache = null;     // { gen, books }
 
 /** FNV-1a over the first and last 64 KB of a Blob - two range reads. */
 async function sampleStamp(blob) {
@@ -776,6 +779,65 @@ export const loadMorrowindArmRecords = async (fileName) => {
   cache.files.set(fileName, records);
   return records;
 };
+
+/**
+ * Stage 4: Lazy byte-offset index of readable Morrowind books across all attached .esm/.esp files
+ * in canonical load order (Morrowind -> Tribunal -> Bloodmoon -> custom plugins).
+ * Derived index is cached in DERIVED_STORE and never holds full HTML book text.
+ */
+export async function loadMorrowindBookIndex() {
+  if (_mwBooksCache && _mwBooksCache.gen === _mwGeneration) return _mwBooksCache.books;
+  const gen = _mwGeneration;
+  const names = (await storedMorrowindNames()).filter((n) => /\.(esm|esp)$/i.test(n));
+  if (!names.length) return [];
+  const rank = (n) => {
+    const l = n.toLowerCase();
+    if (l === 'morrowind.esm' || l.endsWith('/morrowind.esm')) return 0;
+    if (l === 'tribunal.esm' || l.endsWith('/tribunal.esm')) return 1;
+    if (l === 'bloodmoon.esm' || l.endsWith('/bloodmoon.esm')) return 2;
+    if (/\.esm$/i.test(l)) return 3;
+    return 4;
+  };
+  names.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
+
+  const { extractBookIndex, MW_BOOKS_INDEX_VERSION } = await import('../formats/morrowind/mwBooksFormat.js');
+  const merged = new Map();
+  for (const fileName of names) {
+    const blob = await assetBlob(MW_STORE, fileName);
+    if (!blob) continue;
+    const key = `${MW_BOOKS_PREFIX}:v${MW_BOOKS_INDEX_VERSION}:${fileName}:${blob.size}:${await sampleStamp(blob)}`;
+    let entries = await loadDerivedJson(key);
+    if (!Array.isArray(entries)) {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      entries = extractBookIndex(bytes, fileName);
+      try {
+        await storeDerivedJson(key, entries);
+      } catch (e) {
+        console.warn(`[mw] ${fileName}: book index could not be stored -`, e?.message ?? e);
+      }
+    }
+    for (const entry of entries) {
+      if (entry?.id) merged.set(entry.id, entry);
+    }
+  }
+  const books = [...merged.values()].sort((a, b) => (a.title < b.title ? -1 : a.title > b.title ? 1 : 0));
+  if (gen === _mwGeneration) _mwBooksCache = { gen, books };
+  return books;
+}
+
+/**
+ * Stage 4: Read a byte range (`Blob.slice`) from a stored Morrowind .esm/.esp without loading the whole file.
+ * @param {string} fileName
+ * @param {number} offset
+ * @param {number} length
+ * @returns {Promise<Uint8Array|null>}
+ */
+export async function loadMorrowindFileSlice(fileName, offset, length) {
+  if (!fileName || !(offset >= 0) || !(length > 0)) return null;
+  const blob = await assetBlob(MW_STORE, fileName);
+  if (!blob || offset + length > blob.size) return null;
+  return new Uint8Array(await blob.slice(offset, offset + length).arrayBuffer());
+}
 
 export const hasStoredMorrowind = async () =>
   (await storedMorrowindNames()).some((n) => /\.bsa$/i.test(n));

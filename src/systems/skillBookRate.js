@@ -12,6 +12,7 @@ import {
 
 export const SKILL_BOOKS_PREF = 'dffSkillBooks';
 export const SKILL_BOOK_HINTS_PREF = 'dffSkillBookHints';
+export const MAX_SKILL_BOOK_RATE_COUNT = 5;
 
 const VALID_MODES = new Set(['off', 'balanced', 'passive', 'classic']);
 
@@ -89,7 +90,8 @@ export function bookSkillRateBonus(entity, skillId, overcap = false) {
   const perBook = overcap
     ? (isLanguage ? 0.05 : mode === 'passive' ? 0.03 : 0.02)
     : (isLanguage ? 0.15 : mode === 'passive' ? 0.08 : 0.05);
-  return 1 + count * perBook;
+  const effectiveCount = Math.min(MAX_SKILL_BOOK_RATE_COUNT, count);
+  return 1 + effectiveCount * perBook;
 }
 
 /**

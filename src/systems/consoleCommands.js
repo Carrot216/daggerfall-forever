@@ -6762,6 +6762,73 @@ registerCommand(
   },
 );
 
+registerCommand(
+  'mwbook',
+  'Inspect or spawn Morrowind Library books: status | search <query> | give <id|random|illustrated|skill [name]>',
+  'mwbook <status|search|give>',
+  async (args = []) => {
+    const mw = await import('./mwBooks.js');
+    await mw.warmMwBookIndex();
+    const sub = String(args[0] || 'status').toLowerCase();
+    const list = mw.mwBookList();
+    if (sub === 'status') {
+      const illus = list.filter((b) => b.hasImg).length;
+      const skillCount = mw.mwSkillBookList().length;
+      return `Morrowind Library: mode=${mw.mwBooksMode()}, indexed=${list.length}, skillBooks=${skillCount}, illustrated=${illus}`;
+    }
+    if (sub === 'search') {
+      const q = args.slice(1).join(' ').trim().toLowerCase();
+      if (!q) return 'Usage: mwbook search <query>';
+      const hits = list
+        .filter((b) => b.id.includes(q) || b.title.toLowerCase().includes(q))
+        .slice(0, 10);
+      if (!hits.length) return `No Morrowind books matching "${q}".`;
+      return hits.map((b) => `${b.id} — ${b.title}${b.hasImg ? ' [illustrated]' : ''}`).join('\n');
+    }
+    if (sub === 'give') {
+      const target = args.slice(1).join(' ').trim().toLowerCase();
+      if (!target) return 'Usage: mwbook give <id|random|illustrated|skill [name]>';
+      let id = null;
+      let skillInfo = '';
+      if (target === 'random') {
+        id = mw.pickRandomMwBookId();
+      } else if (target === 'illustrated') {
+        const illus = list.filter((b) => b.hasImg);
+        id = (illus.find((b) => /firmament|barbarian|eggoftime/i.test(b.id)) ?? illus[0] ?? list[0])?.id ?? null;
+      } else if (target === 'skill' || target.startsWith('skill ')) {
+        const q = target.slice(5).trim();
+        const skillsMod = await import('./skills.js');
+        const skillList = mw.mwSkillBookList();
+        const matches = q
+          ? skillList.filter((b) => {
+              const meta = mw.resolveMwSkillBookMeta(b.id);
+              const sName = meta ? skillsMod.displaySkillName(meta.skillId).toLowerCase() : '';
+              return sName.includes(q) || b.title.toLowerCase().includes(q) || b.id.includes(q);
+            })
+          : skillList;
+        const pick = matches.length ? matches[Math.floor(Math.random() * matches.length)] : null;
+        id = pick?.id ?? null;
+      } else {
+        id = mw.mwBookMeta(target)?.id ?? list.find((b) => b.id.includes(target) || b.title.toLowerCase().includes(target))?.id ?? null;
+      }
+      if (!id) return `Morrowind book "${target}" not found (indexed=${list.length}).`;
+      const item = mw.createMwBookItem(id);
+      if (!item) return `Failed to create Morrowind book "${id}".`;
+      const meta = mw.resolveMwSkillBookMeta(id);
+      if (meta) {
+        const { displaySkillName } = await import('./skills.js');
+        skillInfo = ` [${displaySkillName(meta.skillId)} · T${meta.tier}]`;
+      }
+      const actor = getDebugSceneContext()?.playerEntity ?? playerEntity;
+      if (!actor.items) actor.items = [];
+      addItem(actor.items, item);
+      surfacePlayer?.();
+      return `Added Morrowind book "${item.mwBookTitle}" (${id})${skillInfo} to inventory.`;
+    }
+    return 'Usage: mwbook <status|search <query>|give <id|random|illustrated|skill [name]>>';
+  },
+);
+
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so
  *  the seam answers the same way rather than running the command. */

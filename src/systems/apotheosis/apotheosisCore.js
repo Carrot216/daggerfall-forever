@@ -729,11 +729,11 @@ export function ensureApotheosisState(entity) {
   } else {
     const clean = [];
     const seen = new Set();
-    for (const id of entity.booksRead) {
-      const n = Number(id);
-      if (Number.isInteger(n) && n >= 0 && !seen.has(n)) {
-        seen.add(n);
-        clean.push(n);
+    for (const raw of entity.booksRead) {
+      const id = normalizeReadBookId(raw);
+      if (id != null && !seen.has(id)) {
+        seen.add(id);
+        clean.push(id);
       }
     }
     entity.booksRead = clean;
@@ -859,12 +859,23 @@ export function recordApotheosisKill(entity, count = 1) {
   return entity.totalKills;
 }
 
+function normalizeReadBookId(raw) {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.length > 3 && trimmed.slice(0, 3).toLowerCase() === 'mw:') {
+      return `mw:${trimmed.slice(3).toLowerCase()}`;
+    }
+  }
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) return null;
+  return parsed === 10000 ? 5 : parsed;
+}
+
 /** Records a distinct book ID in playerEntity.booksRead (canonicalizing legacy book id 10000 -> 5). */
 export function recordBookRead(entity, rawBookId) {
   if (!entity || typeof entity !== 'object') return false;
-  const parsed = Number(rawBookId);
-  if (!Number.isInteger(parsed) || parsed < 0) return false;
-  const id = parsed === 10000 ? 5 : parsed;
+  const id = normalizeReadBookId(rawBookId);
+  if (id == null) return false;
   ensureApotheosisState(entity);
   if (entity.booksRead.includes(id)) return false;
   entity.booksRead.push(id);

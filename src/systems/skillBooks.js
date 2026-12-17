@@ -15,6 +15,7 @@ import {
 import {
   SKILL_BOOKS_PREF,
   SKILL_BOOK_HINTS_PREF,
+  MAX_SKILL_BOOK_RATE_COUNT,
   skillBooksMode,
   skillBooksEnabled,
   skillBookHintsShown,
@@ -24,6 +25,7 @@ import {
   drainPendingBookInsight,
   skillBookPriceOverride,
 } from './skillBookRate.js';
+import { mwBooksMode } from './mwBooks.js';
 import {
   permanentSkillValue,
   displaySkillName,
@@ -162,7 +164,8 @@ export function studyBookPreview(entity, bookId, ctx = {}) {
   const intMod = studyIntMod(entity);
   const fatigueCost = studyFatigueCost(entity, meta.tier, placeKind);
   const curRatePct = Math.round((bookSkillRateBonus(entity, skillId, false) - 1) * 100);
-  const stepPct = mode === 'classic' ? 0 : meta.isLanguage ? 15 : mode === 'passive' ? 8 : 5;
+  const atRateCap = studiedCountForSkill(entity, skillId) >= MAX_SKILL_BOOK_RATE_COUNT;
+  const stepPct = (mode === 'classic' || atRateCap) ? 0 : meta.isLanguage ? 15 : mode === 'passive' ? 8 : 5;
   const aboveCap = curSkill >= tierCap;
 
   const base = {
@@ -398,10 +401,19 @@ export function performBookStudy(entity, bookId, hostOverride = null) {
   return { ok: true, summary, skillId, tier: meta.tier, ratePct, gainedPoints, addedUses, bankedUses, hours };
 }
 
+/** Resolve the canonical bookId for a Books item (preferring `mw:<mwBookId>` when Morrowind Library is active). */
+export function bookIdOfItem(item) {
+  if (!item || item.group !== 'Books') return null;
+  if (typeof item.mwBookId === 'string' && item.mwBookId && mwBooksMode() !== 'off') {
+    return canonicalBookId(`mw:${item.mwBookId}`);
+  }
+  return canonicalBookId(item.message);
+}
+
 /** Inventory / shop tooltip lines for a book item. */
 export function skillBookCardLines(item, entity = playerEntity) {
   if (!skillBooksEnabled() || item?.group !== 'Books') return [];
-  const id = canonicalBookId(item?.message);
+  const id = bookIdOfItem(item);
   if (id == null) return [];
   const meta = skillBookMeta(id);
   const studied = isBookStudied(entity, id);
@@ -457,7 +469,7 @@ export function skillBookCardLines(item, entity = playerEntity) {
 /** Compact inventory icon badge info for a book item. */
 export function skillBookBadge(item, entity = playerEntity) {
   if (!skillBooksEnabled() || item?.group !== 'Books') return null;
-  const id = canonicalBookId(item?.message);
+  const id = bookIdOfItem(item);
   if (id == null) return null;
   const meta = skillBookMeta(id);
   if (!meta) return null;
@@ -472,13 +484,23 @@ export function skillBibliographySummary(entity, skillId) {
   if (!skillBooksEnabled()) return null;
   const books = skillBooksForSkill(skillId);
   if (!books.length) return null;
-  const studied = studiedCountForSkill(entity, skillId);
-  const ratePct = Math.round((bookSkillRateBonus(entity, skillId, false) - 1) * 100);
+  let studied = 0;
   const lines = books.map((b) => {
-    const mark = isBookStudied(entity, b.bookId) ? '✓' : '○';
+    const isSt = isBookStudied(entity, b.bookId);
+    if (isSt) studied++;
+    const mark = isSt ? '✓' : '○';
     const title = bookTitle(b.bookId) ?? `#${b.bookId}`;
     return `${mark} [T${b.tier}] ${title}`;
   });
+  for (const raw of entity?.booksStudied ?? []) {
+    if (typeof raw !== 'string' || !raw.startsWith('mw:')) continue;
+    const m = skillBookMeta(raw);
+    if (m && m.skillId === skillId) {
+      const title = bookTitle(raw) ?? raw.slice(3);
+      lines.push(`✓ [MW·T${m.tier}] ${title}`);
+    }
+  }
+  const ratePct = Math.round((bookSkillRateBonus(entity, skillId, false) - 1) * 100);
   return { studied, total: books.length, ratePct, lines };
 }
 

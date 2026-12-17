@@ -1944,6 +1944,27 @@ export const FEATURES = Object.freeze([
     kinds: Object.freeze(['enhanced']),
     control: Object.freeze({ store: 'prefs', key: 'mwArtifactModels', initial: true, online: 'player' }),
   }),
+  // Stage 4: Morrowind Library (300+ lore books with bookart/ illustrations)
+  Object.freeze({
+    id: 'mw-books',
+    group: 'world',
+    get title() { return t('features.mwBooks.title', 'Morrowind Library'); },
+    get note() { return t('features.mwBooks.note', 'With Morrowind data, add 300+ Morrowind lore books with illustrations to bookstores, bookshelves, and loot: Off, Morrowind regions only, or all 71 Tamriel regions.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'mwBooks',
+      initial: 'all',
+      classic: 'off',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('off', OFF),
+        tier('morrowind', () => t('features.mwBooks.morrowind', 'Morrowind Only')),
+        tier('all', () => t('features.mwBooks.all', 'All Tamriel')),
+      ]),
+    }),
+  }),
   // MW-FOE-BODIES: Mobs & Foes in Morrowind bodies
   Object.freeze({
     id: 'mw-foe-bodies',

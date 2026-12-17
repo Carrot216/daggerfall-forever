@@ -42,6 +42,7 @@ import { requestLook } from '../player/pointerLock.js';   // MAC1: the relock ri
 import { BookReaderWindow } from './bookReader.js';
 import { BookFile } from '../formats/bookFile.js';
 import { getBookFileName } from '../systems/books.js';
+import { openMwBook } from '../systems/mwBooks.js';
 import { openPortBook } from '../systems/portBooks.js';   // WB12c: the port's own books, read before any file
 import { canonicalBookId, openSkillManualBook, skillBookMeta } from '../systems/skillBooksData.js';
 import { skillBooksEnabled, studyBookPreview, performBookStudy } from '../systems/skillBooks.js';
@@ -69,6 +70,15 @@ export function createBookReaderWindow(bookFile) {
  *  boxes). showReader swaps the host's overlay to the built window. */
 export function makeOpenBookHook({ fetchBytes, showReader }) {
   return async (item, onFail) => {
+    const mwId = item?.mwBookId ?? (typeof item?.message === 'string' && item.message.startsWith('mw:') ? item.message.slice(3) : null);
+    if (mwId) {
+      const mwBook = await openMwBook(mwId);
+      if (mwBook) {
+        if (mwBook._bookId) recordBookRead(playerEntity, mwBook._bookId);
+        showReader(createBookReaderWindow(mwBook));
+        return;
+      }
+    }
     const bookId = canonicalBookId(item?.message ?? -1);
     const manual = bookId != null ? openSkillManualBook(bookId) : null;
     if (manual) {

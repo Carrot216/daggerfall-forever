@@ -17,6 +17,7 @@ import { globalVarsTable } from './quest/tables.js'; // L10N3f: LocalizedBookMee
 import { PORT_BOOK_IDS, isPortBook, portBookTitle, portBookPrice } from './portBooks.js'; // WB12c: the port's own books
 import { isSkillManualBook, skillManualTitle, skillManualPrice } from './skillBooksData.js'; // SKILL-BOOKS: custom UTF-8 skill manuals
 import { skillBookPriceOverride } from './skillBookRate.js';
+import { mwBookTitle } from './mwBooks.js';
 
 const BOOK_IDS = Object.freeze([...BOOK_ID_TITLES.keys()]);
 /** Classic ARENA2/BOOKS stops at BOK00111.TXT; IDs 112/113 ("Bourn in Wood, Part I/II") are DFU-only -LOC books.
@@ -126,6 +127,7 @@ export function getShelfBookID(roll = Math.random) {
  *  itself is keyed by its id, never by a title. The READER shows the
  *  book's own header title. */
 export function bookTitle(id) {
+  if (typeof id === 'string' && id.startsWith('mw:')) return mwBookTitle(id.slice(3));
   const key = id === 10000 ? 5 : id;
   const localized = localizedBookHeader(bookFileNameQuiet(key));
   if (localized) return localized.title;

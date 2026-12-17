@@ -262,6 +262,7 @@ export const CATEGORIES = Object.freeze([
       'feat:mw-inventory-body',
       'feat:mw-item-icons',
       'feat:mw-artifact-models',
+      'feat:mw-books',
       'feat:mod-weapon-sheathing',
       'feat:steel-helm',
       'feat:beast-footwear',
