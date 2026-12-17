@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Библиотека на Morrowind"
 features.mwBooks.note,"С файлове на Morrowind добавя над 300 илюстрирани книги от Morrowind в книжарниците, рафтовете и плячката: Изкл., само в регионите на Мороуинд или във всички 71 региона на Тамриел."
 features.mwBooks.morrowind,"Само Мороуинд"
 features.mwBooks.all,"Целият Тамриел"
+features.mwGearSets.title,Регионални комплекти екипировка от Мороуинд
+features.mwGearSets.note,"С данни от Мороуинд добавя регионални комплекти брони и оръжия от Мороуинд, Империята и Скайрим в магазините, стражите, NPC и враговете: Изкл., Регионално или всички 71 региона на Тамриел."
+features.mwGearSets.regional,Регионално
+features.mwGearSets.all,Цял Тамриел
+mwgear.style.imperial_steel,Имперска стомана
+mwgear.style.imperial_templar,Имперски тамплиер
+mwgear.style.imperial_studded,Имперска кожена с нитове
+mwgear.style.bonemold,Костен
+mwgear.style.bonemold_armun,Костен Армун-Ан
+mwgear.style.bonemold_gah,Костен Гах-Джулан
+mwgear.style.chitin,Хитинов
+mwgear.style.indoril,Индорилски
+mwgear.style.glass,Стъклен
+mwgear.style.nordic_fur,Нордска кожа
+mwgear.style.dreugh,Дреугски
+mwgear.style.dragonscale,Драконови люспи
+mwgear.style.royal_guard,Кралска стража
+mwgear.style.dark_brotherhood,Тъмно братство
+mwgear.style.nordic_mail,Нордска ризница
+mwgear.style.stalhrim,Сталхрим
+mwgear.style.imperial,Имперски
+mwgear.style.nordic,Нордски

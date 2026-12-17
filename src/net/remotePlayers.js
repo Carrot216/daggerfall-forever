@@ -411,6 +411,7 @@ export function composeLook(entity, { eotbSet = ownEotbSet(), layered = ownLayer
     if (!it) continue;
     const o = {};
     for (const k of LOOK_ITEM_FIELDS) if (it[k] != null) o[k] = it[k];
+    if (typeof it.mwStyle === 'string' && it.mwStyle) o.mwStyle = it.mwStyle;
     if (o.equipSlot == null) o.equipSlot = slot;
     // WEAPON-GLOW1: a weapon's glow as its owner's card knows it, whatever the owner's own switch says - each viewer's
     // switch is theirs (net/peer/peerBodies.js); OMITTED when none, so a plain weapon's item keeps its bytes. A PLAYER's look
@@ -443,7 +444,7 @@ export function composeLook(entity, { eotbSet = ownEotbSet(), layered = ownLayer
  *  never mutated (`_peer`, `_refresh`), so its identity is exactly the key's lifetime: a WeakMap holds the string for
  *  as long as the look lives and no longer. A null look has no identity and is one constant (SLAM14 B6). */
 const _keyOf = new WeakMap();
-const _computeLookKey = (look) => `${look?.race ?? 'Breton'}|${look?.gender ?? 'male'}|${look?.faceIndex ?? 0}|${JSON.stringify((look?.items ?? []).map((it) => { const row = LOOK_ITEM_FIELDS.map((k) => it[k] ?? null); return Array.isArray(it.ap) ? [...row, it.ap] : row; }))}`;   // APPEARANCES: and a worn look, so a peer re-dressed is drawn again - a look without one keeps its key
+const _computeLookKey = (look) => `${look?.race ?? 'Breton'}|${look?.gender ?? 'male'}|${look?.faceIndex ?? 0}|${JSON.stringify((look?.items ?? []).map((it) => { const row = LOOK_ITEM_FIELDS.map((k) => it[k] ?? null); if (typeof it.mwStyle === 'string' && it.mwStyle) row.push(it.mwStyle); return Array.isArray(it.ap) ? [...row, it.ap] : row; }))}`;   // APPEARANCES: and a worn look, so a peer re-dressed is drawn again - a look without one keeps its key
 const NULL_LOOK_KEY = _computeLookKey(null);   // SLAM14 (AUDIT SLAM FINAL B6): a look-less peer's key has no object to hang on - computed once, here
 export const lookKey = (look) => {
   if (!look || typeof look !== 'object') return NULL_LOOK_KEY;
@@ -471,6 +472,7 @@ export function peerStubEntity(look) {
     if (templateIndex == null || slot == null || slot >= slots || !LOOK_GROUPS.includes(it.group)) continue;   // a slot past the table is dropped, not clamped onto another
     const item = { templateIndex, group: it.group, equipSlot: slot };
     for (const k of ['material', 'dye', 'variant']) { const v = uint(it[k], 4095); if (v != null) item[k] = v; }
+    if (typeof it.mwStyle === 'string' && it.mwStyle.length > 0 && it.mwStyle.length <= 32) item.mwStyle = it.mwStyle;
     if (lookGlowOk({ ...item, glow: it.glow })) item.glow = it.glow;   // WEAPON-GLOW1: the word, as validLookItem keeps it - one law, net/wire.js
     const ap = validWireAppearance(item, it.ap);   // APPEARANCES: the look worn over it, as the item's own field - every renderer draws the stand-in through net/appearanceLaw.js drawnPiece
     if (ap) item.appearance = { t: ap[0], m: ap[1], v: ap[2] };

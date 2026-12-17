@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Biblioteca Morrowind"
 features.mwBooks.note,"Cu datele Morrowind, adaugă peste 300 de cărți ilustrate din Morrowind în librării, pe rafturi și în pradă: Oprit, doar în regiunile Morrowind sau în toate cele 71 de regiuni ale Tamrielului."
 features.mwBooks.morrowind,"Doar Morrowind"
 features.mwBooks.all,"Tot Tamrielul"
+features.mwGearSets.title,Seturi regionale de echipament din Morrowind
+features.mwGearSets.note,"Cu datele Morrowind, adaugă seturi regionale de armuri și arme din Morrowind, Imperiale și Nordice în magazine, la gărzi, NPC-uri și inamici: Oprit, Regional sau toate cele 71 de regiuni din Tamriel."
+features.mwGearSets.regional,Regional
+features.mwGearSets.all,Tot Tamrielul
+mwgear.style.imperial_steel,Oțel imperial
+mwgear.style.imperial_templar,Templier imperial
+mwgear.style.imperial_studded,Cu ținte imperial
+mwgear.style.bonemold,Os modelat
+mwgear.style.bonemold_armun,Os Armun-An
+mwgear.style.bonemold_gah,Os Gah-Julan
+mwgear.style.chitin,Chitină
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Sticlă
+mwgear.style.nordic_fur,Blană nordică
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Solzi de dragon
+mwgear.style.royal_guard,Garda Regală
+mwgear.style.dark_brotherhood,Frăția Întunecată
+mwgear.style.nordic_mail,Zale nordice
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Imperial
+mwgear.style.nordic,Nordic

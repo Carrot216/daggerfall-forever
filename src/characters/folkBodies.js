@@ -17,6 +17,9 @@ import { ARMOR_ENUM } from '../combat/enemyEquipment.js';
 import { ARMOR_MATERIAL } from '../systems/armorMaterials.js'; // MWNPC12: steel is ARMOR_MATERIAL.Steel - a look's armour is resolved by it (mwItemMap.js mwArmorRecords)
 import { dressPerson, npcHint, WARDROBE_BEAST_RACES } from './wardrobe.js'; // MWNPC17
 import { townsfolkOutfitOf } from './ownModels/ownClothingModels.js'; // MW-FOLK1: the outfits the walkers' pictures wear, made for the body
+import { playerEntity } from './playerEntity.js';
+import { regionalGuardStyleFor, availableMwArmorSlots } from '../systems/mwGearSets.js';
+import { mwArmorStyleDef } from '../formats/morrowind/mwGearStyles.js';
 
 /** MWNPC17: what each outfit variant is, by gender, in PERSON_TEXTURES' variant order - the wardrobe's role and the cut
  *  their sprite shows (characters/wardrobe.js WARDROBE_ROLES, SILHOUETTES). */
@@ -82,7 +85,14 @@ export function folkLookOf(person, race, seed) {
   const gender = female ? 'female' : 'male';
   const items = [];
   if (person.guard || person.archive === GUARD_TEXTURE) {
-    // the street's guard: the watch's iron and steel, his longsword drawn at need - and none of it rolled
+    const guardStyle = regionalGuardStyleFor({
+      regionIndex: playerEntity?.regionIndex,
+      race,
+      level: playerEntity?.level ?? 1,
+    });
+    const styleDef = guardStyle ? mwArmorStyleDef(guardStyle) : null;
+    const availSlots = guardStyle ? new Set(availableMwArmorSlots(guardStyle)) : null;
+    // the street's guard: the watch's iron and steel (or regional uniform), his longsword drawn at need
     for (const [slot, piece] of [
       ['ChestArmor', ARMOR_ENUM.Cuirass],
       ['LegsArmor', ARMOR_ENUM.Greaves],
@@ -92,11 +102,13 @@ export function folkLookOf(person, race, seed) {
       ['RightArm', ARMOR_ENUM.Right_Pauldron],
       ['Gloves', ARMOR_ENUM.Gauntlets],
     ]) {
+      if (availSlots && !availSlots.has(piece)) continue;
       items.push({
         templateIndex: piece,
         group: 'Armor',
         equipSlot: EQUIP_SLOTS[slot],
-        material: ARMOR_MATERIAL.Steel,
+        material: styleDef ? styleDef.baseMaterial : ARMOR_MATERIAL.Steel,
+        ...(styleDef ? { mwStyle: guardStyle, dye: styleDef.dye } : {}),
       }); // steel - MWNPC12: 1 named no material, so none of it was ever worn
     }
     items.push({ templateIndex: 165, group: 'MensClothing', equipSlot: EQUIP_SLOTS.ChestClothes, dye: 1 });

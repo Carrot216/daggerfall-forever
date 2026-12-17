@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind-bibliotheek"
 features.mwBooks.note,"Voegt met Morrowind-gegevens meer dan 300 geïllustreerde Morrowind-boeken toe aan boekhandels, boekenplanken en buit: Uit, alleen in Morrowind-regio’s of in alle 71 regio’s van Tamriel."
 features.mwBooks.morrowind,"Alleen Morrowind"
 features.mwBooks.all,"Heel Tamriel"
+features.mwGearSets.title,Regionale Morrowind-uitrustingssets
+features.mwGearSets.note,"Voegt met Morrowind-gegevens regionale harnas- en wapensets uit Morrowind, Cyrodiil en Skyrim toe aan winkels, wachters, NPC’s en vijanden: Uit, Regionaal of alle 71 regio’s van Tamriel."
+features.mwGearSets.regional,Regionaal
+features.mwGearSets.all,Heel Tamriel
+mwgear.style.imperial_steel,Keizerlijk staal
+mwgear.style.imperial_templar,Keizerlijke tempelier
+mwgear.style.imperial_studded,Keizerlijk beslagen leer
+mwgear.style.bonemold,Beenvorm
+mwgear.style.bonemold_armun,Armun-An beenvorm
+mwgear.style.bonemold_gah,Gah-Julan beenvorm
+mwgear.style.chitin,Chitine
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Glas
+mwgear.style.nordic_fur,Noords bont
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Drakenschubben
+mwgear.style.royal_guard,Koninklijke Garde
+mwgear.style.dark_brotherhood,Duistere Broederschap
+mwgear.style.nordic_mail,Noordse maliën
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Keizerlijk
+mwgear.style.nordic,Noords

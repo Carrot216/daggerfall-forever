@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind könyvtár"
 features.mwBooks.note,"Morrowind-adatokkal több mint 300 illusztrált Morrowind-könyvet ad a könyvesboltokhoz, polcokhoz és zsákmányhoz: Ki, csak Morrowind régióiban vagy Tamriel mind a 71 régiójában."
 features.mwBooks.morrowind,"Csak Morrowind"
 features.mwBooks.all,"Egész Tamriel"
+features.mwGearSets.title,Morrowindi regionális felszereléskészletek
+features.mwGearSets.note,"Morrowind adatokkal regionális morrowindi, birodalmi és nord páncél- és fegyverkészleteket ad a boltokhoz, őrökhöz, NPC-khez és ellenségekhez: Ki, Regionális vagy Tamriel mind a 71 régiója."
+features.mwGearSets.regional,Regionális
+features.mwGearSets.all,Egész Tamriel
+mwgear.style.imperial_steel,Birodalmi acél
+mwgear.style.imperial_templar,Birodalmi templomos
+mwgear.style.imperial_studded,Birodalmi szegecselt
+mwgear.style.bonemold,Csontöntött
+mwgear.style.bonemold_armun,Armun-An csont
+mwgear.style.bonemold_gah,Gah-Julan csont
+mwgear.style.chitin,Kitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Üveg
+mwgear.style.nordic_fur,Nord prém
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Sárkánypikkely
+mwgear.style.royal_guard,Királyi Gárda
+mwgear.style.dark_brotherhood,Sötét Testvériség
+mwgear.style.nordic_mail,Nord láncvért
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Birodalmi
+mwgear.style.nordic,Nord

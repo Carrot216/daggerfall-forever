@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind Kütüphanesi"
 features.mwBooks.note,"Morrowind verileriyle 300’den fazla resimli Morrowind kitabını kitapçılara, raflara ve ganimetlere ekler: Kapalı, yalnızca Morrowind bölgelerinde veya Tamriel’in tüm 71 bölgesinde."
 features.mwBooks.morrowind,"Sadece Morrowind"
 features.mwBooks.all,"Tüm Tamriel"
+features.mwGearSets.title,Morrowind Bölgesel Teçhizat Setleri
+features.mwGearSets.note,"Morrowind verileriyle dükkânlara, muhafızlara, NPC’lere ve düşmanlara bölgesel Morrowind, İmparatorluk ve Nord zırh ve silah setleri ekler: Kapalı, Bölgesel veya Tamriel’in tüm 71 bölgesi."
+features.mwGearSets.regional,Bölgesel
+features.mwGearSets.all,Tüm Tamriel
+mwgear.style.imperial_steel,İmparatorluk Çeliği
+mwgear.style.imperial_templar,İmparatorluk Tapınakçısı
+mwgear.style.imperial_studded,İmparatorluk Çivili Deri
+mwgear.style.bonemold,Kemik Kalıp
+mwgear.style.bonemold_armun,Armun-An Kemik
+mwgear.style.bonemold_gah,Gah-Julan Kemik
+mwgear.style.chitin,Kitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Cam
+mwgear.style.nordic_fur,Nord Kürkü
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Ejderha Pulu
+mwgear.style.royal_guard,Kraliyet Muhafızı
+mwgear.style.dark_brotherhood,Karanlık Kardeşlik
+mwgear.style.nordic_mail,Nord Zırhı
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,İmparatorluk
+mwgear.style.nordic,Nord

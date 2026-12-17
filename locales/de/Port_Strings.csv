@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind-Bibliothek"
 features.mwBooks.note,"Fügt mit Morrowind-Daten über 300 illustrierte Morrowind-Bücher zu Buchhandlungen, Bücherregalen und Beute hinzu: Aus, nur in Morrowind-Regionen oder in allen 71 Regionen Tamriels."
 features.mwBooks.morrowind,"Nur Morrowind"
 features.mwBooks.all,"Ganz Tamriel"
+features.mwGearSets.title,Regionale Morrowind-Ausrüstungssets
+features.mwGearSets.note,"Fügt mit Morrowind-Daten regionale Rüstungs- und Waffensets aus Morrowind, Cyrodiil und Himmelsrand zu Läden, Wachen, NSCs und Feinden hinzu: Aus, Regional oder alle 71 Regionen Tamriels."
+features.mwGearSets.regional,Regional
+features.mwGearSets.all,Ganz Tamriel
+mwgear.style.imperial_steel,Kaiserlicher Stahl
+mwgear.style.imperial_templar,Kaiserlicher Templer
+mwgear.style.imperial_studded,Kaiserliche Nietenrüstung
+mwgear.style.bonemold,Knochenrüstung
+mwgear.style.bonemold_armun,Armun-An-Knochen
+mwgear.style.bonemold_gah,Gah-Julan-Knochen
+mwgear.style.chitin,Chitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Glas
+mwgear.style.nordic_fur,Nordischer Pelz
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Drachenschuppen
+mwgear.style.royal_guard,Königliche Wache
+mwgear.style.dark_brotherhood,Dunkle Bruderschaft
+mwgear.style.nordic_mail,Nordische Kettenrüstung
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Kaiserlich
+mwgear.style.nordic,Nordisch

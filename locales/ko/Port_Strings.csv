@@ -12759,3 +12759,25 @@ features.mwBooks.title,"모로윈드 도서관"
 features.mwBooks.note,"Morrowind 데이터로 삽화가 포함된 300권 이상의 모로윈드 서적을 서점, 책장, 전리품에 추가합니다: 끄기, 모로윈드 지역만, 또는 탐리엘 71개 전체 지역."
 features.mwBooks.morrowind,"모로윈드만"
 features.mwBooks.all,"탐리엘 전역"
+features.mwGearSets.title,모로윈드 지역 장비 세트
+features.mwGearSets.note,"Morrowind 데이터가 있을 때 모로윈드·제국·노드 지역 방어구 및 무기 세트를 상점, 경비병, NPC, 적에게 추가합니다(끄기 / 지역별 / 탐리엘 71개 전 지역)."
+features.mwGearSets.regional,지역별
+features.mwGearSets.all,탐리엘 전역
+mwgear.style.imperial_steel,제국 강철
+mwgear.style.imperial_templar,제국 템플러
+mwgear.style.imperial_studded,제국 징박힌 가죽
+mwgear.style.bonemold,본몰드
+mwgear.style.bonemold_armun,아르문안 본몰드
+mwgear.style.bonemold_gah,가줄란 본몰드
+mwgear.style.chitin,키틴
+mwgear.style.indoril,인도릴
+mwgear.style.glass,유리
+mwgear.style.nordic_fur,노드 모피
+mwgear.style.dreugh,드루그
+mwgear.style.dragonscale,드래곤스케일
+mwgear.style.royal_guard,왕실 근위대
+mwgear.style.dark_brotherhood,다크 브라더후드
+mwgear.style.nordic_mail,노드 메일
+mwgear.style.stalhrim,스탈림
+mwgear.style.imperial,제국
+mwgear.style.nordic,노드

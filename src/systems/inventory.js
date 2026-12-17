@@ -245,6 +245,7 @@ export function stacksWith(a, b) {
     // wherever ItemCollection.cs:706-714 would have matched, and the
     // `?? 0` above is the fix that keeps it that way.
     (a.material ?? 0) === (b.material ?? 0) &&
+    (a.mwStyle ?? '') === (b.mwStyle ?? '') &&
     (a.message ?? 0) === (b.message ?? 0) &&
     (a.potionRecipeKey ?? 0) === (b.potionRecipeKey ?? 0) &&
     // SKYRIM-ALCHEMY: custom brewed potions/poisons stack only with matching sig

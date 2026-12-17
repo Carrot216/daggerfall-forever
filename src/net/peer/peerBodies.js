@@ -260,7 +260,7 @@ const _stubSlots = new WeakMap(); // MW-CROWD: a look's stand-in's slots, once a
  *  template, metal, hand and the look it wears. A peer re-dressing the weapon in hand (or taking up its twin in another
  *  metal) is a new weapon to the body; the template and the hand alone kept the old one, and its glow went out. */
 export const heldWeaponKey = (/** @type {any} */ it) =>
-  it ? `${it.templateIndex}|${it.material ?? ''}|${it.equipSlot}|${appearanceSig(it)}` : '';
+  it ? `${it.templateIndex}|${it.material ?? ''}|${it.equipSlot}|${appearanceSig(it)}${it.mwStyle ? `|${it.mwStyle}` : ''}` : '';
 export function peerWeaponOf(look, shown = null) {
   return stubSlotsOf(look)[shown?.lh ? EQUIP_SLOTS.LeftHand : EQUIP_SLOTS.RightHand] ?? null;
 }

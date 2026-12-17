@@ -1965,6 +1965,27 @@ export const FEATURES = Object.freeze([
       ]),
     }),
   }),
+  // Stage 5: Morrowind Regional Gear Sets (Imperial Legion, Bonemold, Chitin, Indoril, Glass, Stalhrim, etc.)
+  Object.freeze({
+    id: 'mw-gear-sets',
+    group: 'world',
+    get title() { return t('features.mwGearSets.title', 'Morrowind Regional Gear Sets'); },
+    get note() { return t('features.mwGearSets.note', 'With Morrowind data, add regional Morrowind, Imperial, and Nordic armor and weapon sets to shops, guards, NPCs, and enemies: Off, Regional provinces, or all 71 Tamriel regions.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'mwGearSets',
+      initial: 'regional',
+      classic: 'off',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('off', OFF),
+        tier('regional', () => t('features.mwGearSets.regional', 'Regional')),
+        tier('all', () => t('features.mwGearSets.all', 'All Tamriel')),
+      ]),
+    }),
+  }),
   // MW-FOE-BODIES: Mobs & Foes in Morrowind bodies
   Object.freeze({
     id: 'mw-foe-bodies',

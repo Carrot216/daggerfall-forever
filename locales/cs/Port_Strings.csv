@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Knihovna Morrowindu"
 features.mwBooks.note,"S daty Morrowindu přidává přes 300 ilustrovaných knih z Morrowindu do knihkupectví, knihoven a kořisti: Vyp., pouze v oblastech Morrowindu nebo ve všech 71 oblastech Tamrielu."
 features.mwBooks.morrowind,"Jen Morrowind"
 features.mwBooks.all,"Celý Tamriel"
+features.mwGearSets.title,Regionální sady vybavení z Morrowindu
+features.mwGearSets.note,"S daty Morrowindu přidává regionální sady zbroje a zbraní z Morrowindu, Císařství a Skyrimu do obchodů, strážím, NPC a nepřátelům: Vyp., Regionálně nebo všech 71 oblastí Tamrielu."
+features.mwGearSets.regional,Regionálně
+features.mwGearSets.all,Celý Tamriel
+mwgear.style.imperial_steel,Císařská ocel
+mwgear.style.imperial_templar,Císařský templář
+mwgear.style.imperial_studded,Císařská pobíjená
+mwgear.style.bonemold,Kostěná
+mwgear.style.bonemold_armun,Armun-An kostěná
+mwgear.style.bonemold_gah,Gah-Julan kostěná
+mwgear.style.chitin,Chitinová
+mwgear.style.indoril,Indorilská
+mwgear.style.glass,Skleněná
+mwgear.style.nordic_fur,Nordská kožešina
+mwgear.style.dreugh,Dreughská
+mwgear.style.dragonscale,Dračí šupiny
+mwgear.style.royal_guard,Královská stráž
+mwgear.style.dark_brotherhood,Temné bratrstvo
+mwgear.style.nordic_mail,Nordská kroužková
+mwgear.style.stalhrim,Stalhrimová
+mwgear.style.imperial,Císařská
+mwgear.style.nordic,Nordská

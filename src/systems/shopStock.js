@@ -42,6 +42,14 @@
 import { dice100 } from '../combat/formulas.js';
 import { rand } from '../formats/dfRandom.js'; // F209: StockHouseContainer's one classic-stream draw
 import { randomMaterial, randomArmorMaterial, createWeapon } from '../combat/enemyEquipment.js';
+import {
+  mwGearSetsMode,
+  pickRegionalArmorStyle,
+  pickRegionalWeaponStyle,
+  createMwStyledArmor,
+  createMwStyledWeapon,
+  provinceTagOfRegion,
+} from './mwGearSets.js';
 import { rollShopItemQuality } from './mods/modDataSync.js';
 import {
   groupTemplates,
@@ -624,6 +632,18 @@ export function stockShopShelf(
         const templateIndex = GROUP_TEMPLATE_INDICES.Weapons[j];
         const material = randomMaterial(level, rolls); // the ARGUMENT, drawn before the call - arrows included
         const itemQuality = rollShopItemQuality(quality, rolls);
+        if (mwGearSetsMode() !== 'off') {
+          const prov = provinceTagOfRegion(playerEntity?.regionIndex);
+          const chance = prov === 'bay' ? 0.15 : 0.30;
+          if (rolls() < chance) {
+            const wStyle = pickRegionalWeaponStyle({ regionIndex: playerEntity?.regionIndex, level, templateIndex, rolls });
+            const styled = wStyle ? createMwStyledWeapon(wStyle, templateIndex, { quality: itemQuality }) : null;
+            if (styled) {
+              addItem(items, styled);
+              continue;
+            }
+          }
+        }
         add(createWeapon(templateIndex, material, rolls, itemQuality));
       } else if (group === 'Armor') {
         // CreateArmor(gender, race, piece, RandomArmorMaterial(level))
@@ -631,6 +651,18 @@ export function stockShopShelf(
         const templateIndex = GROUP_TEMPLATE_INDICES.Armor[j];
         const material = randomArmorMaterial(level, rolls);
         const itemQuality = rollShopItemQuality(quality, rolls);
+        if (mwGearSetsMode() !== 'off') {
+          const prov = provinceTagOfRegion(playerEntity?.regionIndex);
+          const chance = prov === 'bay' ? 0.15 : 0.30;
+          if (rolls() < chance) {
+            const aStyle = pickRegionalArmorStyle({ regionIndex: playerEntity?.regionIndex, level, templateIndex, rolls });
+            const styled = aStyle ? createMwStyledArmor(aStyle, templateIndex, { quality: itemQuality, rolls }) : null;
+            if (styled) {
+              addItem(items, styled);
+              continue;
+            }
+          }
+        }
         add({
           group: 'Armor',
           templateIndex,

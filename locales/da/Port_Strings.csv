@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind-bibliotek"
 features.mwBooks.note,"Med Morrowind-data tilføjes over 300 illustrerede Morrowind-bøger til boghandlere, bogreoler og bytte: Fra, kun i Morrowind-regioner eller i alle 71 regioner i Tamriel."
 features.mwBooks.morrowind,"Kun Morrowind"
 features.mwBooks.all,"Hele Tamriel"
+features.mwGearSets.title,Regionale udstyrssæt fra Morrowind
+features.mwGearSets.note,"Med Morrowind-data tilføjes regionale rustnings- og våbensæt fra Morrowind, Cyrodiil og Skyrim til butikker, vagter, NPC’er og fjender: Fra, Regionalt eller alle 71 regioner i Tamriel."
+features.mwGearSets.regional,Regionalt
+features.mwGearSets.all,Hele Tamriel
+mwgear.style.imperial_steel,Kejserligt stål
+mwgear.style.imperial_templar,Kejserlig tempelridder
+mwgear.style.imperial_studded,Kejserligt nittet læder
+mwgear.style.bonemold,Benformet
+mwgear.style.bonemold_armun,Armun-An ben
+mwgear.style.bonemold_gah,Gah-Julan ben
+mwgear.style.chitin,Kitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Glas
+mwgear.style.nordic_fur,Nordisk pels
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Drageskæl
+mwgear.style.royal_guard,Kongelige Garde
+mwgear.style.dark_brotherhood,Mørke Broderskab
+mwgear.style.nordic_mail,Nordisk ringbrynje
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Kejserlig
+mwgear.style.nordic,Nordisk

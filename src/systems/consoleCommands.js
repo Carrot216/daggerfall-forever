@@ -6829,6 +6829,91 @@ registerCommand(
   },
 );
 
+registerCommand(
+  'mwgear',
+  'Inspect or spawn Morrowind Regional Gear Sets: status | list | set <style> | give <style> [slot] | weapon <style> [type]',
+  'mwgear <status|list|set|give|weapon>',
+  async (args = []) => {
+    const [gs, st, eq] = await Promise.all([
+      import('./mwGearSets.js'),
+      import('../formats/morrowind/mwGearStyles.js'),
+      import('../combat/enemyEquipment.js'),
+    ]);
+    const sub = String(args[0] || 'status').toLowerCase();
+    const actor = getDebugSceneContext()?.playerEntity ?? playerEntity;
+    if (sub === 'status') {
+      const avail = Object.keys(st.MW_ARMOR_STYLES).filter((id) => gs.isMwArmorStyleAvailable(id));
+      return `Morrowind Gear Sets: mode=${gs.mwGearSetsMode()}, catalogReady=${gs.hasMwGearCatalog()}, styles=${avail.length}/${Object.keys(st.MW_ARMOR_STYLES).length}`;
+    }
+    if (sub === 'list') {
+      const aLines = Object.values(st.MW_ARMOR_STYLES).map(
+        (d) => `  armor: ${d.id} (${st.mwStyleDisplayName(d.id)}, AC ${d.ac}, Lv ${d.minLevel}+, slots=${gs.availableMwArmorSlots(d.id).length})`,
+      );
+      const wLines = Object.values(st.MW_WEAPON_STYLES).map(
+        (d) => `  weapon: ${d.id} (${st.mwStyleDisplayName(d.id)}, Lv ${d.minLevel}+, types=${gs.availableMwWeaponTemplates(d.id).length})`,
+      );
+      return [...aLines, ...wLines].join('\n');
+    }
+    if (sub === 'set') {
+      const styleId = String(args[1] || '').toLowerCase();
+      if (!st.mwArmorStyleDef(styleId)) return `Unknown armor style "${styleId}". Run "mwgear list".`;
+      const items = gs.createMwArmorSet(styleId);
+      if (!items.length) return `Style "${styleId}" has no available slots in loaded Morrowind data.`;
+      if (!actor.items) actor.items = [];
+      for (const it of items) addItem(actor.items, it);
+      surfacePlayer?.();
+      return `Added ${items.length} pieces of ${st.mwStyleDisplayName(styleId)} (${styleId}) to inventory.`;
+    }
+    if (sub === 'give') {
+      const styleId = String(args[1] || '').toLowerCase();
+      const slotArg = String(args[2] || 'cuirass').toLowerCase();
+      if (!st.mwArmorStyleDef(styleId)) return `Unknown armor style "${styleId}". Run "mwgear list".`;
+      const SLOT_MAP = {
+        cuirass: eq.ARMOR_ENUM.Cuirass,
+        greaves: eq.ARMOR_ENUM.Greaves,
+        helm: eq.ARMOR_ENUM.Helm,
+        helmet: eq.ARMOR_ENUM.Helm,
+        boots: eq.ARMOR_ENUM.Boots,
+        gauntlets: eq.ARMOR_ENUM.Gauntlets,
+        bracers: eq.ARMOR_ENUM.Gauntlets,
+        left_pauldron: eq.ARMOR_ENUM.Left_Pauldron,
+        right_pauldron: eq.ARMOR_ENUM.Right_Pauldron,
+        shield: eq.ARMOR_ENUM.Round_Shield,
+        towershield: eq.ARMOR_ENUM.Tower_Shield,
+      };
+      const tmpl = SLOT_MAP[slotArg];
+      if (!tmpl) return `Unknown slot "${slotArg}". Try cuirass, helm, greaves, boots, gauntlets, shield, towershield.`;
+      const item = gs.createMwStyledArmor(styleId, tmpl);
+      if (!item) return `Style "${styleId}" does not include slot "${slotArg}".`;
+      if (!actor.items) actor.items = [];
+      addItem(actor.items, item);
+      surfacePlayer?.();
+      return `Added ${st.mwStyleDisplayName(styleId)} ${item.name} to inventory.`;
+    }
+    if (sub === 'weapon') {
+      const styleId = String(args[1] || '').toLowerCase();
+      const typeArg = args.slice(2).join(' ').trim().toLowerCase();
+      const def = st.mwWeaponStyleDef(styleId);
+      if (!def) return `Unknown weapon style "${styleId}". Run "mwgear list".`;
+      const avail = gs.availableMwWeaponTemplates(styleId);
+      if (!avail.length) return `Weapon style "${styleId}" has no available templates.`;
+      let tmpl = avail[0];
+      if (typeArg) {
+        const match = Object.entries(eq.WEAPONS_ENUM).find(([name, idx]) => name.toLowerCase().includes(typeArg) && avail.includes(idx));
+        if (!match) return `Weapon style "${styleId}" does not include "${typeArg}".`;
+        tmpl = match[1];
+      }
+      const item = gs.createMwStyledWeapon(styleId, tmpl);
+      if (!item) return `Failed to create ${styleId} weapon.`;
+      if (!actor.items) actor.items = [];
+      addItem(actor.items, item);
+      surfacePlayer?.();
+      return `Added ${st.mwStyleDisplayName(styleId)} ${item.name} to inventory.`;
+    }
+    return 'Usage: mwgear <status|list|set <style>|give <style> [slot]|weapon <style> [type]>';
+  },
+);
+
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so
  *  the seam answers the same way rather than running the command. */

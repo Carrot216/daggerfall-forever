@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Βιβλιοθήκη Morrowind"
 features.mwBooks.note,"Με δεδομένα Morrowind, προσθέτει 300+ εικονογραφημένα βιβλία του Morrowind σε βιβλιοπωλεία, ράφια και λάφυρα: Απενεργοποιημένο, μόνο στις περιοχές του Morrowind ή και στις 71 περιοχές του Tamriel."
 features.mwBooks.morrowind,"Μόνο Morrowind"
 features.mwBooks.all,"Όλο το Tamriel"
+features.mwGearSets.title,Περιφερειακά σετ εξοπλισμού του Morrowind
+features.mwGearSets.note,"Με δεδομένα του Morrowind, προσθέτει περιφερειακά σετ πανοπλίας και όπλων από το Morrowind, την Αυτοκρατορία και τους Νορντ σε καταστήματα, φρουρούς, NPC και εχθρούς: Όχι, Περιφερειακά ή και στις 71 περιοχές του Ταμριέλ."
+features.mwGearSets.regional,Περιφερειακά
+features.mwGearSets.all,Όλο το Ταμριέλ
+mwgear.style.imperial_steel,Αυτοκρατορικός χάλυβας
+mwgear.style.imperial_templar,Αυτοκρατορικός ναΐτης
+mwgear.style.imperial_studded,Αυτοκρατορικό καρφωτό
+mwgear.style.bonemold,Οστέινη
+mwgear.style.bonemold_armun,Οστέινη Armun-An
+mwgear.style.bonemold_gah,Οστέινη Gah-Julan
+mwgear.style.chitin,Χιτίνη
+mwgear.style.indoril,Ίντοριλ
+mwgear.style.glass,Γυάλινη
+mwgear.style.nordic_fur,Νορντ γούνα
+mwgear.style.dreugh,Ντρόιγκ
+mwgear.style.dragonscale,Δρακόλεπι
+mwgear.style.royal_guard,Βασιλική Φρουρά
+mwgear.style.dark_brotherhood,Σκοτεινή Αδελφότητα
+mwgear.style.nordic_mail,Νορντ αλυσιδωτή
+mwgear.style.stalhrim,Στάλχριμ
+mwgear.style.imperial,Αυτοκρατορικό
+mwgear.style.nordic,Νορντ

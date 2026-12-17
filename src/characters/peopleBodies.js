@@ -22,6 +22,9 @@ import { SOCIAL_GROUPS, GUILD_GROUPS, FACTION_TYPES } from '../formats/factionFi
 import { isNpcFlat } from '../world/npcFlatArchives.js'; // STALL-FLATS: RDBLayout.NPCFlatArchives, the people's pictures
 import { dressPerson } from './wardrobe.js'; // MWNPC17: the wardrobe's roles
 import { nativeAt } from './provinceFolk.js'; // PROVINCE-FOLK: the place's own people past the Bay
+import { playerEntity } from './playerEntity.js';
+import { regionalNpcArmorStyleFor, availableMwArmorSlots } from '../systems/mwGearSets.js';
+import { mwArmorStyleDef } from '../formats/morrowind/mwGearStyles.js';
 
 const RACE_NAME = Object.freeze(Object.fromEntries(Object.entries(RACES).map(([k, v]) => [v, k])));
 
@@ -113,6 +116,26 @@ export function personLook(pn, data, faction, feet = null) {
   const gender = data.gender === GENDERS.Female ? 'female' : 'male';
   const seed = mix((data.nameSeed | 0) ^ mix(data.hash | 0));
   const d = dressPerson({ role: KIND_ROLE[kind], gender, seed });
+  if (d.items.some((it) => it.group === 'Armor')) {
+    const npcStyle = regionalNpcArmorStyleFor({
+      regionIndex: faction?.region >= 0 ? faction.region : playerEntity?.regionIndex,
+      race,
+      role: KIND_ROLE[kind],
+      level: playerEntity?.level ?? 1,
+      seed,
+    });
+    const styleDef = npcStyle ? mwArmorStyleDef(npcStyle) : null;
+    if (styleDef) {
+      const avail = new Set(availableMwArmorSlots(npcStyle));
+      for (const it of d.items) {
+        if (it.group === 'Armor' && avail.has(it.templateIndex)) {
+          it.mwStyle = npcStyle;
+          it.material = styleDef.baseMaterial;
+          it.dye = styleDef.dye;
+        }
+      }
+    }
+  }
   return (pn._mwLook = { race, gender, faceIndex: mix(seed ^ 0xfa) % 10, items: d.items, npc: d.npc });
 }
 
