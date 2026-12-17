@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nordycka kolczuga
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Cesarski
 mwgear.style.nordic,Nordycki
+settings.sec.morrowindAudio,Z dźwiękiem z Morrowind
+features.mwCreatureSounds.title,Dźwięki stworzeń z Morrowind
+features.mwCreatureSounds.note,"Z danymi Morrowind zastępuje ryki, warknięcia i odgłosy ataków pasujących potworów dźwiękiem stworzeń z Morrowind."
+features.mwSfx.title,Efekty zaklęć i interfejsu z Morrowind
+features.mwSfx.note,"Z danymi Morrowind zastępuje dźwięki rzucania i trafień zaklęć, ksiąg, złota, drzwi i przedmiotów efektami z Morrowind."
+features.mwVoices.title,Głosy NPC i walki z Morrowind
+features.mwVoices.note,Z danymi Morrowind zastępuje okrzyki bojowe wrogów oraz dodaje rasowe powitania NPC i głosy Ordynatorów.

@@ -149,8 +149,9 @@ export class EnemySoundSource {
     this.volumeScale = isOccluded() ? OCCLUDED_VOLUME_SCALE : 1;
     const row = ENEMY_BASICS[this.mobileType];
     if (!row) return null;
-    const clip = this.rolls() > MOVE_SOUND_THRESHOLD ? row.moveSound : row.barkSound;
-    return clip == null ? null : { clip, volume: this.volumeScale };
+    const isMove = this.rolls() > MOVE_SOUND_THRESHOLD;
+    const clip = isMove ? row.moveSound : row.barkSound;
+    return clip == null ? null : { clip, volume: this.volumeScale, mobileType: this.mobileType, kind: isMove ? 'move' : 'bark' };
   }
 
   /** PlayAttackSound (:100-113) - about half the time, humans silent,
@@ -159,7 +160,7 @@ export class EnemySoundSource {
     if (this.muted) return null;
     if (!(this.rolls() > ATTACK_SOUND_THRESHOLD)) return null;
     const clip = ENEMY_BASICS[this.mobileType]?.attackSound;
-    return clip == null ? null : { clip, volume: this.volumeScale };
+    return clip == null ? null : { clip, volume: this.volumeScale, mobileType: this.mobileType, kind: 'attack' };
   }
 }
 

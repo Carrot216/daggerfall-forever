@@ -6914,6 +6914,91 @@ registerCommand(
   },
 );
 
+registerCommand(
+  'mwaudio',
+  'Morrowind audio layer diagnostics and testing: status | warm | test <creature|spell|voice> [arg]',
+  'mwaudio <status|warm|test <creature|spell|voice> [arg]>',
+  async (args = []) => {
+    const [mwAudio, mwMap, audioMod] = await Promise.all([
+      import('./mwAudio.js'),
+      import('../formats/morrowind/mwAudioMap.js'),
+      import('./audio.js'),
+    ]);
+    const sub = String(args[0] ?? 'status').toLowerCase();
+    await mwAudio.warmMwAudioIndex(audioMod.audio);
+    if (sub === 'status') {
+      const s = mwAudio.mwAudioStatus();
+      return `Morrowind Audio: creatures=${s.enabled.creatures}, sfx=${s.enabled.sfx}, voices=${s.enabled.voices} | indexed=${s.indexed} (Cr=${s.cr}, Fx=${s.fx}, Vo=${s.vo}, buckets=${s.voBuckets}) | cached=${s.cached}, failed=${s.failed}, inFlight=${s.inFlight}`;
+    }
+    if (sub === 'warm') {
+      let ok = 0;
+      for (const k of mwMap.MW_CORE_PREWARM_SFX) {
+        if (await mwAudio.warmAudioKey(audioMod.audio, k)) ok++;
+      }
+      const s = mwAudio.mwAudioStatus();
+      return `Morrowind Audio warmed: ${ok}/${mwMap.MW_CORE_PREWARM_SFX.length} core spell SFX decoded (cached=${s.cached}, indexed=${s.indexed}).`;
+    }
+    if (sub === 'test') {
+      const cat = String(args[1] ?? '').toLowerCase();
+      if (cat === 'creature') {
+        const arg = String(args[2] ?? '0').toLowerCase();
+        const kind = String(args[3] ?? 'bark').toLowerCase();
+        const aliases = { rat: 0, imp: 1, spriggan: 2, bear: 4, spider: 6, werewolf: 9, harpy: 13, skel: 15, skeleton: 15, giant: 16, zombie: 17, ghost: 18, mummy: 19, gargoyle: 22, wraith: 23, frost: 25, fire: 26, daedroth: 27, dremora: 31, lich: 32, atronach: 35, dreugh: 41 };
+        const mobileType = Number.isFinite(Number(arg)) && /^\d+$/.test(arg) ? Number(arg) : (aliases[arg] ?? 0);
+        const list = mwMap.MW_CREATURE_AUDIO[mobileType];
+        const key = list?.[0]?.[kind === 'move' || kind === 'attack' ? kind : 'bark'];
+        if (!key) return `No Morrowind creature sound mapped for "${arg}".`;
+        const buf = await mwAudio.warmAudioKey(audioMod.audio, key);
+        if (!buf) return `Creature sound "${key}" unavailable or failed to decode.`;
+        audioMod.audio.playDecodedBuffer(buf, { volume: 1 });
+        return `Played Morrowind creature sound: ${key} (mobileType=${mobileType}, kind=${kind}).`;
+      }
+      if (cat === 'spell') {
+        const el = String(args[2] ?? 'fire').toLowerCase();
+        const phase = String(args[3] ?? 'cast').toLowerCase();
+        const castIds = { fire: 352, frost: 353, cold: 353, poison: 350, shock: 351, magic: 349 };
+        const key = phase === 'hit' || el === 'heal'
+          ? mwMap.MW_SPELL_IMPACT_KEY_SFX[`spellfx:${el === 'cold' ? 'frost' : el}`]
+          : mwMap.MW_SPELL_CAST_ID_SFX[castIds[el] ?? 352];
+        if (!key) return `Unknown spell element "${el}". Use fire|frost|poison|shock|magic|heal.`;
+        const buf = await mwAudio.warmAudioKey(audioMod.audio, key);
+        if (!buf) return `Spell SFX "${key}" unavailable or failed to decode.`;
+        audioMod.audio.playDecodedBuffer(buf, { volume: 1 });
+        return `Played Morrowind spell SFX: ${key}`;
+      }
+      if (cat === 'voice') {
+        const raceArg = String(args[2] ?? 'ord').toLowerCase();
+        const gender = mwMap.resolveMwVoGender(args[3] ?? 'm');
+        const kind = String(args[4] ?? 'hello').toLowerCase();
+        const isOrd = raceArg === 'ord' || raceArg === 'ordinator';
+        const raceCode = isOrd ? 'ord' : mwMap.resolveMwVoRaceCode(raceArg);
+        const bucketKey = isOrd ? (kind === 'attack' ? 'ord:attack' : 'ord:hello') : `${raceCode}:${gender}:${kind}`;
+        const status = mwAudio.mwAudioStatus();
+        if (status.vo === 0) return 'No Morrowind Sound/Vo/ files indexed.';
+        const pos = audioMod.audio.listenerPosition();
+        const played = isOrd || kind === 'attack' || kind === 'hit'
+          ? mwAudio.tryPlayMwVoice(audioMod.audio, { kind: kind === 'hello' ? 'halt' : kind, race: raceArg, gender, isOrdinator: isOrd, actorId: 'console-test' }, pos, 1)
+          : mwAudio.tryPlayMwNpcGreeting(audioMod.audio, { race: raceArg, gender, npcId: `console-${Date.now()}` });
+        if (!played) {
+          // Warm one sample clip if cold and play directly so console test is immediate
+          const { listMorrowindMedia } = await import('../scenes/dataSource.js');
+          const { sounds } = await listMorrowindMedia();
+          const buckets = mwMap.buildMwVoBuckets(sounds);
+          const list = buckets.get(bucketKey);
+          if (!list?.length) return `No voice lines found for bucket "${bucketKey}".`;
+          const buf = await mwAudio.warmAudioKey(audioMod.audio, list[0]);
+          if (!buf) return `Voice "${list[0]}" failed to decode.`;
+          audioMod.audio.playDecodedBuffer(buf, { volume: 1, channel: 'mw:npc-greeting', interrupt: true });
+          return `Warmed & played Morrowind voice: ${list[0]} (${bucketKey}).`;
+        }
+        return `Played Morrowind voice from bucket "${bucketKey}".`;
+      }
+      return 'Usage: mwaudio test <creature|spell|voice> [arg]';
+    }
+    return 'Usage: mwaudio <status|warm|test <creature|spell|voice> [arg]>';
+  },
+);
+
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so
  *  the seam answers the same way rather than running the command. */

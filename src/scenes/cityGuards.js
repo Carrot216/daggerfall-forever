@@ -91,10 +91,11 @@ import {
 import {
   backstabChanceOf, tallySwingSkills,
   zeroDamageHitSound,
-  enemyMissSound, enemyAttackVoice, enemyPainVoice, playerAttackGrunt,   // C2-slice (combat-9/17)
+  enemyMissSound, enemyAttackVoice, enemyPainVoice, playEnemyVoiceClip, isOrdinatorFoe, playerAttackGrunt,   // C2-slice (combat-9/17)
   tickEnemySound, playEnemyClip, enemySoundOccluded,   // AUDIT 24 (wave 41); HALT-ONE: the one voice's call, dampened as an attract sound is
   tryLanguagePacification,         // AUDIT 24 (wave 42)
 } from './hostCombat.js';   // AUDIT 18: the laws every host must share
+import { tryPlayMwVoice } from '../systems/mwAudio.js';
 import { billboardSize, mobileBillboardSize } from '../world/rmbFlats.js';
 import { enemyControllerHeight, idleSpriteHeight } from '../characters/enemy/enemyAnchor.js';   // REVIEW 2026-09-05 (PR #55): the watch wore the player's capsule
 import { tallySkill, SKILLS } from '../systems/skills.js';
@@ -1417,7 +1418,7 @@ export function createCityGuards({ renderer, collider, fetchBytes, getTexture, u
             audio?.play3d?.(enemyMissSound(fwpn), [g.ai.feet[0], g.ai.feet[1] + 0.9, g.ai.feet[2]], 1, { maxDistance: 16 });
           }
           const gv = enemyAttackVoice(g);   // :216-226 fires whatever the target
-          if (gv && gv.clip >= 0) audio?.play3d?.(gv.clip, [g.ai.feet[0], g.ai.feet[1] + 0.9, g.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + gv.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+          if (gv && gv.clip >= 0) playEnemyVoiceClip(audio, gv, [g.ai.feet[0], g.ai.feet[1] + 0.9, g.ai.feet[2]], 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
           continue;
         }
         const hdx = playerFeet[0] - g.ai.feet[0], hdz = playerFeet[2] - g.ai.feet[2];
@@ -1505,7 +1506,7 @@ export function createCityGuards({ renderer, collider, fetchBytes, getTexture, u
         // C2-slice (combat-17): the 20% attack voice - the watch is
         // the Knight_CityWatch class, whose voice is FORCED male.
         const v = enemyAttackVoice(g);
-        if (v && v.clip >= 0) audio?.play3d?.(v.clip, gmid, 1, { maxDistance: 16, pitch: 1 + v.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+        if (v && v.clip >= 0) playEnemyVoiceClip(audio, v, gmid, 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
       }
     }
     // FIELD BUGS 2026-10-06 (WATCH-SWING): THE DRAW READS THE FRAME'S
@@ -1572,7 +1573,20 @@ export function createCityGuards({ renderer, collider, fetchBytes, getTexture, u
     if (one) {
       if (!anyWatchStanding()) voice.end();
       const c = voice.tick(dt, calling, { quiet: !!windowUp() });
-      if (c) playEnemyClip(audio, { clip: ENEMY_BASICS[GUARD_MOBILE_TYPE].barkSound, volume: enemySoundOccluded(collider, c.g.ai.feet, playerFeet) ? OCCLUDED_VOLUME_SCALE : 1 }, c.g.ai.feet, acuteHearingMultiplier(playerEntity));
+      if (c) {
+        const vol = enemySoundOccluded(collider, c.g.ai.feet, playerFeet) ? OCCLUDED_VOLUME_SCALE : 1;
+        const hearing = acuteHearingMultiplier(playerEntity);
+        const ordPlayed = isOrdinatorFoe(c.g) && tryPlayMwVoice(
+          audio,
+          { kind: 'halt', isOrdinator: true, actorId: c.g.id },
+          [c.g.ai.feet[0], c.g.ai.feet[1] + 1, c.g.ai.feet[2]],
+          vol,
+          { maxDistance: ATTRACT_RADIUS * hearing, distanceModel: 'linear' },
+        );
+        if (!ordPlayed) {
+          playEnemyClip(audio, { clip: ENEMY_BASICS[GUARD_MOBILE_TYPE].barkSound, volume: vol }, c.g.ai.feet, hearing);
+        }
+      }
     }
     for (let i = guards.length - 1; i >= 0; i--) if (guards[i].dead && !guards[i].corpse) guards.splice(i, 1);
     // MWNPC6: the dead watch from the kill until the corpse is collected, the corpse flat casting alone under the body
@@ -1701,7 +1715,7 @@ export function createCityGuards({ renderer, collider, fetchBytes, getTexture, u
           hitPos, null, bloodHit(damage, foe.entity, { fromPlayer: true, weapon: playerWeapon.strikingWeapon, swing: playerWeapon.machine?.state, forward: lookDir }));   // BLOOD1b: the blow drives the ladder, and only a PLAYER'S warhammer takes the heavy branch
         // C2-slice (combat-17): the struck watchman cries out 40%
         const pain = enemyPainVoice(foe, damage);
-        if (pain && pain.clip >= 0) audio?.play3d?.(pain.clip, [foe.ai.feet[0], foe.ai.feet[1] + 0.9, foe.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + pain.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+        if (pain && pain.clip >= 0) playEnemyVoiceClip(audio, pain, [foe.ai.feet[0], foe.ai.feet[1] + 0.9, foe.ai.feet[2]], 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
         damageGuard(foe, damage, playerFeet, lookDir, { weapon: playerWeapon.strikingWeapon });   // TELL1: the blow's weapon weighs it on a wind-up's poise
         feelHits.push({ foe, damage, critical: !!hitMeta?.critical, backstab: !!hitMeta?.backstab, ineffective: !!hitMeta?.ineffective, kill: !!(foe.dead || (foe.entity?.health ?? 0) <= 0), staggered: !!foe.ai?.staggered, hitPos, bloodIndex: bi, dist: hDist });
       } else {

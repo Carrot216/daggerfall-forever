@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nordská kroužková
 mwgear.style.stalhrim,Stalhrimová
 mwgear.style.imperial,Císařská
 mwgear.style.nordic,Nordská
+settings.sec.morrowindAudio,Se zvukem z Morrowindu
+features.mwCreatureSounds.title,Zvuky tvorů z Morrowindu
+features.mwCreatureSounds.note,"S daty Morrowindu nahradí řev, vrčení a zvuky útoků odpovídajících příšer zvukem tvorů z Morrowindu."
+features.mwSfx.title,Kouzelné a herní efekty z Morrowindu
+features.mwSfx.note,"S daty Morrowindu nahradí zvuky sesílání a zásahů kouzel, knih, zlata, dveří a předmětů efekty z Morrowindu."
+features.mwVoices.title,Hlasy NPC a boje z Morrowindu
+features.mwVoices.note,S daty Morrowindu nahradí bojové výkřiky nepřátel a přidá rasové pozdravy NPC a hlasy Ordinátorů.

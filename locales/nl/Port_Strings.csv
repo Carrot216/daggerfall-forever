@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Noordse maliën
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Keizerlijk
 mwgear.style.nordic,Noords
+settings.sec.morrowindAudio,Met Morrowind-audio
+features.mwCreatureSounds.title,Morrowind-wezengeluiden
+features.mwCreatureSounds.note,"Vervangt met Morrowind-gegevens het gebrul, gegrom en de aanvalsgeluiden van passende monsters door Morrowind-wezenaudio."
+features.mwSfx.title,Morrowind-spreuk- & UI-geluidseffecten
+features.mwSfx.note,"Vervangt met Morrowind-gegevens geluiden van spreuken, inslagen, boeken, goud, deuren en voorwerpen door Morrowind-geluidseffecten."
+features.mwVoices.title,Morrowind-NPC- & gevechtsstemmen
+features.mwVoices.note,Vervangt met Morrowind-gegevens vijandelijke strijdkreten en voegt raciale NPC-begroetingen en Ordinator-stemmen toe.

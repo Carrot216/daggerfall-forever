@@ -43,6 +43,7 @@ import { swingSoundFor, hitSoundFor, ENEMY_HIT_VOLUME, SOUND } from '../systems/
 import { bloodCentre } from './hitEffects.js';   // AUDIT 62 F19: EnemyAttack.cs:326-328's one home, the same law the four player-melee sites cite
 import { bloodHit } from '../combat/blood/bloodDecals.js';   // BLOOD1b: the blow, in the shape the mark's ladder reads
 import { KNIGHT_CITY_WATCH } from '../characters/mobile/mobileTypes.js';
+import { tryPlayMwCreatureSound, tryPlayMwVoice } from '../systems/mwAudio.js';
 import { ATTRACT_RADIUS, ignoreHumanSounds, attractStep } from '../characters/enemy/enemySounds.js';   // AUDIT 24 (wave 41); TELL2: a person's wind-up is a swing, not a voice
 import { enemyDisplayName, ENEMY_BASICS, isClassEnemyId } from '../characters/enemy/enemyBasics.js';   // AUDIT 24 (wave 42); TELL1: the bark a breaking blow wrings out
 import { getLocalizedEnemyName } from '../systems/textManager.js';   // L10N3e: the enemy's name in the player's language
@@ -410,13 +411,39 @@ const foeVoiceGender = (f) =>
  *  race per foe, same as the spawn roll. */
 const foeVoiceRace = (f, rolls) => (f.voiceRace ??= rollVoiceRace(rolls));
 
+/** Check whether a foe is wearing Indoril (Ordinator) armor for Ordinator voice lines. */
+export function isOrdinatorFoe(f) {
+  if (!f) return false;
+  if (f.mwStyle === 'indoril' || f.entity?.mwStyle === 'indoril') return true;
+  const eq = f.entity?.equipTable;
+  if (eq && typeof eq === 'object') {
+    for (const v of Object.values(eq)) {
+      if (v && v.mwStyle === 'indoril') return true;
+    }
+  }
+  return false;
+}
+
 /** The 20% enemy-class ATTACK voice at the melee damage frame
  *  (EnemyAttack.cs:217-226), behind the CombatVoices setting.
- *  Returns { clip, pitchLift } or null. */
+ *  Returns { clip, pitchLift, mwVoice } or null. */
 export function enemyAttackVoice(f, rolls = Math.random) {
   if (!combatVoicesEnabled() || !f.entity?.isClass) return null;
   if (!dice100(ATTACK_VOICE_CHANCE, rolls())) return null;
-  return combatVoice({ race: foeVoiceRace(f, rolls), gender: foeVoiceGender(f), isAttack: true, rolls });
+  const race = foeVoiceRace(f, rolls);
+  const gender = foeVoiceGender(f);
+  const v = combatVoice({ race, gender, isAttack: true, rolls });
+  if (!v) return null;
+  return {
+    ...v,
+    mwVoice: {
+      kind: 'attack',
+      race,
+      gender,
+      isOrdinator: isOrdinatorFoe(f),
+      actorId: f.id ?? f.entity?.uid ?? null,
+    },
+  };
 }
 
 /** AUDIT-RR F18: EnemySounds.PlayCombatVoice(gender, isAttack = false, heavyDamage = true)
@@ -432,14 +459,37 @@ export function enemyHeavyPainVoice(f, rolls = Math.random) {
 
 /** The 40% enemy-class PAIN voice when the player's hit lands
  *  (WeaponManager.cs:597-607); heavyDamage = damage >= maxHealth/4.
- *  Returns { clip, pitchLift } or null. */
+ *  Returns { clip, pitchLift, mwVoice } or null. */
 export function enemyPainVoice(f, damage, rolls = Math.random) {
   if (!combatVoicesEnabled() || !f.entity?.isClass || damage <= 0) return null;
   if (!dice100(PAIN_VOICE_CHANCE, rolls())) return null;
-  return combatVoice({
-    race: foeVoiceRace(f, rolls), gender: foeVoiceGender(f), isAttack: false,
+  const race = foeVoiceRace(f, rolls);
+  const gender = foeVoiceGender(f);
+  const v = combatVoice({
+    race, gender, isAttack: false,
     heavyDamage: isHeavyDamage(damage, f.entity.maxHealth ?? 0), rolls,
   });
+  if (!v) return null;
+  return {
+    ...v,
+    mwVoice: {
+      kind: 'hit',
+      race,
+      gender,
+      isOrdinator: isOrdinatorFoe(f),
+      actorId: f.id ?? f.entity?.uid ?? null,
+    },
+  };
+}
+
+/** Play an enemy attack/pain voice through Morrowind Vo/ when warm & enabled, falling back cleanly to classic. */
+export function playEnemyVoiceClip(audio, voice, pos, volume = 1, opts = {}) {
+  if (!voice || !(voice.clip >= 0)) return null;
+  if (voice.mwVoice && tryPlayMwVoice(audio, voice.mwVoice, pos, volume, opts)) {
+    return voice.clip;
+  }
+  audio?.play3d?.(voice.clip, pos, volume, { ...opts, pitch: 1 + (voice.pitchLift ?? 0) });
+  return voice.clip;
 }
 
 /** RacialOverrideEffect.SuppressOptionalCombatVoices
@@ -608,8 +658,13 @@ export function tickEnemySound(source, feet, playerFeet, dt, { audio = null, col
 export function playEnemyClip(audio, out, feet, hearing = 1, scale = 1) {
   if (!out || out.clip == null) return null;
   if (!(scale > 0)) return null;   // COMPANION-VOL: a muted call is never played (no 0-gain voice taken from the pool)
-  audio?.play3d?.(out.clip, [feet[0], feet[1] + 1, feet[2]], out.volume * monsterVolume() * scale,   // MONSTER-VOL; COMPANION-VOL: `scale`
-    { maxDistance: ATTRACT_RADIUS * hearing, distanceModel: 'linear' });
+  const pos = [feet[0], feet[1] + 1, feet[2]];
+  const vol = out.volume * monsterVolume() * scale;
+  const opts = { maxDistance: ATTRACT_RADIUS * hearing, distanceModel: 'linear' };
+  if (out.mobileType != null && out.kind && tryPlayMwCreatureSound(audio, out.mobileType, out.kind, pos, vol, opts)) {
+    return out.clip;
+  }
+  audio?.play3d?.(out.clip, pos, vol, opts);   // MONSTER-VOL; COMPANION-VOL: `scale`
   return out.clip;
 }
 
@@ -707,7 +762,7 @@ export function applyDamageToNonPlayer(attacker, target, {
     // :353-363 - the 40% pain voice, class targets only, the
     // Knight_CityWatch id forced male (enemyPainVoice IS that law)
     const v = enemyPainVoice(target, damage, rolls);
-    if (v && v.clip >= 0) audio?.play3d?.(v.clip, mid, 1, { maxDistance: 16 });
+    if (v && v.clip >= 0) playEnemyVoiceClip(audio, v, mid, 1, { maxDistance: 16 });
   } else {
     // :366-375 - the miss/parry fork. The MISS rings at the ATTACKER
     // (`sounds`, its own component); the PARRY at the target.

@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Нордська кольчуга
 mwgear.style.stalhrim,Сталгримовий
 mwgear.style.imperial,Імперський
 mwgear.style.nordic,Нордський
+settings.sec.morrowindAudio,Зі звуком Morrowind
+features.mwCreatureSounds.title,Звуки істот Morrowind
+features.mwCreatureSounds.note,"За наявності даних Morrowind замінює ревіння, гарчання та звуки атак відповідних монстрів на аудіо істот із Morrowind."
+features.mwSfx.title,Ефекти заклинань та інтерфейсу Morrowind
+features.mwSfx.note,"За наявності даних Morrowind замінює звуки чаклування й влучання заклинань, книг, золота, дверей і предметів на ефекти з Morrowind."
+features.mwVoices.title,Голоси NPC та бою Morrowind
+features.mwVoices.note,За наявності даних Morrowind замінює бойові вигуки ворогів і додає расові привітання NPC та голоси Ординаторів.

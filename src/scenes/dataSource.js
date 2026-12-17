@@ -1009,7 +1009,8 @@ function mediaCountsOf(names) {
   for (const n of names ?? []) {
     const p = String(n ?? '').replace(/\\/g, '/').toLowerCase();
     if (!isMwLazyMediaKey(p)) continue;
-    if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music++;
+    if (p.startsWith('sound/')) sounds++;
+    else if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music++;
     else sounds++;
   }
   return { sounds, music };
@@ -1028,7 +1029,8 @@ export async function listMorrowindMedia() {
   for (const n of names) {
     const p = String(n ?? '').replace(/\\/g, '/').toLowerCase();
     if (!isMwLazyMediaKey(p)) continue;
-    if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music.push(p);
+    if (p.startsWith('sound/')) sounds.push(p);
+    else if (p.startsWith('music/') || MW_MEDIA_EXT.test(p)) music.push(p);
     else sounds.push(p);
   }
   sounds.sort();
@@ -1101,6 +1103,9 @@ export async function registerMorrowindData() {
   _mwFingerprint = print;
   _mwMediaCounts = mediaCountsOf(names);
   _mwCount = next;
+  if (next > 0 || _mwMediaCounts.sounds > 0) {
+    import('../systems/mwAudio.js').then((m) => m.warmMwAudioIndex()).catch(() => {});
+  }
   return _mwCount;
 }
 

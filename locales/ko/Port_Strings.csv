@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,노드 메일
 mwgear.style.stalhrim,스탈림
 mwgear.style.imperial,제국
 mwgear.style.nordic,노드
+settings.sec.morrowindAudio,Morrowind 오디오 사용
+features.mwCreatureSounds.title,Morrowind 생물 사운드
+features.mwCreatureSounds.note,"Morrowind 데이터가 있으면 일치하는 괴물의 포효, 으르렁거림, 공격 소리를 Morrowind 생물 오디오로 대체합니다."
+features.mwSfx.title,Morrowind 마법 및 UI 효과음
+features.mwSfx.note,"Morrowind 데이터가 있으면 주문 시전·적중, 책, 금화, 문, 아이템 소리를 Morrowind 효과음으로 대체합니다."
+features.mwVoices.title,Morrowind NPC 및 전투 음성
+features.mwVoices.note,Morrowind 데이터가 있으면 적의 전투 함성을 대체하고 종족별 NPC 인사와 오디네이터 음성을 추가합니다.

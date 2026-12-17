@@ -437,6 +437,11 @@ export const CATEGORIES = Object.freeze([
       'Enhancements/CombatVoices',
       'card:nightSounds',
     ]),
+    sec('morrowindAudio', () => t('settings.sec.morrowindAudio', 'With Morrowind audio'), [
+      'feat:mw-creature-sounds',
+      'feat:mw-sfx',
+      'feat:mw-voices',
+    ]),
   ]),
   tab('controls', 'Controls', [
     sec('look', 'Mouse & looking', [

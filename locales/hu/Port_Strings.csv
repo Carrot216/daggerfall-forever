@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nord láncvért
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Birodalmi
 mwgear.style.nordic,Nord
+settings.sec.morrowindAudio,Morrowind hanggal
+features.mwCreatureSounds.title,Morrowind lényhangok
+features.mwCreatureSounds.note,"Morrowind-adatokkal lecseréli az illeszkedő szörnyek üvöltését, morgását és támadáshangjait a Morrowind lényhangjaira."
+features.mwSfx.title,Morrowind varázslat- és felülethangok
+features.mwSfx.note,"Morrowind-adatokkal lecseréli a varázslatok, találatok, könyvek, arany, ajtók és tárgyak hangjait Morrowind hangeffektekre."
+features.mwVoices.title,Morrowind NPC- és harci hangok
+features.mwVoices.note,"Morrowind-adatokkal lecseréli az ellenségek harci kiáltásait, és faji NPC-köszönéseket valamint Ordinátor hangokat ad hozzá."

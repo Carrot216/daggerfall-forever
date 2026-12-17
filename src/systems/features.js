@@ -1986,6 +1986,34 @@ export const FEATURES = Object.freeze([
       ]),
     }),
   }),
+  // Stage 6: Morrowind Audio Layer (Creature Sounds, Spell/UI SFX, Combat & NPC Voices)
+  Object.freeze({
+    id: 'mw-creature-sounds',
+    group: 'sound',
+    get title() { return t('features.mwCreatureSounds.title', 'Morrowind Creature Sounds'); },
+    get note() { return t('features.mwCreatureSounds.note', 'With Morrowind data, replace matching monster roars, growls, and attack sounds with Morrowind creature audio.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'mwCreatureSounds', initial: true, online: 'player' }),
+  }),
+  Object.freeze({
+    id: 'mw-sfx',
+    group: 'sound',
+    get title() { return t('features.mwSfx.title', 'Morrowind Spell & UI SFX'); },
+    get note() { return t('features.mwSfx.note', 'With Morrowind data, replace spell casts, impacts, book, gold, door, and item sounds with Morrowind sound effects.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'mwSfx', initial: true, online: 'player' }),
+  }),
+  Object.freeze({
+    id: 'mw-voices',
+    group: 'sound',
+    get title() { return t('features.mwVoices.title', 'Morrowind NPC & Combat Voices'); },
+    get note() { return t('features.mwVoices.note', 'With Morrowind data, replace enemy combat cries and add racial NPC greetings and Ordinator voices.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'mwVoices', initial: true, online: 'player' }),
+  }),
   // MW-FOE-BODIES: Mobs & Foes in Morrowind bodies
   Object.freeze({
     id: 'mw-foe-bodies',
