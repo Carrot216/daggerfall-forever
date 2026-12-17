@@ -345,9 +345,21 @@ export function inventoryBodyOn() {
   return playerTp3dOn();
 }
 
-/** Are Morrowind 3D item icons wanted - the enhanced skin, Morrowind data attached, and the toggle not false? */
+/** Supported Morrowind item icon modes (`feat:mw-item-icons`). */
+export const MW_ITEM_ICON_MODES = Object.freeze(['off', '3d-equip', '3d-all', '2d']);
+
+/** Active Morrowind item icon mode, or `'off'` when disabled/unavailable. */
+export function itemIconMode() {
+  if (!isEnhanced() || morrowindDataCount() <= 0) return 'off';
+  const raw = getPref('mwItemIcons');
+  if (raw === true) return '3d-all';
+  if (raw === false || raw === undefined || raw === null) return 'off';
+  return MW_ITEM_ICON_MODES.includes(raw) ? raw : 'off';
+}
+
+/** Are Morrowind item icons wanted - the enhanced skin, Morrowind data attached, and the mode not `'off'`? */
 export function itemIconsOn() {
-  return isEnhanced() && morrowindDataCount() > 0 && getPref('mwItemIcons') !== false;
+  return itemIconMode() !== 'off';
 }
 
 /** Whether the Morrowind Artifact Models setting is enabled (independent of whether archives are attached). */

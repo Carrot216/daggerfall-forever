@@ -907,10 +907,11 @@ export const weaponAttachBone = (type) => WEAPON_ATTACH_BONE[type] ?? DEFAULT_WE
  * weapon type and this arc has already died of plausible.
  */
 function readWeapon(bytes, rec) {
-  const e = { id: '', model: '', name: '', type: MW_WEAPON_TYPE.None, enchanted: false, speed: 1 };
+  const e = { id: '', model: '', icon: '', name: '', type: MW_WEAPON_TYPE.None, enchanted: false, speed: 1 };
   for (const sub of subrecords(bytes, rec)) {
     if (sub.name === 'NAME') e.id = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'MODL') e.model = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'ITEX') e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
     else if (sub.name === 'FNAM') e.name = zstr(bytes, sub.start, sub.len);
     else if (sub.name === 'ENAM') e.enchanted = true;
     else if (sub.name === 'WPDT') {
@@ -992,10 +993,11 @@ export function weaponRecords(bytes) {
 export const MW_LIGHT_CARRY = 0x2;
 export const MW_LIGHT_FIRE = 0x10;
 function readLight(bytes, rec) {
-  const e = { id: '', model: '', name: '', carry: false, fire: false, flags: 0 };
+  const e = { id: '', model: '', icon: '', name: '', carry: false, fire: false, flags: 0 };
   for (const sub of subrecords(bytes, rec)) {
     if (sub.name === 'NAME') e.id = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'MODL') e.model = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'ITEX') e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
     else if (sub.name === 'FNAM') e.name = zstr(bytes, sub.start, sub.len);
     else if (sub.name === 'LHDT') {
       if (sub.len < 24) continue;   // refused, not read past
@@ -1202,10 +1204,11 @@ function readPartRef(bytes, sub, e, kind) {
  *  references are the same INDX/BNAM/CNAM list armor carries, and
  *  MODL is the ground mesh here too. */
 function readClothing(bytes, rec) {
-  const e = { id: '', model: '', name: '', type: -1, enchanted: false, parts: [] };
+  const e = { id: '', model: '', icon: '', name: '', type: -1, enchanted: false, parts: [] };
   for (const sub of subrecords(bytes, rec)) {
     if (sub.name === 'NAME') e.id = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'MODL') e.model = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'ITEX') e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
     else if (sub.name === 'FNAM') e.name = zstr(bytes, sub.start, sub.len);
     else if (sub.name === 'ENAM') e.enchanted = true;
     else if (sub.name === 'CTDT') {
@@ -1256,10 +1259,11 @@ export function raceBeastFlag(bytes, raceId) {
  *  is a guess waiting for its own MW-D22 (the byte-eight lesson, one
  *  screen up). mwItemMap resolves DF armor against these by token. */
 function readArmor(bytes, rec) {
-  const e = { id: '', model: '', name: '', enchanted: false, parts: [] };
+  const e = { id: '', model: '', icon: '', name: '', enchanted: false, parts: [] };
   for (const sub of subrecords(bytes, rec)) {
     if (sub.name === 'NAME') e.id = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'MODL') e.model = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'ITEX') e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
     else if (sub.name === 'FNAM') e.name = zstr(bytes, sub.start, sub.len);
     else if (sub.name === 'ENAM') e.enchanted = true;
     else readPartRef(bytes, sub, e, 'ARMO');   // MW-D29: the worn half
@@ -1330,7 +1334,41 @@ export const ARM_GMST_IDS = Object.freeze([GMST_SNEAK_DELTA]);
 /** MW-LOAD: the SHAPE of extractArmRecords' answer. Bumped whenever a
  *  reader above changes what it returns, so a derived set written by
  *  an older build is refused and re-extracted rather than read wrong. */
-export const ARM_RECORDS_VERSION = 7;   // Stage 2: + MGEF ITEX icon & CSND/BSND/HSND/ASND sounds; MWNPC14: + BODY vampire flag
+export const ITEM_RECORD_TYPES = Object.freeze(['ALCH', 'INGR', 'MISC', 'APPA', 'LOCK', 'PROB', 'BOOK']);
+
+/** Stage 3: Non-equipment ESM item records (ALCH, INGR, MISC, APPA, LOCK, PROB, BOOK) for 3D and 2D icons. */
+function readMiscItem(bytes, rec) {
+  const e = { kind: rec.type, id: '', model: '', icon: '' };
+  let scroll = false;
+  let appaType = -1;
+  for (const sub of subrecords(bytes, rec)) {
+    if (sub.name === 'NAME') e.id = zstr(bytes, sub.start, sub.len).toLowerCase();
+    else if (sub.name === 'MODL') e.model = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'ITEX' || (rec.type === 'ALCH' && sub.name === 'TEXT')) {
+      e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    } else if (rec.type === 'BOOK' && sub.name === 'BKDT' && sub.len >= 20) {
+      if (new DataView(bytes.buffer, bytes.byteOffset + sub.start, 20).getInt32(8, true) !== 0) scroll = true;
+    } else if (rec.type === 'APPA' && sub.name === 'AADT' && sub.len >= 16) {
+      appaType = new DataView(bytes.buffer, bytes.byteOffset + sub.start, 16).getInt32(0, true);
+    }
+  }
+  if (!e.id || (!e.model && !e.icon)) return null;
+  if (scroll) e.scroll = true;
+  if (appaType >= 0) e.appaType = appaType;
+  return e;
+}
+
+export function itemRecords(bytes) {
+  const out = [];
+  for (const rec of walkEsm(bytes)) {
+    if (!ITEM_RECORD_TYPES.includes(rec.type)) continue;
+    const e = readMiscItem(bytes, rec);
+    if (e) out.push(e);
+  }
+  return out;
+}
+
+export const ARM_RECORDS_VERSION = 8;   // Stage 3: + ITEX icons & non-equipment items (ALCH/INGR/MISC/APPA/LOCK/PROB/BOOK)
 
 /**
  * MW-LOAD: EVERY record the arm build reads, in ONE pass of the master.
@@ -1352,7 +1390,7 @@ export const ARM_RECORDS_VERSION = 7;   // Stage 2: + MGEF ITEX icon & CSND/BSND
  */
 export function extractArmRecords(bytes, { gmst = ARM_GMST_IDS } = {}) {
   const want = new Set(gmst.map((id) => String(id).toLowerCase()));
-  const out = { version: ARM_RECORDS_VERSION, parts: [], races: [], armors: [], clothes: [], weapons: [], lights: [], magicEffects: [], statics: [], creatures: [], gmst: {} };
+  const out = { version: ARM_RECORDS_VERSION, parts: [], races: [], armors: [], clothes: [], weapons: [], lights: [], items: [], magicEffects: [], statics: [], creatures: [], gmst: {} };
   const races = new Map();
   const statics = new Map();   // MW-SPELLFX1: every STAT, until the file's MGEFs have said which they name
   for (const rec of walkEsm(bytes)) {
@@ -1364,6 +1402,13 @@ export function extractArmRecords(bytes, { gmst = ARM_GMST_IDS } = {}) {
       case 'WEAP': { const e = readWeapon(bytes, rec); if (e) out.weapons.push(e); break; }
       case 'CREA': { const e = readCreature(bytes, rec); if (e) out.creatures.push(e); break; }   // MWNPC9
       case 'LIGH': { const e = readLight(bytes, rec); if (e) out.lights.push(e); break; }   // MW-D51
+      case 'ALCH':
+      case 'INGR':
+      case 'MISC':
+      case 'APPA':
+      case 'LOCK':
+      case 'PROB':
+      case 'BOOK': { const e = readMiscItem(bytes, rec); if (e) out.items.push(e); break; }   // Stage 3
       case 'MGEF': { const e = readMagicEffect(bytes, rec); if (e) out.magicEffects.push(e); break; }   // MW-SPELLFX1
       case 'STAT': { const e = readStatic(bytes, rec); if (e) statics.set(e.id, e); break; }   // MW-SPELLFX1
       case 'GMST': {
@@ -1384,7 +1429,7 @@ export function extractArmRecords(bytes, { gmst = ARM_GMST_IDS } = {}) {
  *  a torn one, answers false and is re-extracted. */
 export function isArmRecords(r) {
   return !!r && typeof r === 'object' && r.version === ARM_RECORDS_VERSION
-    && ['parts', 'races', 'armors', 'clothes', 'weapons', 'lights', 'magicEffects', 'statics', 'creatures'].every((k) => Array.isArray(r[k]))
+    && ['parts', 'races', 'armors', 'clothes', 'weapons', 'lights', 'items', 'magicEffects', 'statics', 'creatures'].every((k) => Array.isArray(r[k]))
     && !!r.gmst && typeof r.gmst === 'object';
 }
 

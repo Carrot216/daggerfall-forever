@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { playerFp3dOn, playerTp3dOn, playerBodyOn, inventoryBodyOn, itemIconsOn } from '../../src/characters/npcBodies.js';
+import { playerFp3dOn, playerTp3dOn, playerBodyOn, inventoryBodyOn, itemIconsOn, itemIconMode } from '../../src/characters/npcBodies.js';
 import { setPref, getPref, PREF_DEFAULTS, loadPrefs, _resetForTests } from '../../src/systems/uiPrefs.js';
 import { modelIconUrl } from '../../src/ui/item/itemIconUrl.js';
 import { mwCanThirdPerson, eotbLane } from '../../src/player/mwView.js';
@@ -111,24 +111,52 @@ test('mwInventoryBody setting: follow tracks TP (not FP), 3d and paperdoll stay 
   }
 });
 
-test('mwItemIcons toggle: 3D item icons switch on and off live', () => {
+test('mwItemIcons 4-tier setting: switches between off / 3d-equip / 3d-all / 2d live and migrates legacy booleans', () => {
   const origIcons = getPref('mwItemIcons');
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const backing = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    writable: true,
+    value: {
+      getItem: (k) => (backing.has(k) ? backing.get(k) : null),
+      setItem: (k, v) => backing.set(k, String(v)),
+      removeItem: (k) => backing.delete(k),
+    },
+  });
   try {
-    setPref('mwItemIcons', true);
-    assert.equal(getPref('mwItemIcons'), true);
+    assert.equal(PREF_DEFAULTS.mwItemIcons, 'off');
+    for (const mode of ['off', '3d-equip', '3d-all', '2d']) {
+      setPref('mwItemIcons', mode);
+      assert.equal(getPref('mwItemIcons'), mode);
+    }
 
-    setPref('mwItemIcons', false);
-    assert.equal(getPref('mwItemIcons'), false);
-    assert.equal(itemIconsOn(), false, 'itemIconsOn is false when mwItemIcons pref is false');
+    setPref('mwItemIcons', 'off');
+    assert.equal(itemIconMode(), 'off');
+    assert.equal(itemIconsOn(), false, 'itemIconsOn is false when mwItemIcons pref is off');
 
     // modelIconUrl must immediately return null when toggle is off
     const fakeArm = { itemIcon: () => ({ width: 32, height: 32, data: new Uint8ClampedArray(32 * 32 * 4) }) };
     const fakeItem = { templateIndex: 1, group: 'Weapons' };
     assert.equal(modelIconUrl(fakeItem, 32, fakeArm), null, 'modelIconUrl returns null when mwItemIcons is off');
 
-    setPref('mwItemIcons', true);
-    assert.equal(getPref('mwItemIcons'), true);
+    // Legacy boolean migration on loadPrefs()
+    const load = (blob) => {
+      backing.set('dagger.ui.v1', JSON.stringify(blob));
+      _resetForTests();
+      loadPrefs();
+    };
+    load({ mwItemIcons: true });
+    assert.equal(getPref('mwItemIcons'), '3d-all');
+    load({ mwItemIcons: false });
+    assert.equal(getPref('mwItemIcons'), 'off');
+    load({ mwItemIcons: 'invalid_tier' });
+    assert.equal(getPref('mwItemIcons'), 'off');
   } finally {
+    if (prevDesc) Object.defineProperty(globalThis, 'localStorage', prevDesc);
+    else delete globalThis.localStorage;
+    _resetForTests();
+    loadPrefs();
     setPref('mwItemIcons', origIcons);
   }
 });

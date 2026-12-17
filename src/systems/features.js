@@ -1912,15 +1912,27 @@ export const FEATURES = Object.freeze([
         tier('paperdoll', () => t('features.mwInventoryBody.paperdoll', 'Always Paperdoll')),
       ]) }),
   }),
-  // MW-ITEM-ICONS: 3D rendered item icons in inventory and quickslots
+  // MW-ITEM-ICONS: 4-mode Morrowind item icons (Off / 3D Gear / 3D All / 2D Painted)
   Object.freeze({
     id: 'mw-item-icons',
     group: 'world',
     get title() { return t('features.mwItemIcons.title', 'Morrowind Item Icons'); },
-    get note() { return t('features.mwItemIcons.note', 'With Morrowind data, items in your inventory and quickslots are shown as rendered 3D ground meshes. Off shows classic 2D item sprites.'); },
+    get note() { return t('features.mwItemIcons.note', "With Morrowind data, choose how inventory and quickslot item icons appear: classic sprites (Off), 3D gear meshes (3D Gear), 3D meshes for all mapped items (3D All), or Morrowind's painted 2D icons (2D Painted)."); },
     get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
     kinds: Object.freeze(['enhanced']),
-    control: Object.freeze({ store: 'prefs', key: 'mwItemIcons', initial: false, online: 'player' }),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'mwItemIcons',
+      initial: 'off',
+      classic: 'off',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('off', OFF),
+        tier('3d-equip', () => t('features.mwItemIcons.3dEquip', '3D Gear')),
+        tier('3d-all', () => t('features.mwItemIcons.3dAll', '3D All')),
+        tier('2d', () => t('features.mwItemIcons.2d', '2D Painted')),
+      ]),
+    }),
   }),
   // MW-ARTIFACT-MODELS: Unique Morrowind 3D models & icons for iconic artifacts
   Object.freeze({
