@@ -14,7 +14,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   extractArmRecords, isArmRecords, ARM_RECORDS_VERSION, ARM_GMST_IDS, GMST_SNEAK_DELTA,
-  bodyParts, raceRecords, armorRecords, clothingRecords, weaponRecords, lightRecords, gmstValue,
+  bodyParts, raceRecords, armorRecords, clothingRecords, weaponRecords, lightRecords, itemRecords, gmstValue,
   magicEffectRecords, vfxStaticRecords,   // MW-SPELLFX1
   creatureRecords, CREA_FLAG,   // MWNPC9
 } from '../../../src/formats/morrowind/mwFirstPerson.js';
@@ -85,6 +85,13 @@ const handBuilt = () => new Uint8Array([
   ...rec('STAT', [sub('NAME', z('VFX_Hands')), sub('MODL', [...enc('e'), 0x5c, ...z('magic_hands_std.nif')])]),
   ...rec('STAT', [sub('NAME', z('restore_glow')), sub('MODL', [...enc('e'), 0x5c, ...z('magic_hit_rst.nif')])]),
   ...rec('STAT', [sub('NAME', z('furn_chair_01')), sub('MODL', [...enc('f'), 0x5c, ...z('chair.nif')])]),   // furniture: not an effect's
+  ...rec('ALCH', [sub('NAME', z('p_restore_health_s')), sub('MODL', z('m\\misc_potion_standard_01.nif')), sub('TEXT', z('m\\tx_potion_standard_01.tga'))]),
+  ...rec('INGR', [sub('NAME', z('ingred_ruby_01')), sub('MODL', z('n\\ingred_ruby_01.nif')), sub('ITEX', z('n\\tx_ruby.tga'))]),
+  ...rec('MISC', [sub('NAME', z('Gold_001')), sub('MODL', z('m\\gold_001.nif')), sub('ITEX', z('m\\tx_gold_001.tga'))]),
+  ...rec('APPA', [sub('NAME', z('apparatus_a_mortar_01')), sub('MODL', z('m\\misc_mortarpestle_01.nif')), sub('ITEX', z('m\\tx_mortarpestle_01.tga')), sub('AADT', [...u32(0), ...new Array(12).fill(0)])]),
+  ...rec('LOCK', [sub('NAME', z('pick_apprentice_01')), sub('MODL', z('m\\pick_apprentice_01.nif')), sub('ITEX', z('m\\tx_pick_a_01.tga'))]),
+  ...rec('BOOK', [sub('NAME', z('book_01')), sub('MODL', z('m\\text_octavo_01.nif')), sub('ITEX', z('m\\tx_book_01.tga')), sub('TEXT', z('<BR>ignored')), sub('BKDT', [...new Array(8).fill(0), ...u32(0), ...new Array(8).fill(0)])]),
+  ...rec('BOOK', [sub('NAME', z('scroll_01')), sub('MODL', z('m\\text_scroll_01.nif')), sub('ITEX', z('m\\tx_scroll_01.tga')), sub('BKDT', [...new Array(8).fill(0), ...u32(1), ...new Array(8).fill(0)])]),
   ...rec('LAND', [sub('DATA', [1, 2, 3])]),   // a kind nobody asks about
 ]);
 
@@ -96,6 +103,7 @@ const sixWays = (bytes) => ({
   clothes: clothingRecords(bytes),
   weapons: weaponRecords(bytes),
   lights: lightRecords(bytes),   // MW-D51
+  items: itemRecords(bytes),   // Stage 3
   magicEffects: magicEffectRecords(bytes),   // MW-SPELLFX1
   statics: vfxStaticRecords(bytes),   // MW-SPELLFX1
   creatures: creatureRecords(bytes),   // MWNPC9
@@ -153,7 +161,7 @@ test('MW-LOAD: the answer survives JSON whole, and the envelope is refused when 
   const empty = extractArmRecords(new Uint8Array([...rec('TES3', [sub('HEDR', new Array(300).fill(0))])]));
   assert.ok(isArmRecords(empty));
   // PIN MOVED (MWNPC9, bible/04-Characters/Morrowind-NPCs.md section 14): the shape carries the creatures (v5)
-  assert.deepEqual(empty, { version: ARM_RECORDS_VERSION, parts: [], races: [], armors: [], clothes: [], weapons: [], lights: [], magicEffects: [], statics: [], creatures: [], gmst: {} });
+  assert.deepEqual(empty, { version: ARM_RECORDS_VERSION, parts: [], races: [], armors: [], clothes: [], weapons: [], lights: [], items: [], magicEffects: [], statics: [], creatures: [], gmst: {} });
   assert.equal(isArmRecords({ ...back, creatures: undefined }), false, 'MWNPC9: a set from before the creatures (v4) is not this shape - and its version says so first');
   assert.equal(isArmRecords({ ...back, version: 4 }), false, 'MWNPC9: the version moved past it');
   assert.equal(isArmRecords({ ...back, magicEffects: undefined }), false, 'MW-SPELLFX1: a set from before the magic effects (v3) is not this shape - and its version says so first');

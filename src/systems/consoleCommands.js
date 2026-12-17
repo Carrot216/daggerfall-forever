@@ -1415,6 +1415,7 @@ export function findItemTemplate(query) {
 
 const TEMPLATE_TO_GROUP = new Map();
 for (const [groupName, indices] of Object.entries(GROUP_TEMPLATE_INDICES || {})) {
+  if (groupName === 'Deeds') continue; // Legacy 0..2 deed enum collides with Gems (0: Ruby, 1: Emerald, 2: Sapphire)
   for (const idx of indices) {
     TEMPLATE_TO_GROUP.set(idx, groupName);
   }

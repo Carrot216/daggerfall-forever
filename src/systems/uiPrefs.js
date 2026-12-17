@@ -428,6 +428,19 @@ export function loadPrefs() {
         }
         if (_prefs.mwPlayerFp !== '2d' && _prefs.mwPlayerFp !== '3d') _prefs.mwPlayerFp = PREF_DEFAULTS.mwPlayerFp;
         if (_prefs.mwPlayerTp !== '2d' && _prefs.mwPlayerTp !== '3d') _prefs.mwPlayerTp = PREF_DEFAULTS.mwPlayerTp;
+        // Stage 3: Migrate legacy mwItemIcons boolean to 4-tier string ('off' | '3d-equip' | '3d-all' | '2d').
+        if (typeof _prefs.mwItemIcons === 'boolean') {
+          _prefs.mwItemIcons = _prefs.mwItemIcons ? '3d-all' : 'off';
+          migratedLegacy = true;
+        } else if (
+          _prefs.mwItemIcons !== 'off' &&
+          _prefs.mwItemIcons !== '3d-equip' &&
+          _prefs.mwItemIcons !== '3d-all' &&
+          _prefs.mwItemIcons !== '2d'
+        ) {
+          _prefs.mwItemIcons = PREF_DEFAULTS.mwItemIcons;
+          migratedLegacy = true;
+        }
         if (migratedLegacy) savePrefs();
       }
     }

@@ -20,17 +20,18 @@
 // is turned into a PNG once however many times it is asked for.
 // MEM-AUDIT (2026-10-23): weakly - the rig's cache lets its ImageData go at a data generation or a new size, and an
 // entry its key outlived held the pixels and their PNG for the page's life
-import { itemIconsOn, artifactModelsPrefOn } from '../../characters/npcBodies.js';
+import { itemIconMode, artifactModelsPrefOn } from '../../characters/npcBodies.js';
 import { mwArtifactKeyOf } from '../../formats/morrowind/mwArtifactMap.js';
 
 const _iconUrls = new WeakMap();
 
 export function modelIconUrl(item, size, armMod) {
-  if (!itemIconsOn() || !armMod || typeof armMod.itemIcon !== 'function' || !item) return null;
+  const mode = itemIconMode();
+  if (mode === 'off' || !armMod || typeof armMod.itemIcon !== 'function' || !item) return null;
   if ((item.esArtifact || item.artifact === true) && (!artifactModelsPrefOn() || !mwArtifactKeyOf(item))) return null;
   let img = null;
   try {
-    img = armMod.itemIcon(item, { size });
+    img = armMod.itemIcon(item, { size, mode });
   } catch {
     img = null;
   }
