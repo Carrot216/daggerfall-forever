@@ -124,6 +124,16 @@ An independent optional anti-abuse toggle (**Settings → Combat → Rules & arm
 * **Pause & Interruption:** Opening the pause menu freezes the timer without advancing it. Re-opening the inventory, hard stagger, knockdown, paralysis, or death cancels the channel without consuming the item.
 * **Exemptions:** Usage outside combat, `Elixir of Unlife`, Elder Scrolls Relics (`The White Phial`, `Bittercup`, `Everflow Ewer`, `Flask of Lillandril`), and quest items remain instant.
 
+### Tactical Spellcasting
+
+A player-only casting pace selector (**Settings → Combat → Rules & armour → Tactical spellcasting**, `Standard` by default, enemies unaffected):
+
+* **4 Pace Modes:** `Classic DFU` (`0.20s` release, `0.28s` hand drop, no recovery cooldown, ignores Speed/cast-speed mods), `Standard` (DFF default click-cast), `Tactical (Light)`, and `Tactical (Hard)`.
+* **Hold-to-Cast & HUD Bar (Always Active in Tactical Modes):** Both in and out of combat, casting requires holding the cast button (`LMB`/`RMB`, hotbar slot, or `RecastSpell`) while a zero-art progress bar and procedural elemental pixel glyph fill beneath the crosshair. Releasing early cancels the cast without spending Magicka and keeps the spell readied.
+* **Dynamic Cast Time Formula:** Scales with the spell's dominant magic school skill, that school's canonical governing attribute (`Willpower` for the 6 classic schools, `Intelligence` for Conjuration, `Endurance` for Blood Magic), base spell cost (`baseSp`), and `castSpeed` modifiers (loot affixes, racial/path/Firmament bonuses).
+* **`CasterOnly` & `ByTouch` Rules:** Self-targeted (`CasterOnly`) spells from the Spellbook arm in hand rather than firing on selection (free/scripted traps and enchanted `CastWhenUsed` items remain instant). `ByTouch` spells can be charged before closing in and check target range at `100%` without wasting Magicka if no target is in reach.
+* **Movement & Clean Interrupts:** Slows on-foot movement while channeling (`0.80x` Light / `0.60x` Hard) with free camera look and no pushback from ordinary damage. Stagger, knockdown, paralysis, silence, climbing, opening UI/pause, or pressing Active Block cleanly interrupts the cast without spending Magicka.
+
 ---
 
 ## Balance Console Commands
@@ -138,5 +148,6 @@ An independent optional anti-abuse toggle (**Settings → Combat → Rules & arm
 | `testtrait` | `testtrait <trait> [mob]` | Spawn an elite foe with a specific `BOSS_TRAITS` trait. |
 | `give_stat_gear` | `give_stat_gear [kit \| <attribute> [1..15]]` | Grant a 10-piece Stat Overcap QA Kit or a single stat ring. |
 | `tactical_drink` | `tactical_drink [on\|off\|status\|kit]` | Toggle or inspect Real-time combat consumables, or grant a full QA consumables kit. |
+| `tactical_cast` | `tactical_cast [status\|mode <dfu\|standard\|light\|hard>\|set <k> <v>\|calc\|dump\|reset]` | Inspect, switch, dry-run spellbook cast times, or live-tune Tactical Spellcasting parameters. |
 | `addpotion` | `addpotion <name\|list> [count]` | List or add any standard alchemy potion by recipe name. |
 | `encounter` | `encounter [random\|wild\|camp\|merchant\|adv\|bandit\|plea\|nemesis\|checkpoint\|skirmish [EVT_ID]\|war\|naval]` | Trigger any Living Tamriel encounter in exterior world mode. |

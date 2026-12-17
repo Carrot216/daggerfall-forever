@@ -62,6 +62,7 @@ This is the complete reference for all console commands currently implemented in
 | `combat_block` | - | `combat_block [on\|off\|status]` | Toggles or inspects Active block & parry and active shield/weapon profile. |
 | `combat_mouse` | - | `combat_mouse [modern\|classic\|status]` | Toggles or inspects Modern mouse combat (`LMB=Swing, RMB=Block/Parry, E=Interact`). |
 | `tactical_drink` | `tactical_consume` | `tactical_drink [on\|off\|status\|kit]` | Toggles or inspects Real-time combat consumables; `kit` grants a full QA pack (potions, food, waterskin, bandages, Elixir of Unlife, The White Phial). |
+| `tactical_cast` | `tcast` | `tactical_cast [status\|mode <dfu\|standard\|light\|hard>\|set <k> <v> [light\|hard]\|calc [q]\|dump [light\|hard]\|reset [light\|hard]]` | Inspects, switches, dry-runs spellbook cast times, or live-tunes Tactical Spellcasting parameters. |
 | `combat_test` | - | `combat_test <hit\|crit\|kill\|armor\|cleave\|slowmo\|blood\|blood_left\|blood_right\|gore_kill\|lowhp\|killstreak\|riposte\|damage_left\|damage_right\|damage_back\|whoosh\|parry\|parry_icon\|block\|guardbreak\|shove\|reset>` | Triggers any live Combat Feel / Active Block / Camera Blood QA demo in-game. |
 | `encounter` | - | `encounter [random\|wild\|camp\|merchant\|adv\|bandit\|plea\|nemesis\|checkpoint\|skirmish [EVT_ID]\|war\|naval]` | Triggers a Living Tamriel encounter in exterior world mode (`skirmish` accepts an optional `EVT_ID`). |
 | `tcl` | `noclip` | `tcl` | Toggles collision (`noclip` + `fly`). |
