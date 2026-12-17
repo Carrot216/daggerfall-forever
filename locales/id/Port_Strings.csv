@@ -12788,3 +12788,7 @@ features.mwSfx.title,Efek Sihir & Antarmuka Morrowind
 features.mwSfx.note,"Dengan data Morrowind, mengganti suara mantra, tumbukan, buku, emas, pintu, dan barang dengan efek suara Morrowind."
 features.mwVoices.title,Suara NPC & Pertarungan Morrowind
 features.mwVoices.note,"Dengan data Morrowind, mengganti teriakan tempur musuh serta menambahkan sapaan NPC rasial dan suara Ordinator."
+features.mwMusic.title,Musik Morrowind
+features.mwMusic.note,"Dengan data Morrowind, memutar jalur suara Morrowind saat menjelajah, bertempur, dan momen khusus: Mati, hanya Morrowind, atau di seluruh Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Di mana saja

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Efeitos de magias e interface de Morrowind
 features.mwSfx.note,"Com dados de Morrowind, substitui sons de conjuração e impacto de magias, livros, ouro, portas e itens por efeitos sonoros de Morrowind."
 features.mwVoices.title,Vozes de NPCs e combate de Morrowind
 features.mwVoices.note,"Com dados de Morrowind, substitui gritos de combate inimigos e adiciona saudações raciais de NPCs e vozes de Ordinadores."
+features.mwMusic.title,Música de Morrowind
+features.mwMusic.note,"Com dados de Morrowind, reproduz a trilha sonora de Morrowind na exploração, combate e momentos especiais: Desligado, apenas em Morrowind ou em toda Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Em toda parte

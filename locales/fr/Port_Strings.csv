@@ -12788,3 +12788,7 @@ features.mwSfx.title,Effets sonores de sorts et d’interface de Morrowind
 features.mwSfx.note,"Avec les données de Morrowind, remplace les sons de sorts, d’impacts, de livres, d’or, de portes et d’objets par les effets de Morrowind."
 features.mwVoices.title,Voix de PNJ et de combat de Morrowind
 features.mwVoices.note,"Avec les données de Morrowind, remplace les cris de combat ennemis et ajoute les salutations raciales des PNJ et les voix d’Ordonnateurs."
+features.mwMusic.title,Musique de Morrowind
+features.mwMusic.note,"Avec les données de Morrowind, diffuse la bande-son de Morrowind pour l’exploration, le combat et les moments spéciaux : Désactivé, Morrowind seul ou partout en Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Partout

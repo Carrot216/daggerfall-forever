@@ -28,6 +28,7 @@ import { SunbabySkyRenderer } from '../render/sunbabySkyRenderer.js';   // SUNBA
 import { createAuroraHost, withAuroraLight } from './auroraHost.js';   // SKYRIM-AURORA: Skyrim's aurora over the lane's night sky, its light and its reflection
 import { QUALITY as CLOUD_QUALITY } from '../render/volumetricClouds.js';   // VC3: the clouds over the dome
 import { createCloudsArrival } from '../render/cloudsArrival.js';   // CLOUD-COMPILE: the clouds built once their programs are done
+import { tickMwMusicFrame } from '../systems/mwMusic.js';
 import { canopyWaterSky } from '../world/jungle/jungleCanopy.js';   // VALENWOOD-CANOPY: the sky the water mirrors under a closed canopy
 import { cloudsStateUnderMod, dynamicMoonState, dynamicMoonlight } from '../render/dynamicSkiesBridge.js';   // DS1/DS2: the mod's state in the port's shapes - the moons, the clouds, and the moons' own term (AUDIT 65 MC-3: the bridge's third export had no caller and this file carried its body inline)
 import { isEnhanced } from '../systems/uiSkin.js';
@@ -2499,6 +2500,7 @@ export function createMusicDirector({ fm = null, play = null, stop = null, playi
   // `null` means ask the setting; an explicit true/false is an
   // override, which is what the pins drive.
   const useFm = fm === null ? getBool('Audio', 'AlternateMusic') : fm;
+  const customPlay = play !== null;
   const manager = new SongManager({
     play: play ?? ((name) => music.playFrom([name], { gameDays: 0 })),
     stop: stop ?? (() => music.stop()),
@@ -2528,6 +2530,9 @@ export function createMusicDirector({ fm = null, play = null, stop = null, playi
       // observable at all.
       if (typeof window !== 'undefined') {
         window.__musicCtx = { environment, overlay: overlay !== null };
+      }
+      if (!customPlay && tickMwMusicFrame({ regionIndex: merged.regionIndex ?? null, inCombat: Boolean(merged.inCombat) })) {
+        return null;
       }
       return manager.update({
         environment,

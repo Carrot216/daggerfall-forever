@@ -12788,3 +12788,7 @@ features.mwSfx.title,Hiệu ứng phép & giao diện Morrowind
 features.mwSfx.note,"Khi có dữ liệu Morrowind, thay thế âm thanh thi triển và trúng phép, sách, vàng, cửa và vật phẩm bằng hiệu ứng của Morrowind."
 features.mwVoices.title,Giọng NPC & chiến đấu Morrowind
 features.mwVoices.note,"Khi có dữ liệu Morrowind, thay thế tiếng hô chiến đấu của kẻ địch và thêm lời chào theo chủng tộc của NPC cùng giọng Ordinator."
+features.mwMusic.title,Nhạc Morrowind
+features.mwMusic.note,"Khi có dữ liệu Morrowind, phát nhạc nền Morrowind khi khám phá, chiến đấu và khoảnh khắc đặc biệt: Tắt, chỉ tại Morrowind hoặc khắp Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Mọi nơi

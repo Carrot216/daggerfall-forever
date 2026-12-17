@@ -12788,3 +12788,7 @@ features.mwSfx.title,Efekty zaklęć i interfejsu z Morrowind
 features.mwSfx.note,"Z danymi Morrowind zastępuje dźwięki rzucania i trafień zaklęć, ksiąg, złota, drzwi i przedmiotów efektami z Morrowind."
 features.mwVoices.title,Głosy NPC i walki z Morrowind
 features.mwVoices.note,Z danymi Morrowind zastępuje okrzyki bojowe wrogów oraz dodaje rasowe powitania NPC i głosy Ordynatorów.
+features.mwMusic.title,Muzyka z Morrowind
+features.mwMusic.note,"Z danymi Morrowind odtwarza ścieżkę dźwiękową z Morrowind podczas eksploracji, walki i wyjątkowych chwil: Wył., tylko Morrowind lub wszędzie w Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Wszędzie

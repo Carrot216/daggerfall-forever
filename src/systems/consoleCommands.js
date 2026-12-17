@@ -6999,6 +6999,44 @@ registerCommand(
   },
 );
 
+registerCommand(
+  'mwmusic',
+  'Morrowind soundtrack control and diagnostics: status | next | explore | battle | special [title|death|triumph] | stop',
+  'mwmusic <status|next|explore|battle|special [kind]|stop>',
+  async (args = []) => {
+    const mwMusic = await import('./mwMusic.js');
+    await mwMusic.warmMwMusicIndex();
+    const sub = String(args[0] ?? 'status').toLowerCase();
+    if (sub === 'status') {
+      const s = mwMusic.mwMusicStatus();
+      return `Morrowind Music: mode=${s.mode}, active=${s.active}, playing=${s.playing}, cat=${s.category ?? 'none'}, track=${s.currentTrack ?? 'none'} | tracks=${s.counts.total} (Explore=${s.counts.explore}, Battle=${s.counts.battle}, Special=${s.counts.special}), failed=${s.failed}`;
+    }
+    if (sub === 'next') {
+      const ok = mwMusic.nextMwTrack();
+      const s = mwMusic.mwMusicStatus();
+      return ok ? `Switched Morrowind track (${s.category}): ${s.currentTrack}` : 'No Morrowind tracks available to play.';
+    }
+    if (sub === 'explore' || sub === 'battle') {
+      const ok = mwMusic.nextMwTrack(sub);
+      const s = mwMusic.mwMusicStatus();
+      return ok ? `Playing Morrowind ${sub} track: ${s.currentTrack}` : `No Morrowind ${sub} tracks available.`;
+    }
+    if (sub === 'special') {
+      const kind = String(args[1] ?? 'triumph').toLowerCase();
+      if (!['title', 'death', 'triumph'].includes(kind)) {
+        return 'Usage: mwmusic special <title|death|triumph>';
+      }
+      const ok = mwMusic.playMwSpecialTrack(/** @type {'title'|'death'|'triumph'} */ (kind), { regionIndex: playerEntity?.regionIndex ?? null });
+      return ok ? `Playing Morrowind special track: ${kind}` : `Morrowind special track "${kind}" unavailable or disabled in current mode.`;
+    }
+    if (sub === 'stop') {
+      mwMusic.stopMwMusic();
+      return 'Stopped Morrowind music.';
+    }
+    return 'Usage: mwmusic <status|next|explore|battle|special [title|death|triumph]|stop>';
+  },
+);
+
 /** THE PORT'S DOOR (the departure above). ConsoleUI.ToggleConsole
  *  refuses to open at all when `LypyL_GameConsole` is off (:51-53), so
  *  the seam answers the same way rather than running the command. */

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind魔法・UI効果音
 features.mwSfx.note,Morrowindデータがある場合、呪文詠唱・着弾・本・金貨・扉・アイテムの効果音をMorrowindのものに置き換えます。
 features.mwVoices.title,Morrowind NPC・戦闘ボイス
 features.mwVoices.note,Morrowindデータがある場合、敵の戦闘時の掛け声を置き換え、種族別のNPC挨拶やオーディネーターの音声を追加します。
+features.mwMusic.title,Morrowind BGM
+features.mwMusic.note,Morrowindデータがある場合、探索・戦闘・特別な場面でMorrowindのサウンドトラックを再生します：オフ、Morrowind地域のみ、またはタムリエル全域。
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,全域

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind-Zauber- & UI-Effekte
 features.mwSfx.note,"Ersetzt mit Morrowind-Daten Zauberwirk-, Treffer-, Buch-, Gold-, Tür- und Gegenstandsgeräusche durch Morrowind-Soundeffekte."
 features.mwVoices.title,Morrowind-NSC- & Kampfstimmen
 features.mwVoices.note,Ersetzt mit Morrowind-Daten feindliche Kampfschreie und fügt rassenspezifische NSC-Begrüßungen sowie Ordinatoren-Stimmen hinzu.
+features.mwMusic.title,Morrowind-Musik
+features.mwMusic.note,"Streamt mit Morrowind-Daten den Morrowind-Soundtrack für Erkundung, Kampf und besondere Momente: Aus, nur in Morrowind oder überall in Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Überall

@@ -5400,6 +5400,8 @@ export async function bootExterior(canvas, renderer, params, status) {
       // UpdatePlayerMusicArrested (:568-571). Checked FIRST in
       // AssignPlaylist and overrides the environment entirely.
       arrested: Boolean(playerEntity.arrested),
+      regionIndex: playerEntity.regionIndex,
+      inCombat: Boolean(areEnemiesNearby(exteriorFoePool()) || playerHarmedWithin(TACTICAL_CONSUME_HARM_TAIL_MS)),
     }, modes?.musicContext?.() ?? null);
 
     // AUDIT 64 F10 - PlayerEnterExit.Update's holiday-text drain

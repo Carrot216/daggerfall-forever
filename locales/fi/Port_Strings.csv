@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowindin loitsu- ja käyttöliittymätehosteet
 features.mwSfx.note,"Morrowind-tiedoilla korvaa loitsujen, osumien, kirjojen, kullan, ovien ja esineiden äänet Morrowindin äänitehosteilla."
 features.mwVoices.title,Morrowindin NPC- ja taisteluäänet
 features.mwVoices.note,Morrowind-tiedoilla korvaa vihollisten taisteluhuudot ja lisää rotukohtaiset NPC-tervehdykset sekä Ordinaattorien äänet.
+features.mwMusic.title,Morrowind-musiikki
+features.mwMusic.note,"Morrowind-tiedoilla toistaa Morrowindin ääniraidan tutkimiseen, taisteluun ja erikoishetkiin: Pois, vain Morrowindissa tai kaikkialla Tamrielissa."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Kaikkialla

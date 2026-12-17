@@ -12788,3 +12788,7 @@ features.mwSfx.title,Efecte de vrăji și interfață din Morrowind
 features.mwSfx.note,"Cu datele Morrowind, înlocuiește sunetele de lansare și impact al vrăjilor, cărților, aurului, ușilor și obiectelor cu efecte din Morrowind."
 features.mwVoices.title,Voci NPC și de luptă din Morrowind
 features.mwVoices.note,"Cu datele Morrowind, înlocuiește strigătele de luptă ale inamicilor și adaugă saluturi rasiale ale NPC-urilor și voci de Ordinatori."
+features.mwMusic.title,Muzică din Morrowind
+features.mwMusic.note,"Cu datele Morrowind, redă coloana sonoră din Morrowind pentru explorare, luptă și momente speciale: Oprit, doar în Morrowind sau oriunde în Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Oriunde

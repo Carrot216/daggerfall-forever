@@ -12788,3 +12788,7 @@ features.mwSfx.title,Effetti sonori incantesimi e UI di Morrowind
 features.mwSfx.note,"Con i dati di Morrowind, sostituisce i suoni di lancio e impatto degli incantesimi, libri, oro, porte e oggetti con quelli di Morrowind."
 features.mwVoices.title,Voci PNG e combattimento di Morrowind
 features.mwVoices.note,"Con i dati di Morrowind, sostituisce le grida di combattimento nemiche e aggiunge saluti razziali dei PNG e voci degli Ordinatori."
+features.mwMusic.title,Musica di Morrowind
+features.mwMusic.note,"Con i dati di Morrowind, riproduce la colonna sonora di Morrowind per esplorazione, combattimento e momenti speciali: Disattivato, solo Morrowind o ovunque a Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Ovunque

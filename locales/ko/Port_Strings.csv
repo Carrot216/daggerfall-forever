@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind 마법 및 UI 효과음
 features.mwSfx.note,"Morrowind 데이터가 있으면 주문 시전·적중, 책, 금화, 문, 아이템 소리를 Morrowind 효과음으로 대체합니다."
 features.mwVoices.title,Morrowind NPC 및 전투 음성
 features.mwVoices.note,Morrowind 데이터가 있으면 적의 전투 함성을 대체하고 종족별 NPC 인사와 오디네이터 음성을 추가합니다.
+features.mwMusic.title,Morrowind 음악
+features.mwMusic.note,"Morrowind 데이터가 있으면 탐험, 전투 및 특별한 순간에 Morrowind 사운드트랙을 재생합니다: 끔, Morrowind 지역만, 또는 탐리엘 전역."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,전역

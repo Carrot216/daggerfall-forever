@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind Spell & UI SFX
 features.mwSfx.note,"With Morrowind data, replace spell casts, impacts, book, gold, door, and item sounds with Morrowind sound effects."
 features.mwVoices.title,Morrowind NPC & Combat Voices
 features.mwVoices.note,"With Morrowind data, replace enemy combat cries and add racial NPC greetings and Ordinator voices."
+features.mwMusic.title,Morrowind Music
+features.mwMusic.note,"With Morrowind data, stream the Morrowind soundtrack for exploration, combat, and special moments: Off, Morrowind regions only, or everywhere in Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Everywhere

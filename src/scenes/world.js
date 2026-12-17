@@ -34882,6 +34882,8 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
       // AssignPlaylist and overrides the environment entirely.
       arrested: Boolean(playerEntity.arrested),
       festival: festivalStage?.festive(_musicLoc?.mapTableData?.mapId) === true,   // FESTIVAL-STAGE: a Festival town's streets hear the tavern
+      regionIndex: playerEntity.regionIndex,
+      inCombat: Boolean(areEnemiesNearby(exteriorFoePool()) || duelEnemyNear() || playerHarmedWithin(TACTICAL_CONSUME_HARM_TAIL_MS)),
     }, modes?.musicContext?.() ?? null);
     };
     frameMusic();

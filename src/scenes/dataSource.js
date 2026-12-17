@@ -1106,6 +1106,9 @@ export async function registerMorrowindData() {
   if (next > 0 || _mwMediaCounts.sounds > 0) {
     import('../systems/mwAudio.js').then((m) => m.warmMwAudioIndex()).catch(() => {});
   }
+  if (next > 0 || _mwMediaCounts.music > 0) {
+    import('../systems/mwMusic.js').then((m) => m.warmMwMusicIndex()).catch(() => {});
+  }
   return _mwCount;
 }
 
