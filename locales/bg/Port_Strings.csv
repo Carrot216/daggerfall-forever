@@ -12792,3 +12792,7 @@ features.mwMusic.title,Музика от Morrowind
 features.mwMusic.note,"С данни от Morrowind възпроизвежда саундтрака на Morrowind за изследване, битки и специални моменти: Изкл., само в Morrowind или навсякъде в Тамриел."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Навсякъде
+features.mwProps3d.title,3D обекти от Morrowind
+features.mwProps3d.note,"С данни от Morrowind изобразява близките бъчви, чували, кошници, урни, мангали, лагерни огньове и черепи като статични 3D модели без промяна в колизиите и плячката: Изкл., Близо (32) или Пълен (64)."
+features.mwProps3d.near,Близо (32)
+features.mwProps3d.full,Пълен (64)

@@ -12792,3 +12792,7 @@ features.mwMusic.title,Muzică din Morrowind
 features.mwMusic.note,"Cu datele Morrowind, redă coloana sonoră din Morrowind pentru explorare, luptă și momente speciale: Oprit, doar în Morrowind sau oriunde în Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Oriunde
+features.mwProps3d.title,Obiecte 3D din Morrowind
+features.mwProps3d.note,"Cu datele Morrowind, afișează butoaiele, sacii, coșurile, urnele, mangalele, focurile de tabără și craniile apropiate ca modele 3D statice fără a modifica coliziunile sau prada: Oprit, Aproape (32) sau Complet (64)."
+features.mwProps3d.near,Aproape (32)
+features.mwProps3d.full,Complet (64)

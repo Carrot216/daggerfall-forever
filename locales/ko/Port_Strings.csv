@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind 음악
 features.mwMusic.note,"Morrowind 데이터가 있으면 탐험, 전투 및 특별한 순간에 Morrowind 사운드트랙을 재생합니다: 끔, Morrowind 지역만, 또는 탐리엘 전역."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,전역
+features.mwProps3d.title,Morrowind 3D 소품
+features.mwProps3d.note,"Morrowind 데이터가 있으면 충돌이나 전리품을 바꾸지 않고 가까운 통, 자루, 바구니, 항아리, 화로, 모닥불, 해골을 정적 3D 모델로 표시합니다: 끔, 근거리 (32), 전체 (64)."
+features.mwProps3d.near,근거리 (32)
+features.mwProps3d.full,전체 (64)

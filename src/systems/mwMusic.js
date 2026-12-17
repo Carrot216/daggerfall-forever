@@ -461,6 +461,10 @@ addPrefListener((key) => {
   if (!mwMusicActiveInRegion(_lastRegionIndex)) {
     fadeOutMwMusic(0.5);
   } else if (!isMwMusicPlaying() && _tracks.all.length > 0) {
-    switchToCategory(_combatState.mode, { forceImmediate: true });
+    if (_lastRegionIndex === null && _tracks.special.title) {
+      playMwSpecialTrack('title');
+    } else {
+      switchToCategory(_combatState.mode, { forceImmediate: true });
+    }
   }
 });

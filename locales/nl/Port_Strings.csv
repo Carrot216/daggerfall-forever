@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind-muziek
 features.mwMusic.note,"Streamt met Morrowind-gegevens de soundtrack van Morrowind tijdens verkennen, gevechten en speciale momenten: Uit, alleen Morrowind of overal in Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Overal
+features.mwProps3d.title,Morrowind 3D-objecten
+features.mwProps3d.note,"Toont met Morrowind-gegevens nabije vaten, zakken, manden, urnen, vuurschalen, kampvuren en schedels als statische 3D-modellen zonder botsingen of buit te wijzigen: Uit, Dichtbij (32) of Volledig (64)."
+features.mwProps3d.near,Dichtbij (32)
+features.mwProps3d.full,Volledig (64)

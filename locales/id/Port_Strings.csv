@@ -12792,3 +12792,7 @@ features.mwMusic.title,Musik Morrowind
 features.mwMusic.note,"Dengan data Morrowind, memutar jalur suara Morrowind saat menjelajah, bertempur, dan momen khusus: Mati, hanya Morrowind, atau di seluruh Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Di mana saja
+features.mwProps3d.title,Properti 3D Morrowind
+features.mwProps3d.note,"Dengan data Morrowind, menampilkan tong, karung, keranjang, guci, anglo, api unggun, dan tengkorak terdekat sebagai model 3D statis tanpa mengubah tabrakan atau jarahan: Mati, Dekat (32), atau Penuh (64)."
+features.mwProps3d.near,Dekat (32)
+features.mwProps3d.full,Penuh (64)

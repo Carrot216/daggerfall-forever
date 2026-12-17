@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind Music
 features.mwMusic.note,"With Morrowind data, stream the Morrowind soundtrack for exploration, combat, and special moments: Off, Morrowind regions only, or everywhere in Tamriel."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Everywhere
+features.mwProps3d.title,Morrowind 3D Props
+features.mwProps3d.note,"With Morrowind data, render nearby barrels, sacks, baskets, urns, braziers, campfires, and skulls as static 3D meshes without altering collisions or loot: Off, Near (32), or Full (64)."
+features.mwProps3d.near,Near (32)
+features.mwProps3d.full,Full (64)

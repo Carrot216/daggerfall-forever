@@ -43,6 +43,8 @@ import { classicModelIdOf } from '../world/customModels.js';   // WD3: an alias 
 import { isRoomFurnishing } from '../systems/decor/decorMods.js';   // BUILT-IN-MODS: a town mod's furniture written as scenery
 import { LADDER_MODEL_ID, doorWorldPosition } from '../player/enterExit.js';   // TAVERN-TABLE: a static door's place, for the card table to keep clear of
 import { MACHINERY_MODEL_ID } from '../world/windmillMesh.js';   // WM4b: the mill's machinery and its moving parts
+import { createMwPropsLayer } from './mwProps3d.js';
+import { mwPropSpecOf } from '../formats/morrowind/mwPropsMap.js';
 import { createBaseRoom, baseBucketOf } from './decor/decorBase.js';   // BASE-HIDE: a furnishable room's own pieces, one at a time
 import { createInteriorDoors } from '../systems/decor/decorInteriorDoors.js';   // a room door taken out, its opening left
 import { decorBaseModelKey, decorBaseFlatKey } from '../net/decorLaw.js';   // BASE-HIDE: the layout's names for them
@@ -826,6 +828,7 @@ export async function buildInteriorContext(deps, dfBlock, blockIndex, recordInde
   }
   // BASE-HIDE: a furnishable room's flats stand one batch each (their pictures are loaded once all the same), so one can
   // be taken out; every other room groups them by picture, as it always has
+  const mwProps = createMwPropsLayer(renderer);
   const baseFlats = [];
   for (const [fi, flat] of interior.flats.entries()) {
     if (base) {
@@ -836,6 +839,10 @@ export async function buildInteriorContext(deps, dfBlock, blockIndex, recordInde
       const batch = renderer.createBillboardBatch(flat.archive, flat.record, billboardSize(t, flat.record), [at]);
       armFlatAnim(batch, t, flat.archive, flat.record, flatAnims, uploadRecordFrame);
       billboardBatches.push(batch);
+      const baseKey = decorBaseFlatKey(fi, flat.archive, flat.record);
+      mwProps.add(flat.archive, flat.record, batch, at, billboardSize(t, flat.record), {
+        isHidden: () => base.isHidden(baseKey),
+      });
       baseFlats.push({ fi, flat, batch, at });
       continue;
     }
@@ -849,9 +856,18 @@ export async function buildInteriorContext(deps, dfBlock, blockIndex, recordInde
     if (!t || record >= t.recordCount) continue;
     uploadRecord(archive, record);
     const size = billboardSize(t, record);
-    const batch = renderer.createBillboardBatch(archive, record, size, centers);
-    armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
-    billboardBatches.push(batch);
+    if (mwPropSpecOf(archive, record)) {
+      for (const c of centers) {
+        const batch = renderer.createBillboardBatch(archive, record, size, [c]);
+        armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
+        billboardBatches.push(batch);
+        mwProps.add(archive, record, batch, c, size);
+      }
+    } else {
+      const batch = renderer.createBillboardBatch(archive, record, size, centers);
+      armFlatAnim(batch, t, archive, record, flatAnims, uploadRecordFrame);
+      billboardBatches.push(batch);
+    }
     if (isCoverFlat(archive, record, size)) collider.cover.add('tact1:flats', centers.map((c) => coverProxy(c, size)));   // TACT1 (a furnishable room's own pieces, which can be taken out, are not)
     collider.cover.add('prop-bodies', flatBodies(t, archive, record, size, centers));   // PROP-BODIES
   }
@@ -1042,7 +1058,9 @@ export async function buildInteriorContext(deps, dfBlock, blockIndex, recordInde
       (spawnPoints.length === 0 ? null : spawnPoints[Math.floor(roll() * spawnPoints.length)]),
     doors: interior.doors.map((d) => ({ ...d, matrix: parent(d.matrix) })),
     collider,
+    drawMwProps: (eye) => mwProps.draw(eye),
     destroy() {
+      mwProps.destroy();
       peopleBuilt = false;   // AUDIT 68 S21-late-stand-after-destroy: a stand still loading publishes nothing, and SetActive is the flag alone
       // ROAD-C c2/S9: OnTransitionToExterior's automap half
       // (Automap.cs:2525-2528) - the beacons go and the interior state

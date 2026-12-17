@@ -12792,3 +12792,7 @@ features.mwMusic.title,Morrowind-zene
 features.mwMusic.note,"Morrowind-adatokkal lejátssza a Morrowind zenéjét felfedezés, harc és különleges pillanatok során: Ki, csak Morrowindben vagy egész Tamrielben."
 features.mwMusic.morrowind,Morrowind
 features.mwMusic.everywhere,Mindenhol
+features.mwProps3d.title,Morrowind 3D kellékek
+features.mwProps3d.note,"Morrowind-adatokkal a közeli hordókat, zsákokat, kosarakat, urnákat, parázstartókat, tábortüzeket és koponyákat statikus 3D modellekként jeleníti meg ütközés és zsákmány módosítása nélkül: Ki, Közeli (32) vagy Teljes (64)."
+features.mwProps3d.near,Közeli (32)
+features.mwProps3d.full,Teljes (64)
