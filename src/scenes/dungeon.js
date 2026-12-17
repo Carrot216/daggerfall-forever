@@ -1333,6 +1333,8 @@ export async function bootDungeon(canvas, renderer, params, status) {
       gameDays: Math.floor(ctx.classicMinutes / 1440),
       dungeonKey: ctx.musicSeed,
       locationIndex: dfLocation?.locationIndex ?? -1,
+      regionIndex: playerEntity?.regionIndex ?? dfLocation?.regionIndex ?? null,
+      inCombat: Boolean(areEnemiesNearby(ctx.foes) || playerHarmedWithin(TACTICAL_CONSUME_HARM_TAIL_MS)),
     });
     // AUDIT FONT F3: the branch below returns above `drawFoes`, the only
     // place this host reaches drawHud - so ui/hud/hud.js's mid-screen

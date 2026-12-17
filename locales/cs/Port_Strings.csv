@@ -12788,3 +12788,7 @@ features.mwSfx.title,Kouzelné a herní efekty z Morrowindu
 features.mwSfx.note,"S daty Morrowindu nahradí zvuky sesílání a zásahů kouzel, knih, zlata, dveří a předmětů efekty z Morrowindu."
 features.mwVoices.title,Hlasy NPC a boje z Morrowindu
 features.mwVoices.note,S daty Morrowindu nahradí bojové výkřiky nepřátel a přidá rasové pozdravy NPC a hlasy Ordinátorů.
+features.mwMusic.title,Hudba z Morrowindu
+features.mwMusic.note,"S daty Morrowindu přehrává soundtrack Morrowindu při průzkumu, boji a zvláštních chvílích: Vypnuto, pouze v Morrowindu nebo po celém Tamrielu."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Všude

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind Büyü ve Arayüz Efektleri
 features.mwSfx.note,"Morrowind verileriyle büyü atma, isabet, kitap, altın, kapı ve eşya seslerini Morrowind ses efektleriyle değiştirir."
 features.mwVoices.title,Morrowind NPC ve Savaş Sesleri
 features.mwVoices.note,"Morrowind verileriyle düşman savaş naralarını değiştirir, ırka özel NPC selamlamaları ve Ordinator sesleri ekler."
+features.mwMusic.title,Morrowind Müziği
+features.mwMusic.note,"Morrowind verileriyle keşif, savaş ve özel anlar için Morrowind müziklerini çalar: Kapalı, yalnızca Morrowind bölgeleri veya Tamriel genelinde."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Her yerde

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Ηχητικά εφέ μαγείας & διεπαφής Mor
 features.mwSfx.note,"Με δεδομένα Morrowind, αντικαθιστά ήχους ξορκιών, προσκρούσεων, βιβλίων, χρυσού, θυρών και αντικειμένων με εφέ του Morrowind."
 features.mwVoices.title,Φωνές NPC & μάχης Morrowind
 features.mwVoices.note,"Με δεδομένα Morrowind, αντικαθιστά τις πολεμικές κραυγές εχθρών και προσθέτει φυλετικούς χαιρετισμούς NPC και φωνές Ordinator."
+features.mwMusic.title,Μουσική Morrowind
+features.mwMusic.note,"Με δεδομένα Morrowind, αναπαράγει το soundtrack του Morrowind στην εξερεύνηση, τη μάχη και ειδικές στιγμές: Ανενεργό, μόνο στο Morrowind ή παντού στο Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Παντού

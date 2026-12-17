@@ -2014,6 +2014,27 @@ export const FEATURES = Object.freeze([
     kinds: Object.freeze(['enhanced']),
     control: Object.freeze({ store: 'prefs', key: 'mwVoices', initial: true, online: 'player' }),
   }),
+  // Stage 7: Morrowind Soundtrack (Off / Morrowind / Everywhere, default Everywhere)
+  Object.freeze({
+    id: 'mw-music',
+    group: 'sound',
+    get title() { return t('features.mwMusic.title', 'Morrowind Music'); },
+    get note() { return t('features.mwMusic.note', 'With Morrowind data, stream the Morrowind soundtrack for exploration, combat, and special moments: Off, Morrowind regions only, or everywhere in Tamriel.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'mwMusic',
+      initial: 'everywhere',
+      classic: 'off',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('off', OFF),
+        tier('morrowind', () => t('features.mwMusic.morrowind', 'Morrowind')),
+        tier('everywhere', () => t('features.mwMusic.everywhere', 'Everywhere')),
+      ]),
+    }),
+  }),
   // MW-FOE-BODIES: Mobs & Foes in Morrowind bodies
   Object.freeze({
     id: 'mw-foe-bodies',

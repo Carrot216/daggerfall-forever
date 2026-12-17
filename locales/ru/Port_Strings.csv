@@ -12788,3 +12788,7 @@ features.mwSfx.title,Эффекты заклинаний и интерфейса
 features.mwSfx.note,"При наличии данных Morrowind заменяет звуки чтения и попадания заклинаний, книг, золота, дверей и предметов на эффекты из Morrowind."
 features.mwVoices.title,Голоса NPC и боя Morrowind
 features.mwVoices.note,При наличии данных Morrowind заменяет боевые выкрики врагов и добавляет расовые приветствия NPC и голоса Ординаторов.
+features.mwMusic.title,Музыка Morrowind
+features.mwMusic.note,"При наличии данных Morrowind воспроизводит саундтрек Morrowind для исследования, боя и особых моментов: Выкл, только в Морровинде или по всему Тамриэлю."
+features.mwMusic.morrowind,Морровинд
+features.mwMusic.everywhere,Везде

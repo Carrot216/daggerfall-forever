@@ -14397,6 +14397,7 @@ export function createWorldModes(host) {
           // random dungeon track instead of GPALAC.
           insideDungeonCastle: dungeonCtx?.inCastle ?? false,
           dungeonKey: dungeonCtx?.musicSeed ?? null,
+          inCombat: Boolean(dungeonCtx?.enemiesNearby?.() || playerHarmedWithin(TACTICAL_CONSUME_HARM_TAIL_MS)),
         };
       }
       if (mode === 'interior') {
@@ -14404,6 +14405,7 @@ export function createWorldModes(host) {
           inside: true,
           buildingType: interiorBuilding?.buildingType ?? -1,
           factionId: interiorBuilding?.factionId ?? 0,
+          inCombat: Boolean(interiorEnemiesNearby() || playerHarmedWithin(TACTICAL_CONSUME_HARM_TAIL_MS)),
         };
       }
       return null;                       // exterior: the host's own context stands

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Magi- og brugerfladeeffekter fra Morrowind
 features.mwSfx.note,"Med Morrowind-data erstattes lyde for besværgelser, træffere, bøger, guld, døre og genstande med lydeffekter fra Morrowind."
 features.mwVoices.title,NPC- og kampstemmer fra Morrowind
 features.mwVoices.note,"Med Morrowind-data erstattes fjenders kampråb, og racemæssige NPC-hilsener samt Ordinator-stemmer tilføjes."
+features.mwMusic.title,Morrowind-musik
+features.mwMusic.note,"Med Morrowind-data streames Morrowind-soundtracket under udforskning, kamp og særlige øjeblikke: Fra, kun i Morrowind eller overalt i Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Overalt

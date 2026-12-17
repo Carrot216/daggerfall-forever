@@ -38,6 +38,7 @@
 
 import { audio } from '../systems/audio.js';
 import { SOUND } from '../systems/soundClips.js';
+import { playMwSpecialTrack } from '../systems/mwMusic.js';
 import { STAT_KEYS_ORDER } from '../systems/chargen.js';
 import { drawText, measureText } from './text.js';
 import { t } from '../systems/textManager.js';   // AUDIT GROWTH LANE5-1: the purse's label, read in the player's language
@@ -110,7 +111,9 @@ export class VirtueLevelUpScreen {
     // takes it - on the enhanced skin the notice plays this at the
     // moment the level was earned, and this window arrives when the
     // player asks for it. One event, one sound.
-    if (fanfare) audio.playOneShot(SOUND.LevelUp, 1);   // the mod streams MW_Triumph.mp3 here; the port's own level-up fanfare stands in its place
+    if (fanfare && !playMwSpecialTrack('triumph', { regionIndex: entity?.regionIndex ?? null })) {
+      audio.playOneShot(SOUND.LevelUp, 1);   // the mod streams MW_Triumph.mp3 here; the port's own level-up fanfare stands in its place
+    }
     this.entity = entity;
     this.s = settings ?? levelingSettings();
     this._rolls = rolls;

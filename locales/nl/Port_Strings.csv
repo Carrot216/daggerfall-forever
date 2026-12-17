@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind-spreuk- & UI-geluidseffecten
 features.mwSfx.note,"Vervangt met Morrowind-gegevens geluiden van spreuken, inslagen, boeken, goud, deuren en voorwerpen door Morrowind-geluidseffecten."
 features.mwVoices.title,Morrowind-NPC- & gevechtsstemmen
 features.mwVoices.note,Vervangt met Morrowind-gegevens vijandelijke strijdkreten en voegt raciale NPC-begroetingen en Ordinator-stemmen toe.
+features.mwMusic.title,Morrowind-muziek
+features.mwMusic.note,"Streamt met Morrowind-gegevens de soundtrack van Morrowind tijdens verkennen, gevechten en speciale momenten: Uit, alleen Morrowind of overal in Tamriel."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Overal

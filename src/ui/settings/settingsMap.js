@@ -438,6 +438,7 @@ export const CATEGORIES = Object.freeze([
       'card:nightSounds',
     ]),
     sec('morrowindAudio', () => t('settings.sec.morrowindAudio', 'With Morrowind audio'), [
+      'feat:mw-music',
       'feat:mw-creature-sounds',
       'feat:mw-sfx',
       'feat:mw-voices',

@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind varázslat- és felülethangok
 features.mwSfx.note,"Morrowind-adatokkal lecseréli a varázslatok, találatok, könyvek, arany, ajtók és tárgyak hangjait Morrowind hangeffektekre."
 features.mwVoices.title,Morrowind NPC- és harci hangok
 features.mwVoices.note,"Morrowind-adatokkal lecseréli az ellenségek harci kiáltásait, és faji NPC-köszönéseket valamint Ordinátor hangokat ad hozzá."
+features.mwMusic.title,Morrowind-zene
+features.mwMusic.note,"Morrowind-adatokkal lejátssza a Morrowind zenéjét felfedezés, harc és különleges pillanatok során: Ki, csak Morrowindben vagy egész Tamrielben."
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,Mindenhol

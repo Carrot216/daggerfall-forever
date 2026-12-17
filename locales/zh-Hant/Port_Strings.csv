@@ -12788,3 +12788,7 @@ features.mwSfx.title,Morrowind 法術與介面音效
 features.mwSfx.note,擁有 Morrowind 資料時，將施法、命中、書籍、金幣、門與物品音效替換為 Morrowind 音效。
 features.mwVoices.title,Morrowind NPC 與戰鬥語音
 features.mwVoices.note,擁有 Morrowind 資料時，替換敵人戰鬥吶喊，並加入各種族 NPC 問候語與教團衛士語音。
+features.mwMusic.title,Morrowind 音樂
+features.mwMusic.note,擁有 Morrowind 資料時，在探索、戰鬥與特殊時刻播放 Morrowind 原聲音樂：關閉、僅限 Morrowind 地區，或全泰姆瑞爾。
+features.mwMusic.morrowind,Morrowind
+features.mwMusic.everywhere,隨處
