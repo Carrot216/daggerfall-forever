@@ -54,7 +54,7 @@ import { installThunderlockSounds, SFX as TL_SFX } from '../../systems/thunderlo
 // separate component in DFU and a separate module here, drawn by the
 // same rig because this is the one surface every FPS-weapon host
 // already mounts - so wiring it here wires all four at once.
-import { fpsSpellCasting, loadSpellCastArt, drawSpellCastHands, magicAnimFilename, readiedHandsFrame, castReleaseS, castEndS } from '../fpsSpellCasting.js';   // RSH1: the readied hands; RPT1026-MISC CAST-PACE: the spell's moment; MW-SHOT-PACE: the hands' end
+import { fpsSpellCasting, loadSpellCastArt, drawSpellCastHands, magicAnimFilename, readiedHandsFrame, castReleaseS, castEndS, RELEASE_FRAME } from '../fpsSpellCasting.js';   // RSH1: the readied hands; RPT1026-MISC CAST-PACE: the spell's moment; MW-SHOT-PACE: the hands' end
 import { createClimbHands, climbLens } from '../climbHands.js';   // CLIMB-HANDS: the classic lane's hands on the wall; II: the lens they are pinned through
 import { fieldOfView } from '../../ui/viewSettings.js';   // CLIMB-HANDS II: the world's own field of view, the hands' lens
 // MW-D8: the classic sprite is still the DEFAULT and still the fallback,
@@ -113,6 +113,7 @@ import { touchHeld } from '../../ui/touch/touchHeld.js';   // AUDIT TECH-FEEDBAC
 import '../../systems/martialPowers.js';   // MARTIAL3/4 (bible/05-Combat/Martial-Specialisations.md): what the martial paths and the weapons past 100 DO - registered at import, so every host's rig (exterior.js, world.js, worldModes.js' interiors, dungeonContext.js' dungeons) has them
 import { techniqueHands } from '../technique/techniqueFx.js';   // TECH-FX: a technique's push of the first-person layer
 import { tacticalConsumeHandsDip } from '../tacticalConsume.js';
+import { isDfuCastMode, isTacticalCasting, tacticalCastElement, tacticalCastFrameIndex, cancelTacticalCast, takeTacticalReleaseOpts } from '../tacticalCast.js';
 import { combatSimScale, onPlayerEnvHit } from '../combatFeel.js';
 import { playerHarmedWithin } from '../../systems/harmMark.js';   // RIFLE-STANCE: a foe's harm on the player - the fight a long gun's aim reads
 import { RIFLE_EASE } from '../gun/rifleStance.js';
@@ -1743,17 +1744,34 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
      *  in which case the engine resolves on the spot. */
     castSpellAnim: (rangeType, element, onRelease = null) => {
       cast.n = (cast.n + 1) & 0xffff; cast.rangeType = rangeType | 0; cast.element = Number.isInteger(element) && element >= 0 && element <= 4 ? element : 4;   // MAC7 #2: the wire's cast, counted before either lane's own gate. EOTB-IL: the sprite's cast is polled off FPSSpellCasting.IsPlayingAnim (IL_3f57), not called from here
-      // CAST-SPEED: ONE RATE FOR BOTH LANES, read once as the cast starts - the live Speed and the castSpeed loot line
-      // (systems/castSpeed.js): the classic frames step at CAST_FRAME_PERIOD over it, the arm's spellcast group plays at it
-      const rate = castRate(entity);
-      const armCasts = fpArm.castSpell(rangeType, rate, castReleaseS(rate), castEndS(rate)) && (fpArm.active() || fpArm.thirdActive());
+      const dfu = isDfuCastMode();
+      const tactOpts = takeTacticalReleaseOpts();
+      const tactRel = !!tactOpts?.tacticalRelease;
+      const rate = dfu ? 1 : castRate(entity);
+      const oneHand = spellHandFits();   // AUDIT SPELL-HAND L2-4: the cast's hands, decided as it starts - and only by a cast that does
+      if (tactRel) {
+        fpArm.castSpell(rangeType, rate, 0.06, 0.14);
+        const started = fpsSpellCasting.playOneShot(element, null, {
+          startFrame: RELEASE_FRAME,
+          recoverS: tactOpts?.postRecoverS ?? 0.25,
+          rate,
+        });
+        if (started) _castOneHand = oneHand;
+        return started;
+      }
+      const releaseS = dfu ? castReleaseS(1) : castReleaseS(rate);
+      const endS = dfu ? castEndS(1) : castEndS(rate);
+      const armCasts = fpArm.castSpell(rangeType, rate, releaseS, endS) && (fpArm.active() || fpArm.thirdActive());
       // MW-CAST1: the Morrowind hands on screen cast the spell - it leaves on their "<type> release", or when they stop
       // casting without one (fpsSpellCasting's hold, and its ceiling); the classic lane's frame 5 is untouched
       // RPT1026-MISC CAST-PACE: an arm paced to the spell's moment (its release key brought to the classic frame 5) lets it
       // go on that frame, the classic lane's own - the cast's time is the same on both looks; only an unpaced arm holds it
       const armHolds = armCasts && !fpArm.castPaced?.();
-      const oneHand = spellHandFits();   // AUDIT SPELL-HAND L2-4: the cast's hands, decided as it starts - and only by a cast that does
-      const started = fpsSpellCasting.playOneShot(element, onRelease, armHolds ? { hold: () => fpArm.takeCastRelease() || !fpArm.castInFlight(), rate } : { rate });
+      const playOpts = armHolds
+        ? { hold: () => fpArm.takeCastRelease() || !fpArm.castInFlight(), rate }
+        : { rate };
+      if (dfu) playOpts.recoverS = 0;
+      const started = fpsSpellCasting.playOneShot(element, onRelease, playOpts);
       if (started) _castOneHand = oneHand;
       return started;
     },
@@ -1834,6 +1852,7 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
      * @returns true when the sheath state actually changed.
      */
     readyWeapon() {
+      if (isTacticalCasting()) cancelTacticalCast();
       syncWorn();   // UpdateHands (:212-213) runs first, as it does for switchHand
       const m = playerWeapon.machine;
       if (m.isBow && m.now < m.cooldownUntil) return false;   // :230-233, the bow's cooldown
@@ -1871,6 +1890,7 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
      * @returns true when the hand actually changed.
      */
     switchHand() {
+      if (isTacticalCasting()) return false;
       const m = playerWeapon.machine;
       if (m.isBow && m.now < m.cooldownUntil) return false;   // AUDIT 68 S09-held-hit-dropped: Update's cooldown return (:230-233) comes before ToggleHand, as readyWeapon has it
       if (m.state !== 'Idle' || _heldHit) return false;       // isAttacking - and a shot held for the arm's release is one
@@ -1906,7 +1926,7 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
       // pressed mid-blow waits); its two guards eased on the same law as a pair's
       _spellHand = spellHandNow();
       tellSpellHand({ up: _spellHand, fits: spellHandFits(), busy: handsBusy() });
-      _spellGuard.weapon = guardStep(_spellGuard.weapon, _spellHand && fpsSpellCasting.isPlayingAnim, dt);
+      _spellGuard.weapon = guardStep(_spellGuard.weapon, _spellHand && (fpsSpellCasting.isPlayingAnim || isTacticalCasting()), dt);
       _spellGuard.hand = guardStep(_spellGuard.hand, _spellHand && playerWeapon.machine.state !== 'Idle', dt);
       // EOTB-IL: the mod's two keys are polled on their RELEASE edge
       // (GetKeyUp) - SwitchShoulder and AutoTogglePerspective's
@@ -1963,7 +1983,7 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
       const handsClimb = handsLane && _climbLower >= CLIMB_HANDS_AFTER && !castTakesHands ? (camNow?.climb ?? null) : null;
       const handsLens = handsClimb || climbHands.law.present > 0 ? climbLens(cv(), { fov: fieldOfView(), viewport: renderer?.worldViewportRect ?? null, aspect: renderer?.worldProjAspect ?? null, offsetHeight: weaponOffsetHeight() }) : null;
       climbHands.update(dt, handsClimb, { yaw: camNow?.yaw, pitch: camNow?.pitch, lens: handsLens });
-      const canAttack = !playerWeapon.sheathed && (entity?.equipCountdown ?? 0) <= 0 && (!spellArmed() || _spellHand) && !armCasting() && !(_spellHand && castPending()) && !fpsSpellCasting.isPlayingAnim && !climbing && !actTool() && (!pelletsOwed() || playerWeapon.mixedPair);   // AUDIT 29 D2: no swing behind a gathering act's tool; AUDIT PISTOL-PORT A5: nor a shot with no Pellet left for it (MIXED-PAIR: the pair's gun refuses its own pull - gunReady - and its blade takes it)
+      const canAttack = !playerWeapon.sheathed && (entity?.equipCountdown ?? 0) <= 0 && (!spellArmed() || _spellHand) && !armCasting() && !(_spellHand && castPending()) && !fpsSpellCasting.isPlayingAnim && !isTacticalCasting() && !climbing && !actTool() && (!pelletsOwed() || playerWeapon.mixedPair);   // AUDIT 29 D2: no swing behind a gathering act's tool; AUDIT PISTOL-PORT A5: nor a shot with no Pellet left for it (MIXED-PAIR: the pair's gun refuses its own pull - gunReady - and its blade takes it)
       // BOW-CLOCK: no shot starts the arm cannot draw (armLoosing, above) - gesture() is not asked, so its button
       // latch keeps the press made while waiting.
       const armLoosing = armCannotDraw();
@@ -1990,14 +2010,16 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
       tc.holding = !!_heldHit;   // MW-D42: a shot's hit held for the Morrowind arm's release - the loose is still to come
       stepTechnique(dt, _techCtx);
       // STAGE 3: Active Block, Parry, and Shove
+      const blkInputHeld = blockHeld ? !!blockHeld() : !!actionDown?.('BlockParry');
+      if (blkInputHeld && isTacticalCasting()) cancelTacticalCast();
       const blk = stepActiveBlock(dt, {
-        inputHeld: blockHeld ? !!blockHeld() : !!actionDown?.('BlockParry'),
+        inputHeld: blkInputHeld,
         attackHeld: _held,
         entity,
         weapon: playerWeapon.weapon,
         shield: shieldItem(),
         sheathed: playerWeapon.sheathed,
-        casting: (spellArmed() && !_spellHand) || fpsSpellCasting.isPlayingAnim || armCasting(),
+        casting: (spellArmed() && !_spellHand) || fpsSpellCasting.isPlayingAnim || armCasting() || isTacticalCasting(),
         climbing,
         paralyzed,
         attacking: playerWeapon.machine.state !== 'Idle',
@@ -2396,6 +2418,10 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
         const castHands = (art, f) => (side ? drawSpellHand(renderer, c, art, f, { side, tint: fpTint, guard: fpsSpellCasting.isPlayingAnim ? 0 : _spellGuard.hand }) : drawSpellCastHands(renderer, c, art, f, { tint: fpTint }));
         castHands(spellArtFor(fpsSpellCasting.element), fpsSpellCasting.frameIndex);
         spellHandsDrawn = fpsSpellCasting.isPlayingAnim;
+        if (!fpsSpellCasting.isPlayingAnim && isTacticalCasting()) {
+          const cf = tacticalCastFrameIndex();
+          if (cf >= 0) { castHands(spellArtFor(tacticalCastElement()), cf); spellHandsDrawn = true; }
+        }
         // RSH1 (vendor/readied-spellcasting-hands, Modded_FPSSpellCasting_Ready.cs AnimateSpellCast): A READIED SPELL
         // RAISES THE HANDS. While a spell that is not CasterOnly waits for the click - and the cast itself is not
         // playing (readiedHandsFrame) - its element's frame 0 stands where the cast will start from: the same archive,
@@ -2406,7 +2432,7 @@ export function createWeaponRig({ renderer, canvas, fetchBytes, palette, audio, 
         // climb - DFU's climb screen is empty, so nothing stood beside them - but the enhanced climb puts two fists on the
         // stone (CLIMB-HANDS), and both pairs stood at once. The spell stays readied (a click on the wall still casts it);
         // its hands stand down while the fists show and come back once they are off the screen.
-        if (readiedHandsOn() && !fpsSpellCasting.isPlayingAnim && !climbHands.showing()) {
+        if (readiedHandsOn() && !fpsSpellCasting.isPlayingAnim && !isTacticalCasting() && !climbHands.showing()) {
           const sp = readiedSpell();
           const f = readiedHandsFrame(sp, fpsSpellCasting.isPlayingAnim);
           if (f >= 0) { castHands(spellArtFor(sp.element), f); spellHandsDrawn = true; }

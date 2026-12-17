@@ -72,7 +72,8 @@ import { createMusicDirector, fetchBytes, motorStats, climbingDeps, parkourDeps,
 import { createBestiaryInspectHost } from './bestiaryInspectHost.js';
 import { setBestiaryFetchBytes } from '../ui/bestiary/bestiaryPane.js';
 import { standFromVoid, dungeonVoidText } from '../player/enterExit.js';   // FIELD BUGS 2026-10-19f VOID-DUNGEON: the failsafe and its line
-import { isTextEntryTarget, keyEdges, noteKeyDown, noteKeyUp, letGoOnBlur, beginInputFrame, pressed, released, routeKey, routeKeyUp, held, moveHeld, anyMove, actionsOf, swallowBrowserKey, mouseCode, isSwingButton, registerWeaponSheathedReader, swingHeld, keyboardLook, installContextMenuGuard, swingKeyHeld, blockActionHeld } from '../ui/input.js';
+import { isTextEntryTarget, keyEdges, noteKeyDown, noteKeyUp, letGoOnBlur, beginInputFrame, pressed, released, routeKey, routeKeyUp, held, moveHeld, anyMove, actionsOf, swallowBrowserKey, mouseCode, isSwingButton, registerWeaponSheathedReader, swingHeld, keyboardLook, installContextMenuGuard, swingKeyHeld, blockActionHeld, modernMouseCombatActive } from '../ui/input.js';
+import { isTacticalCasting, setTacticalCastHoldReaders } from '../combat/tacticalCast.js';
 import { armUnloadGuard } from '../systems/unloadGuard.js';   // MAC-L3: one door in front of every way out of a running game   // AUDIT 39r: the mouse half of the held set
 import { createActivateGate, activateFrame, setClickDelay } from '../systems/activateGate.js';   // A8: PlayerActivate's ActivateCenterObject frame
 import { capturePendingScreenshot } from '../systems/save/saveSlots.js';   // SS1: the context arms the shot, THIS loop delivers it
@@ -540,6 +541,7 @@ export async function bootDungeon(canvas, renderer, params, status) {
   // or Forward, which would leave the page (world.js has stopped them since VIEW-TOGGLE)
   for (const kind of ['mousedown', 'mouseup']) addEventListener(kind, (e) => { if (e.button === 3 || e.button === 4) e.preventDefault(); });
   registerWeaponSheathedReader(() => !!ctx.weaponRig?.()?.playerWeapon?.sheathed);
+  setTacticalCastHoldReaders({ isSwingHeld: () => rightHeld || swingKeyHeld(keys), isActionHeld: (a) => held(keys, a), isModernMouseCombat: () => modernMouseCombatActive(), isClimbing: () => !!player?.climb?.isClimbing });
   let swingDownBtn = -1;
   addEventListener('mousedown', (e) => { if (isSwingButton(e.button)) { swingDownBtn = e.button; rightHeld = true; } const mc = mouseCode(e.button); if (mc) { keys.add(mc); noteKeyDown(keyEdge, mc); } if (isSwingButton(e.button) && !ctx.uiOverlayActive) ctx.playerAttackInput(0, 0, true); });   // FIX-F: the swing's button is the registry's   // I4: a right-click on a window is the window's (the remove gesture), never a swing
 
@@ -636,7 +638,7 @@ export async function bootDungeon(canvas, renderer, params, status) {
     // frame regardless of mousemove), so claiming the drag here in those
     // two modes fed the rig deltas it never reads and froze the look for
     // nothing. Same law as routeMouseDrag (scenes/shared.js, MAC-O4).
-    if (document.pointerLockElement === canvas && swingHeld(e.buttons, keys) && getInt('Controls', 'WeaponSwingMode', 0, 2) === 0) { ctx.playerAttackInput(e.movementX, e.movementY, true); return; }   // FIX-F: the registry's button
+    if (document.pointerLockElement === canvas && swingHeld(e.buttons, keys) && getInt('Controls', 'WeaponSwingMode', 0, 2) === 0 && !isTacticalCasting()) { ctx.playerAttackInput(e.movementX, e.movementY, true); return; }   // FIX-F: the registry's button
     if (document.pointerLockElement !== canvas) return;
     if (modeWheel.isOpen()) return;   // MODE-WHEEL: while it is open the mouse steers it (its own listener), not the view
     // AUDIT 28 W7: the delta goes to the look filter's target, not the

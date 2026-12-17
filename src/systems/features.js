@@ -1151,6 +1151,26 @@ export const FEATURES = Object.freeze([
       online: 'player',
     }),
   }),
+  Object.freeze({
+    id: 'tactical-spellcasting',
+    group: 'combat',
+    get title() { return t('features.tacticalSpellcasting.title', 'Tactical spellcasting'); },
+    get note() { return t('features.tacticalSpellcasting.note', 'Controls player casting pace. Tactical modes require holding the cast button while a progress bar fills, with cast time scaled by spell school, governing attribute, and spell cost. Enemies are unaffected.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced', 'classic']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'tacticalSpellcasting',
+      initial: 'standard',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('dfu', () => t('features.tacticalSpellcasting.dfu', 'Classic DFU')),
+        tier('standard', () => t('features.tacticalSpellcasting.standard', 'Standard')),
+        tier('light', () => t('features.tacticalSpellcasting.light', 'Tactical (Light)')),
+        tier('hard', () => t('features.tacticalSpellcasting.hard', 'Tactical (Hard)')),
+      ]),
+    }),
+  }),
   // WEAPON-GLOW1 (2026-10-16, Mac: "designed our own sort of animated outline for each element ... the same, more
   // detailed design for the morrowind weapons"): WHAT A WEAPON'S ELEMENT LOOKS LIKE IN THE HAND - systems/weaponGlow.js
   // the law, render/weaponGlowGlsl.js the drawing, bible/05-Combat/Weapon-Glow.md the page. A look, read every frame

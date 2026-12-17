@@ -59,7 +59,7 @@ import { resolveCastPayment, spendCastPayment, refundCastPayment } from '../syst
 import { tellSpellLanded } from '../systems/spell/spellPower.js';   // SCHOOLS3: my spell landed - the paths' riders answer it
 import '../systems/arcanePowers.js';   // AUDIT SCHOOLS L2 F8: what the paths DO, registered with THE ONE CAST ENGINE every page builds - the standalone dungeon page (scenes/dungeon.js) had their price and potency and none of their powers
 import '../systems/firmamentPowers.js';   // FIRM1: what the Firmament DOES, registered with the one cast engine every page builds, as the paths' are
-import { applySpell, spellReflectedText, hasActiveEffect, isSoulTrapEffect, spellSways, getCustomEffectRuntime } from '../systems/effects.js';   // WBX7: a soul trap meets the court's boss too
+import { applySpell, spellReflectedText, hasActiveEffect, isSoulTrapEffect, spellSways, getCustomEffectRuntime, entityIsParalyzed } from '../systems/effects.js';   // WBX7: a soul trap meets the court's boss too
 import { castCorpseExplosion } from '../systems/necromancy/necromanticSpells.js';
 import { corpsesNear } from '../systems/necromancy/corpseRegistry.js';
 import { spellToFoeOwner } from '../systems/enchantments.js';   // RPT1026-FIGHTS (TRAP-TO-OWNER): the session's door to a foe another player runs
@@ -109,6 +109,15 @@ import { duelSpellOf } from '../combat/duelCombat.js';   // DUEL1: the harmful h
 import { markPlayerHarm } from '../systems/harmMark.js';   // REVENANT-HARM: a foe's spell on the player leaves its mark (a death no blow names is its)
 import { knockedDown, playerStaggerLocked } from '../systems/blowEffects.js';   // TELL6e: knocked down, no cast
 import { isTacticalConsuming } from '../combat/tacticalConsume.js';
+import {
+  tacticalCastEnabled,
+  isTacticalCasting,
+  tryStartTacticalCast,
+  stepTacticalCast,
+  cancelTacticalCast,
+  isTacticalCastTriggerDown,
+  setTacticalReleaseOpts,
+} from '../combat/tacticalCast.js';
 import { sparedByPlayer, isShipmate, boutTeammates, isAoeAlly, aoeSelfFriendlyFireEnabled, aoeAllyFriendlyFireEnabled } from '../combat/friendlyFire.js';   // SHIPMATES: who the player's spells pass by, and whose blasts pass the player by
 import { isSparProtected } from '../systems/living/sparSurrender.js';
 import { coverDistance, coverStep } from '../ai/cover.js';   // TACT1: billboards are cover; AUDIT TACT B5: met by touch
@@ -604,6 +613,8 @@ export function createPlayerMagic({
   // (setReadiedByIndex set the spell and not the latch - found live
   // by the I2 cast probe). The latch is gone; armed derives.
   let pendingClickCast = false;
+  let pendingTrigger = 'any';
+  let _castPaused = false;
   /** AUDIT SPELL-HAND L4-1/L4-6: the press, kept and told - a press waiting on the weapon's blow holds the next blow
    *  (combat/twoHands/spellHand.js castPending); one made for a spell that is no longer the one readied never fires it. */
   const setPending = (on) => { pendingClickCast = !!on; tellCastPending(pendingClickCast); };
@@ -1780,6 +1791,78 @@ export function createPlayerMagic({
    * be the whole of this function is now releaseFrame() above, parked
    * on the animation five frames (0.2s) later.
    */
+  function beginTacticalChannel(eye, dir, trigger = 'any') {
+    const sp = readiedSpell;
+    if (!sp || readiedFree) return false;
+    if (knockedDown() || playerStaggerLocked() || isTacticalConsuming() || isTacticalCasting()) return false;
+    if (barredHere() || wardedHere(sp)) return false;
+    if (silenceBlocksCast(playerEntity)) {
+      readiedSpell = null;
+      readiedCost = 0;
+      readiedPayment = null;
+      say(silencedText());
+      return false;
+    }
+    if (castInProgress || castBusy()) return false;
+    const isFree = readiedCost === 0 && readiedPayment?.magicka === 0 && readiedPayment?.health === 0 && readiedPayment?.fatigue === 0;
+    const pay = resolveCastPayment(playerEntity, sp, readiedCost, { free: false, isFreeCast: isFree });
+    if (!pay.ok) {
+      say(pay.denyText || localizedText('youDontHaveTheSpellPoints', "You don't have the spell points."));
+      return false;
+    }
+    if (!isTacticalCastTriggerDown(trigger)) return false;
+    return tryStartTacticalCast({
+      spell: sp,
+      entity: playerEntity,
+      trigger,
+      audio,
+      say,
+      commit: (act) => commitTacticalRelease(act),
+    });
+  }
+
+  function commitTacticalRelease(act) {
+    const sp = readiedSpell;
+    if (!sp) return false;
+    if (barredHere() || wardedHere(sp)) return false;
+    if (!readiedFree && silenceBlocksCast(playerEntity)) {
+      readiedSpell = null;
+      readiedCost = 0;
+      readiedPayment = null;
+      say(silencedText());
+      return false;
+    }
+    const eye = lastAim ? lastAim.eye : null;
+    const dir = lastAim ? lastAim.dir : null;
+    const raising = hasResurrect(sp) && !readiedFree;
+    const fallen = raising ? fallenInReach(eye, dir) : null;
+    if (raising && !fallen) { say(RESURRECT_TEXT.noBody); return false; }
+    if (fallen?.gone) { say(RESURRECT_TEXT.forGood(fallen.name)); return false; }
+    if (sp.rangeType === 1 && !raising && !hasNecroTouch(sp)) {
+      if (!pickTouch(eye, dir, sp) && !(!readiedFree && allyCastable(sp) && (allyInReach(eye, dir, ALLY_TOUCH_REACH) || companionInReach(eye, dir, ALLY_TOUCH_REACH)))) {
+        say(t('tacticalCast.noTouchTarget', 'No target in touch range.'));
+        return false;
+      }
+    }
+    const isFree = readiedCost === 0 && readiedPayment?.magicka === 0 && readiedPayment?.health === 0 && readiedPayment?.fatigue === 0;
+    const pay = readiedFree
+      ? { ok: true, magicka: 0, health: 0, fatigue: 0 }
+      : resolveCastPayment(playerEntity, sp, readiedCost, { free: false, isFreeCast: isFree });
+    if (!pay.ok) {
+      say(pay.denyText || localizedText('youDontHaveTheSpellPoints', "You don't have the spell points."));
+      return false;
+    }
+    const spent = readiedFree
+      ? { magicka: 0, health: 0, fatigue: 0 }
+      : spendCastPayment(playerEntity, pay);
+    if (spent.health > 0 || spent.fatigue > 0) surfacePlayer();
+    const parked = { cost: spent.magicka, paid: spent, eye: eye ? [...eye] : null, dir: dir ? [...dir] : null };
+    mwFx.cast(sp, _doorFeet, { player: true });
+    setTacticalReleaseOpts({ tacticalRelease: true, postRecoverS: act?.postRecoverS ?? 0.25 });
+    startCastAnim?.(sp, null);
+    return releaseFrame(parked);
+  }
+
   function castInput(eye, dir) {
     const sp = readiedSpell;
     if (!sp) return false;
@@ -1800,7 +1883,7 @@ export function createPlayerMagic({
     }
     // :408 - "a previous cast must not be in progress". The hands own
     // the 0.2s and a second click inside it does nothing at all.
-    if (castInProgress) return false;
+    if (castInProgress || isTacticalCasting()) return false;
     // CAST-SPEED: NOR WHILE THE HANDS STILL MOVE. castInProgress ends at the release, and the hands play on past it; a
     // click in that tail found PlayOneShot refusing ("Do nothing if already playing anim") and resolved the spell on the
     // spot below, with no motion at all - at DFU's 0.08 s tail a sliver, at the port's slower clock (CAST_FRAME_PERIOD)
@@ -1878,7 +1961,7 @@ export function createPlayerMagic({
     // ALREADY IN PROGRESS". Nothing can be readied while the hands are
     // in motion, and unlike the silence arm this one does NOT clear the
     // spell already readied: DFU returns false before touching a field.
-    if (castInProgress) return false;
+    if (castInProgress || isTacticalCasting()) return false;
     if (!free && Array.isArray(sp?.effects)) {
       const realEffects = sp.effects.filter(isRealEffect);
       if (
@@ -1937,6 +2020,7 @@ export function createPlayerMagic({
       if (!free && allyCastable(sp) && allyNear(lastAim?.eye ?? null, sp)) { sayArm('mate-near', prevArm, pressButtonToFireSpellText(), ALLY_ARMED_LINE); return true; }
       if (companionNear(lastAim?.eye ?? null, sp)) { sayArm('mine-near', prevArm, pressButtonToFireSpellText(), COMPANION_ARMED_LINE); return true; }
       if (!free && hasResurrect(sp)) { const f = fallenInReach(lastAim?.eye ?? null, lastAim?.dir ?? null); say(f?.gone ? RESURRECT_TEXT.forGood(f.name) : f ? pressButtonToFireSpellText() : RESURRECT_TEXT.aim); return true; }   // RESURRECT1: a caster-only Resurrect waits for the click, aimed at the body; REZ-BLOODLINE: one fallen for good is said so
+      if (!free && tacticalCastEnabled()) { say(t('tacticalCast.holdToFire', 'Hold button to cast spell.')); return true; }
       // AUDIT SPELL-HAND L2-2: beside a weapon mid-blow the instant cast waits for the blow, as a pressed one does
       if (spellHandBusy()) { setPending(true); return true; }
       return castInput(null, null) !== false;
@@ -1944,7 +2028,7 @@ export function createPlayerMagic({
     // AUDIT 24 scenes: SetReadySpell's own line, verbatim -
     // GetLocalizedText("pressButtonToFireSpell") = "Press button to
     // fire spell." (Internal_Strings_en, EntityEffectManager.cs:355).
-    say(pressButtonToFireSpellText());   // classic: the next attack-click CASTS
+    say(!free && tacticalCastEnabled() ? t('tacticalCast.holdToFire', 'Hold button to cast spell.') : pressButtonToFireSpellText());   // classic: the next attack-click CASTS
     return true;
   }
 
@@ -2040,6 +2124,14 @@ export function createPlayerMagic({
     // (systems/playerDoor.js: what a set's power reaches past the one blow through)
     _doorFeet = playerFeet ?? null;
     setPlayerDoor(_door);
+    stepTacticalCast(dt, {
+      paused: _castPaused,
+      entity: playerEntity,
+      paralyzed: entityIsParalyzed(playerEntity),
+      silenced: !!readiedSpell && !readiedFree && silenceBlocksCast(playerEntity),
+      audio,
+      say,
+    });
     if (!_chronoPaused && dt > 0) {
       tickWeaponPoisons(playerEntity, dt, now ? now() : null, say);
       chronoClockS += dt;
@@ -2347,15 +2439,19 @@ export function createPlayerMagic({
      *  holds a spellbook; without the book, the localized noSpellbook
      *  line. Answers whether it readied. */
     recastSpell() {
-      if (!lastSpell || castInProgress || castBusy()) return false;
+      if (!lastSpell || castInProgress || castBusy() || isTacticalCasting()) return false;
       if (!hasSpellbook(playerEntity)) { say(localizedText('noSpellbook', NO_SPELLBOOK_TEXT)); return false; }
       readySpell(lastSpell);
+      if (tacticalCastEnabled() && readiedSpell === lastSpell && isTacticalCastTriggerDown('recast') && !spellHandBusy()) {
+        beginTacticalChannel(lastAim?.eye ?? null, lastAim?.dir ?? null, 'recast');
+      }
       return readiedSpell === lastSpell;
     },
     /** FIX-F: AbortSpell -> AbortReadySpell (:268-270, :361-365): only
      *  with a spell readied; the ready and its free flag drop, and the
      *  cost with them (the port keeps the cost beside the ready). */
     abortReadySpell() {
+      cancelTacticalCast();
       if (!readiedSpell) return false;
       readiedSpell = null; readiedFree = false; readiedCost = 0; readiedPayment = null;
       if (pendingClickCast) setPending(false);   // AUDIT SPELL-HAND L4-6: and the press waiting for it
@@ -2405,14 +2501,20 @@ export function createPlayerMagic({
      *  SPELL-HAND (combat/twoHands/spellHand.js): `cast` says the press is a CAST's own - ActivateCenterObject's
      *  (EntityEffectManager's), the hotbar's - and not the swing button's. With a spell in the free hand beside a drawn
      *  weapon the swing button is the WEAPON's: only a cast's own press fires the spell. */
-    interceptAttack(held, { cast = false } = {}) {
+    interceptAttack(held, { cast = false, trigger = null } = {}) {
       if (isTacticalConsuming()) return false;
+      if (isTacticalCasting()) return true;
       if (held && (ridingDragon() || dragonCannonsActive())) { fireDragon(); return true; }   // DRAGON-RIDE: in the saddle every press is the cannons'
       if (!cast && spellHandUp()) return false;
-      if (held && readiedSpell != null && !pendingClickCast) { setPending(true); return true; }
+      if (held && readiedSpell != null && !pendingClickCast) {
+        pendingTrigger = trigger ?? (cast ? (isTacticalCastTriggerDown('hotbar') ? 'hotbar' : 'activate') : 'swing');
+        setPending(true);
+        return true;
+      }
       return false;
     },
     firePending(eye, dir, held = false) {
+      _castPaused = !!held;
       _chronoPaused = !!held;
       // ROAD-E6: every host calls this once a frame with its LIVE
       // eye/dir whether or not a click is pending, which makes it the
@@ -2427,6 +2529,7 @@ export function createPlayerMagic({
       // blow could otherwise leave beneath one): it waits for the window to close
       if (held) return false;
       setPending(false);
+      if (tacticalCastEnabled() && !readiedFree) return beginTacticalChannel(eye, dir, pendingTrigger);
       return castInput(eye, dir);
     },
     /** ROAD-E6: castInProgress (:59) - the 0.2s of hand motion between
@@ -2491,6 +2594,7 @@ export function createPlayerMagic({
      *  `batches` (an impact flash mid-fade) frees with the rest.
      *  Terminal: no update runs after this. */
     destroy() {
+      cancelTacticalCast();
       // AUDIT-STOREFRONT II (lane C 2): both passes broken before anything else - an idle warm still waiting (no pass
       // built yet) then stands down, never building one on this dead engine's context
       killBroken = fxBroken = true;

@@ -10,6 +10,7 @@ import { DFPalette } from '../formats/dfPalette.js';
 import '../systems/item/itemLaw.js';   // INT1 (bible/06-Systems/Integrity-Arc.md): the item law, installed on the wire's door (systems/loot/loot.js setItemLaw) in every host
 import { NetRandom } from '../formats/netRuntime.js';   // HAZE1: System.Random's one port (the stars' generator)
 import { swingHeld } from '../ui/input.js';   // FIX-F: the swing button through the registry
+import { isTacticalCasting } from '../combat/tacticalCast.js';
 import { ImgFile } from '../formats/imgFile.js';
 import { SkyFile } from '../formats/skyFile.js';
 import { SkyRenderer, buildDaySkyPanorama, buildNightSkyPanorama, buildFallbackSkyPanorama, nightSkyImageName } from '../render/skyRenderer.js';
@@ -2582,7 +2583,7 @@ export function createMusicDirector({ fm = null, play = null, stop = null, playi
  */
 export function routeMouseDrag({ walkMode, buttons, keys = null, mode = 'exterior',
   swingMode = getInt('Controls', 'WeaponSwingMode', 0, 2) } = {}) {
-  if (!walkMode || swingMode !== 0 || !swingHeld(buttons, keys)) return 'look';   // MAC-SWING1: `keys` answers a swing bound to a key   // FIX-F: the swing's button is the registry's, not the right one; MAC-O4: only Gesture (0) ever claims the drag
+  if (!walkMode || swingMode !== 0 || !swingHeld(buttons, keys) || isTacticalCasting()) return 'look';   // MAC-SWING1: `keys` answers a swing bound to a key   // FIX-F: the swing's button is the registry's, not the right one; MAC-O4: only Gesture (0) ever claims the drag
   return mode === 'exterior' ? 'swing' : 'modal';
 }
 

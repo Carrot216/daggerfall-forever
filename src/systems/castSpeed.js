@@ -33,18 +33,25 @@ export function speedCastRate(speed) {
   return 1 + (s - CAST_SPEED_PIVOT) / CAST_SPEED_SPAN;
 }
 
-/** The rate a cast runs at: Speed's share plus every modifier's percent, clamped. 1 for no caster. */
-export function castRate(entity) {
-  if (!entity) return 1;
-  let r = speedCastRate(liveStat(entity, 'speed'));
+/** Sum of all registered castSpeed modifiers (percent) for an entity. */
+export function castSpeedModsPct(entity) {
+  if (!entity) return 0;
+  let total = 0;
   for (const fn of _mods.values()) {
     try {
       const pct = fn(entity);
-      if (Number.isFinite(pct)) r += pct / 100;
+      if (Number.isFinite(pct)) total += pct;
     } catch {
       /* a mod castSpeed modifier must not break casting */
     }
   }
+  return total;
+}
+
+/** The rate a cast runs at: Speed's share plus every modifier's percent, clamped. 1 for no caster. */
+export function castRate(entity) {
+  if (!entity) return 1;
+  const r = speedCastRate(liveStat(entity, 'speed')) + castSpeedModsPct(entity) / 100;
   return Math.min(CAST_RATE_MAX, Math.max(CAST_RATE_MIN, r));
 }
 

@@ -37,6 +37,7 @@ import { CifRciFile } from '../formats/cifRciFile.js';
 import { frameToColor32 } from './fpsWeapon.js'; // the ONE indexed-bitmap bake
 import { weaponOffsetHeight } from '../ui/hud/hudLarge.js';
 import { validCastRate } from '../systems/castSpeed.js'; // CAST-SPEED: the rate a cast runs at
+import { tacticalCastEnabled } from './tacticalCast.js';
 
 /** nativeScreenWidth / nativeScreenHeight (:44-45). NOT 320x200: the
  *  hands are laid out against a 300-wide surface, which is why they
@@ -236,11 +237,11 @@ export class SpellCastAnim {
    *   fixed for the cast as it starts.
    * @returns true when a cast actually started.
    */
-  playOneShot(element, onRelease = null, { hold = null, rate = 1 } = {}) {
+  playOneShot(element, onRelease = null, { hold = null, rate = 1, recoverS = null, startFrame = 0 } = {}) {
     if (this.isPlayingAnim || this._hold || this._recover > 0) return false; // CAST-RECOVER: nor inside the last cast's recovery
     if (!magicAnimFilename(element)) return false;
     this.element = element;
-    this.currentFrame = 0;
+    this.currentFrame = Number.isInteger(startFrame) && startFrame >= 0 && startFrame < FRAME_INDICES.length ? startFrame : 0;
     this._acc = 0;
     this._onRelease = onRelease;
     // MW-CAST1 (Mac: "We need to implement morrowind spell casting effects and animations"): THE SPELL LEAVES ON THE
@@ -252,7 +253,7 @@ export class SpellCastAnim {
     this._hold = typeof hold === 'function' ? hold : null;
     this._heldAge = 0;
     this._period = CAST_FRAME_PERIOD / validCastRate(rate);
-    this._recover = CAST_RECOVER_S / validCastRate(rate); // CAST-RECOVER: from the click, at the cast's rate
+    this._recover = recoverS != null && Number.isFinite(recoverS) ? Math.max(0, recoverS) : CAST_RECOVER_S / validCastRate(rate); // CAST-RECOVER: from the click, at the cast's rate
     return true;
   }
 
@@ -409,7 +410,7 @@ export function drawSpellCastHands(
 export const READIED_HANDS_FRAME = 0;
 export function readiedHandsFrame(spell, castPlaying) {
   if (!spell || castPlaying) return -1;
-  if (spell.rangeType === 0) return -1; // TargetTypes.CasterOnly: cast the moment it is readied - nothing to hold
+  if (spell.rangeType === 0 && !tacticalCastEnabled()) return -1; // TargetTypes.CasterOnly: cast the moment it is readied unless Tactical Spellcasting is active
   if (!magicAnimFilename(spell.element)) return -1;
   return READIED_HANDS_FRAME;
 }

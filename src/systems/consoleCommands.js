@@ -63,6 +63,15 @@ import { ELIXIR_OF_UNLIFE_KEY, ELIXIR_OF_UNLIFE_RECIPE, POTION_RECIPES, potionRe
 import { BANDAGE_TEMPLATE } from './roleplayRealismItems/rriRealism.js';
 import { rriModule } from './roleplayRealismItems/rriItems.js';
 import { tacticalConsumeDebugState } from '../combat/tacticalConsume.js';
+import {
+  TACTICAL_CAST_MODES,
+  tacticalCastMode,
+  computeTacticalCastProfile,
+  setTacticalCastTuning,
+  resetTacticalCastTuning,
+  dumpTacticalCastTuning,
+  tacticalCastDebugState,
+} from '../combat/tacticalCast.js';
 import { defineLiveMaxMagicka, defineLiveMaxHealth } from './chargen.js';
 import { evenHpFloor } from './levelEven.js';
 import { refreshOnlineLayer, keepFraction } from './renownLayer.js';
@@ -6424,6 +6433,66 @@ registerCommand(
   'Alias for tactical_drink [on|off|status|kit]',
   'tactical_consume [on|off|status|kit]',
   handleTacticalDrinkCommand,
+);
+
+function handleTacticalCastCommand(args = []) {
+  const sub = String(args[0] ?? 'status').toLowerCase();
+  if (sub === 'mode') {
+    const m = String(args[1] ?? '').toLowerCase();
+    const valid = Object.values(TACTICAL_CAST_MODES);
+    if (!valid.includes(m)) return `Usage: tcast mode ${valid.join('|')}`;
+    setPref('tacticalSpellcasting', m);
+    return `Tactical spellcasting mode set to "${m}".`;
+  }
+  if (sub === 'set') {
+    const key = args[1];
+    const val = args[2];
+    if (!key || val == null) return 'Usage: tcast set <key> <value> [light|hard]';
+    const modeArg = args[3] === 'light' || args[3] === 'hard' ? args[3] : null;
+    const res = setTacticalCastTuning(key, val, modeArg);
+    return res.ok ? `[${res.mode}] ${res.key} = ${res.value}` : res.error;
+  }
+  if (sub === 'reset') {
+    const modeArg = args[1] === 'light' || args[1] === 'hard' ? args[1] : null;
+    resetTacticalCastTuning(modeArg);
+    return `Tactical spellcasting tuning reset${modeArg ? ` (${modeArg})` : ' (light & hard)'}.`;
+  }
+  if (sub === 'dump') {
+    const modeArg = args[1] === 'light' || args[1] === 'hard' ? args[1] : null;
+    return dumpTacticalCastTuning(modeArg);
+  }
+  if (sub === 'calc') {
+    const q = args.slice(1).join(' ').trim().toLowerCase();
+    const book = Array.isArray(playerEntity?.spells) ? playerEntity.spells : [];
+    const list = q ? book.filter((s) => String(s?.name ?? '').toLowerCase().includes(q)) : book;
+    if (!list.length) return q ? `No spells matching "${q}".` : 'Spellbook is empty.';
+    const lines = list.slice(0, 20).map((sp) => {
+      const l = computeTacticalCastProfile(sp, playerEntity, 'light');
+      const h = computeTacticalCastProfile(sp, playerEntity, 'hard');
+      return `${sp.name || '(unnamed)'}: school=${l.school} skill=${l.skill} ${l.governingStat}=${l.attr} baseSp=${l.baseSp} actualSp=${l.actualSp} -> light=${l.durationS.toFixed(2)}s | hard=${h.durationS.toFixed(2)}s`;
+    });
+    if (list.length > 20) lines.push(`...and ${list.length - 20} more.`);
+    return lines.join('\n');
+  }
+  const sample = (Array.isArray(playerEntity?.spells) && playerEntity.spells[0]) || null;
+  const st = tacticalCastDebugState(playerEntity, sample);
+  const p = st.profile;
+  const pStr = p
+    ? ` | sample="${sample?.name ?? 'active'}" school=${p.school} skill=${p.skill} ${p.governingStat}=${p.attr} cost=${p.cost}(${p.costBasis}, base=${p.baseSp}, act=${p.actualSp}) raw=${p.rawS.toFixed(2)}s skillMult=${p.skillMult.toFixed(2)} attrMult=${p.attrMult.toFixed(2)} gearRate=${p.gearRate.toFixed(2)} -> ${p.durationS.toFixed(2)}s`
+    : '';
+  return `Tactical Spellcasting: mode=${tacticalCastMode()} | active=${st.active}${st.active ? ` (${st.elapsed}s/${st.duration}s)` : ''} | speedMult=${st.speedMult}${pStr}`;
+}
+registerCommand(
+  'tactical_cast',
+  'Tune or inspect Tactical spellcasting: tactical_cast [status|mode <dfu|standard|light|hard>|set <k> <v>|calc [q]|dump|reset]',
+  'tactical_cast [status|mode|set|calc|dump|reset]',
+  handleTacticalCastCommand,
+);
+registerCommand(
+  'tcast',
+  'Alias for tactical_cast',
+  'tcast [status|mode|set|calc|dump|reset]',
+  handleTacticalCastCommand,
 );
 
 function findEligibleTomeSpell(query) {

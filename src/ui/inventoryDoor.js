@@ -47,6 +47,7 @@ import { messageBox } from '../systems/notify.js';   // DISC10-E L3: DaggerfallU
 import { ChoiceWindow } from './talkWindow.js';   // REVENANT-FATE: the classic skin's keyed box
 import { noteFirstUse } from '../systems/tutorials.js';   // TUT1: the first touch of a system pops its tutorial page
 import { cancelTacticalConsume, isTacticalConsuming } from '../combat/tacticalConsume.js';
+import { cancelTacticalCast, isTacticalCasting } from '../combat/tacticalCast.js';
 
 export { inventoryArtLoaded };
 
@@ -82,6 +83,7 @@ export function createInventoryWindow(deps = {}) {
   const sup = racialSuppressInventory(deps.entity);
   if (sup) { messageBox(sup.text); return null; }
   if (isTacticalConsuming()) cancelTacticalConsume();
+  if (isTacticalCasting()) cancelTacticalCast();
   noteFirstUse(deps.loot && !deps.loot.playerOwned ? 'loot' : 'inventory');   // TUT1: a pile or a body is the loot page; the pack (and a store of the player's own) the inventory's
   // `document` for the reason every fork before this one gives: node
   // drives these hosts headless and keeps the canvas window rather

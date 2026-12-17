@@ -40,6 +40,7 @@ import { rollLootRarity, pileSource, dungeonRarityTier, stampWonWeapons } from '
 import { revenantToReturn, revenantSpawnOptions, revenantPresence, takeRevenantNotice, revenantSay, releaseRevenantStand, revenantRecord, revenantMomentEvent, revenantRumor, revenantMapMarks, revenantHuntEntries, revenantTakes, revenantFelled, revenantFelledEvent, revenantRoutSweep, revenantRoutedEvent, revenantWarnEvent, revenantBetrayEvent, forgetLastSlew, killerOf as revenantKillerOf, inheritRevenant } from '../systems/revenant/revenant.js';   // REVENANT: who comes back, and what the player is told
 import { endPlayerFights, playerHarmMark, playerHarmedWithin } from '../systems/harmMark.js';   // RVN10 (bible/12-Enhanced-AI/Feud-Arc.md 21.2): a respawn's jump is no flight
 import { isTacticalConsuming, stepTacticalConsume, cancelTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
+import { setTacticalCastHoldReaders, resetTacticalCast } from '../combat/tacticalCast.js';
 import { resetActiveBlock } from '../combat/activeBlock.js';
 import { DEVOTED } from '../systems/revenant/revenantFeud.js';   // RVN11 (Feud-Arc.md 22.1): a Devoted one's wait between warnings
 import { SKY_CLEAR } from '../render/renderer.js'; import { centreFromFeet } from '../characters/enemy/enemyAnchor.js';   // REVIEW 2026-09-05: one line, so the cites below it hold
@@ -1278,7 +1279,7 @@ import { HeadBobber } from '../player/headBobber.js';   // AUDIT 28 W10: HeadBob
 import { createClimbFeelHost } from '../player/climb/climbFeel.js';   // CLIMB4: the climb's camera
 import { lastHealthLost, lastHealthLostPercent } from '../ui/hud/hudVitals.js';   // AUDIT 28 W9: the detector's loss
 import { fieldOfView } from '../ui/viewSettings.js';   // MENU: Video/FieldOfView, one home for five hosts
-import { keyEdges, noteKeyDown, noteKeyUp, letGoOnBlur, beginInputFrame, pressed, released, actionsOf, actionOf, held, moveHeld, swallowBrowserKey, mouseCode, isSwingButton, registerWeaponSheathedReader, keyboardLook, isTextEntryTarget, bindings, routeAction, installContextMenuGuard, POLLED_ACTIONS, QUICKSLOT_ACTIONS, swingKeyHeld, shiftModifierHeld, blockActionHeld } from '../ui/input.js';
+import { keyEdges, noteKeyDown, noteKeyUp, letGoOnBlur, beginInputFrame, pressed, released, actionsOf, actionOf, held, moveHeld, swallowBrowserKey, mouseCode, isSwingButton, registerWeaponSheathedReader, keyboardLook, isTextEntryTarget, bindings, routeAction, installContextMenuGuard, POLLED_ACTIONS, QUICKSLOT_ACTIONS, swingKeyHeld, shiftModifierHeld, blockActionHeld, modernMouseCombatActive } from '../ui/input.js';
 import { armUnloadGuard, releaseUnloadGuard } from '../systems/unloadGuard.js';   // MAC-L3: one door in front of every way out of a running game; AUDIT-MACL F3: ...and down for a door the game opened itself
 import { codeMeans, getBinding, codeForAction, getJoystickUIBinding, HELM_RUDDER_ACTIONS } from '../systems/inputActions.js';   // AUDIT-TO1 H2: the help's TravelMap binding, read through the store's own accessor   // FIX-E: the overlay's QuickLoad read, off the code alone   // I2: the rebindable registry; AUDIT 39r: the mouse half of the held set
 import { buttonText } from '../systems/controlsConfig.js';   // AUDIT DEEP T1-12: the travel view's hint names the bound keys as the Controls page does
@@ -7156,7 +7157,7 @@ export async function bootWorld(canvas, renderer, params, status) {
 
   setForceDeathHook(forcePlayerDeath);
   setCorpseClockReader(() => Math.floor(worldMinutes()));
-  registerPlayerRestoreHook(() => { cancelTacticalConsume(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
+  registerPlayerRestoreHook(() => { cancelTacticalConsume(); resetTacticalCast(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
 
   let _lichRespawning = false;
   setLichCemeteryRespawnHook((entity) => {
@@ -17476,7 +17477,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       _livingSceneHost?.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume();
+      cancelTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();
@@ -19870,6 +19871,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   // un-draw (Mouse0) could never read true. mouseCode owns the
   // Unity/DOM middle-button crossover; the RELEASE is unconditional.
   registerWeaponSheathedReader(() => !naval?.atGuns && !dragonMounted() && !!(modes?.liveArm?.()?.rig ?? weaponRig)?.playerWeapon?.sheathed);
+  setTacticalCastHoldReaders({ isSwingHeld: () => rightHeld || swingKeyHeld(keys), isActionHeld: (a) => held(keys, a), isModernMouseCombat: () => modernMouseCombatActive(), isClimbing: () => !!player?.climb?.isClimbing });
   let swingDownBtn = -1;
   addEventListener('mousedown', (e) => { if (isSwingButton(e.button)) { swingDownBtn = e.button; rightHeld = true; } const mc = mouseCode(e.button); if (mc) { keys.add(mc); noteKeyDown(latch.edge, mc); } if (isSwingButton(e.button) && !townTalk.overlayActive && !isTacticalSimPaused() && walkMode && modeNow() === 'exterior') { if (gatherHost?.acting()) return; if (magic.interceptAttack(true)) return; if (naval?.attackInput(true)) return; weaponRig.attackInput(0, 0, true); } });   // PROF1: an act's press is the act's   // M2; FIX-F: the swing's button is the registry's (Mouse1 -> SwingWeapon by default); NAV-H: held at a helm with guns, they are laid
   // VIEW-TOGGLE (from VOICE1, which is reverted): the mouse's side buttons are the bindings' in the world - never the browser's Back/Forward
@@ -31297,7 +31299,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       clearSworn();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume();
+      cancelTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();

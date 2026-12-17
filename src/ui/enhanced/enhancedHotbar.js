@@ -87,6 +87,7 @@ import { calculateCastCost } from '../../systems/spellcost.js';
 import { resolveCastPayment } from '../../systems/spell/castPayment.js';
 import { bindHudTips, hideHudTip } from '../hud/hudTip.js';
 import { hotbarSlotTip } from '../hud/statusTips.js';
+import { setHotbarHoldReader } from '../../combat/tacticalCast.js';
 
 /** The pref and its two words (systems/features.js 'quickbar-style'). */
 export const HOTBAR_PREF = 'quickbarStyle';
@@ -571,12 +572,31 @@ export function mountHotbarDock(dockEl, diamondEl = null) {
 /** DIAMOND-HB: the bar's place in play - the diamond's corner for the diamond, else the column over the vitals. */
 const homeDock = () => (hotbarDiamond() && quadDock ? quadDock : dock);
 
+let heldHotbarSlot = -1;
+let heldHotbarCode = null;
+let heldHotbarMouseBtn = -1;
+function clearHotbarHold() {
+  heldHotbarSlot = -1;
+  heldHotbarCode = null;
+  heldHotbarMouseBtn = -1;
+}
+function onKeyUpHold(e) {
+  if (heldHotbarCode && e.code === heldHotbarCode) clearHotbarHold();
+}
+function onMouseUpHold(e) {
+  if (heldHotbarMouseBtn >= 0 && e.button === heldHotbarMouseBtn) clearHotbarHold();
+}
+
 function bindKeys() {
   if (keysBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return; // DIAMOND-HB: also called from setHotbarDropMode, where a test's window may be bare
   keysBound = true;
   window.addEventListener('keydown', onKey, true);
+  window.addEventListener('keyup', onKeyUpHold, true);
   window.addEventListener('mousedown', onMouse, true); // AUDIT KB1: a slot bound to a mouse button
+  window.addEventListener('mouseup', onMouseUpHold, true);
+  window.addEventListener('blur', clearHotbarHold);
   window.addEventListener('pointermove', onPointerAt, { capture: true, passive: true }); // DIAMOND-HB: track the mouse for hover + key
+  setHotbarHoldReader(() => heldHotbarSlot >= 0);
 }
 const onPointerAt = (e) => {
   pointerAt = { x: e.clientX, y: e.clientY };
@@ -1038,6 +1058,8 @@ function onKey(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.repeat) return; // a held key presses once, as the diamond's keys do (MAC-R2)
+  heldHotbarSlot = i;
+  heldHotbarCode = e.code;
   pressHotbar(i);
 }
 
@@ -1056,6 +1078,8 @@ function onMouse(e) {
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB
   e.preventDefault();
   e.stopImmediatePropagation(); // the hosts' mousedown (the swing, the activate) never sees a button a slot took
+  heldHotbarSlot = i;
+  heldHotbarMouseBtn = e.button;
   pressHotbar(i);
 }
 

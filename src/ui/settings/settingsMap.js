@@ -239,6 +239,7 @@ export const CATEGORIES = Object.freeze([
       'feat:active-block',
       'feat:modern-mouse-combat',
       'feat:tactical-consumables',
+      'feat:tactical-spellcasting',
       'feat:mod-pcaao',
       'MeleeAttacks/MeleeAttackFriendlyProtection',
       'feat:aoe-self-friendly-fire',
