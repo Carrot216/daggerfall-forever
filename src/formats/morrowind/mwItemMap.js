@@ -65,6 +65,7 @@ import { ARMOR_MATERIAL } from '../../systems/armorMaterials.js';
 import { ARMOR_ENUM } from '../../combat/enemyEquipment.js';
 import templates from '../../characters/itemTemplates.json' with { type: 'json' };
 import { mwArtifactKeyOf, pickArtifactArmorRecords, pickArtifactClothingRecord } from './mwArtifactMap.js';
+import { pickStyledArmorRecords } from './mwGearStyles.js';
 
 /** ARMOR_ENUM.Helm, held as its own name because the composer's
  *  helmet-hides-hair rule (AUDIT 30 F1) keys on it. */
@@ -776,6 +777,7 @@ export function dfWornArmor(slots, EQUIP_SLOTS, ARMOR_ENUM) {
         templateIndex: item.templateIndex,
         material: item.material ?? 0,
         ...(artifactKey ? { artifactKey } : {}),
+        ...(item.mwStyle ? { mwStyle: item.mwStyle } : {}),
       });
     }
   };
@@ -1011,9 +1013,14 @@ export function composeWornArmor({
     const artRes = artifactModels && piece.artifactKey
       ? pickArtifactArmorRecords(piece.artifactKey, armors)
       : { records: [], matched: false };
+    const styleRes = !artRes.matched && piece.mwStyle
+      ? pickStyledArmorRecords(piece.mwStyle, piece.templateIndex, armors)
+      : { records: [], matched: false };
     let res;
     if (artRes.matched) {
       res = { records: artRes.records, row: armorRowOf(piece.templateIndex), note: null };
+    } else if (styleRes.matched) {
+      res = { records: styleRes.records, row: armorRowOf(piece.templateIndex), note: null };
     } else if (piece.artifactOnly) {
       continue;
     } else {

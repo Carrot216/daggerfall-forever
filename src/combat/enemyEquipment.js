@@ -323,7 +323,11 @@ export function enemyArmorValues(entity, armorPieces) {
       const part = pieceBodyPart(a.piece);
       if (part == null || part === BODY_PARTS.Feet) continue; // RRI2: the Feet bound holds for a custom piece worn there (the Sollerets, the leather Boots) exactly as for the classic Boots
       const qMod = a.quality != null ? getQualityArmorModifier(a.quality) : 0;
-      const pieceVal = a.item ? itemArmorValue(a.item) : Math.max(1, materialArmorValue(a.material) + qMod);
+      const pieceVal = a.item
+        ? itemArmorValue(a.item)
+        : a.mwStyle
+          ? itemArmorValue({ group: 'Armor', templateIndex: a.piece, material: a.material, mwStyle: a.mwStyle, quality: a.quality })
+          : Math.max(1, materialArmorValue(a.material) + qMod);
       armorValues[part] -= pieceVal * 5;
     }
   }
@@ -384,7 +388,16 @@ export function equipmentItems(eq) {
   // carries both (createWeapon above); the cuirass beside it carried
   // neither, so staging it at an armorer summed the lot to NaN and the
   // smith offered 0 for everything in the deal. Through the one export.
-  for (const a of eq.armorPieces) items.push(armorOfMaterial(a.piece, a.material, null, a.quality));
+  for (const a of eq.armorPieces) {
+    const it = armorOfMaterial(a.piece, a.material, null, a.quality);
+    if (a.mwStyle) {
+      it.mwStyle = a.mwStyle;
+      if (a.dye != null) it.dye = a.dye;
+      if (Number.isFinite(a.weightInKg)) it.weightInKg = a.weightInKg;
+      if (Number.isFinite(a.value)) it.value = a.value;
+    }
+    items.push(it);
+  }
   return items;
 }
 

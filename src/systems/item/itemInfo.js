@@ -72,6 +72,7 @@ import { isInfiniteArrow } from '../../characters/infiniteArrowIds.js';
 import { isEsRelic, esRelicRecordOf } from '../esRelics/esRelicsData.js';
 import { esRelicCardLines } from '../esRelics/esRelicsStore.js';
 import { itemArmorSkillInfo, formatArmorSkillBonusText } from '../skills/builtinArmorSkills.js';
+import { mwStyleDisplayName } from '../../formats/morrowind/mwGearStyles.js';
 /** RPT1026-CLIENT (private reports: Weir Keys that seemed to vanish, and one back again at the next sign-in): the Weir Keys are the
  *  account's balance (Elite-Gates.md section 5), shared by every character on it, and nothing the player saw said so. The
  *  card's second line - EG_TEXT's own lines ride the relay's bundle, so this one is the card's. */
@@ -130,6 +131,7 @@ export function armorShouldShowMaterial(item, setting = getInt('GUI', 'HelmAndSh
   // identities it used to sit beside are no longer booleans at all -
   // ROAD-U keys them on the enchantment, as DFU does.
   if (item?.artifact) return false;
+  if (item?.mwStyle && mwStyleDisplayName(item.mwStyle)) return true;
   const isHelmOrShield = isShieldTemplate(item?.templateIndex) || item?.templateIndex === TEMPLATES.Helm;
   if (isHelmOrShield) {
     const m = item?.material ?? ARMOR_MATERIAL.None;
@@ -780,6 +782,10 @@ export function itemNameParts(item, opts = {}) {
 /** The metal a weapon or a piece of armour says, or '' where DFU's own gates withhold it (an arrow, a helm
  *  or shield under HelmAndShieldMaterialDisplay). */
 function gearMaterialText(item) {
+  if (item?.mwStyle) {
+    const sName = mwStyleDisplayName(item.mwStyle);
+    if (sName) return sName;
+  }
   if (item?.group === 'Weapons' && !isAmmunition(item) && !isHandWraps(item)) return materialText(item);   // HAND-WRAPS: cloth, no metal
   if (item?.group === 'Armor' && armorShouldShowMaterial(item)) return materialText(item);
   return '';

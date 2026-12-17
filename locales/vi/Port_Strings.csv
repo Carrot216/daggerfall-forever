@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Thư viện Morrowind"
 features.mwBooks.note,"Với dữ liệu Morrowind, thêm hơn 300 cuốn sách minh họa của Morrowind vào hiệu sách, kệ sách và chiến lợi phẩm: Tắt, chỉ tại các vùng Morrowind hoặc toàn bộ 71 vùng của Tamriel."
 features.mwBooks.morrowind,"Chỉ Morrowind"
 features.mwBooks.all,"Toàn Tamriel"
+features.mwGearSets.title,Bộ trang bị vùng Morrowind
+features.mwGearSets.note,"Khi có dữ liệu Morrowind, thêm các bộ giáp và vũ khí vùng Morrowind, Đế chế và Nordic vào cửa hàng, lính canh, NPC và kẻ địch: Tắt, Theo vùng hoặc toàn bộ 71 vùng Tamriel."
+features.mwGearSets.regional,Theo vùng
+features.mwGearSets.all,Toàn Tamriel
+mwgear.style.imperial_steel,Thép Đế chế
+mwgear.style.imperial_templar,Hiệp sĩ Đền Đế chế
+mwgear.style.imperial_studded,Da đinh Đế chế
+mwgear.style.bonemold,Xương đúc
+mwgear.style.bonemold_armun,Xương Armun-An
+mwgear.style.bonemold_gah,Xương Gah-Julan
+mwgear.style.chitin,Giáp xác
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Thủy tinh
+mwgear.style.nordic_fur,Lông thú Nordic
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Vảy rồng
+mwgear.style.royal_guard,Cận vệ Hoàng gia
+mwgear.style.dark_brotherhood,Hắc Huynh Đệ
+mwgear.style.nordic_mail,Giáp xích Nordic
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Đế chế
+mwgear.style.nordic,Nordic

@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind 图书馆"
 features.mwBooks.note,"使用 Morrowind 数据时，将 300 多本带插图的 Morrowind 典籍加入书店、书架与战利品：关闭、仅限晨风地区，或覆盖泰姆瑞尔全部 71 个地区。"
 features.mwBooks.morrowind,"仅限晨风"
 features.mwBooks.all,"泰姆瑞尔全境"
+features.mwGearSets.title,晨风地区装备套装
+features.mwGearSets.note,启用晨风数据时，向商店、卫兵、NPC 和敌人加入晨风、帝国与诺德地区护甲及武器套装：关闭、按行省或全部 71 个泰姆瑞尔地区。
+features.mwGearSets.regional,按地区
+features.mwGearSets.all,全泰姆瑞尔
+mwgear.style.imperial_steel,帝国精钢
+mwgear.style.imperial_templar,帝国圣殿骑士
+mwgear.style.imperial_studded,帝国镶钉皮
+mwgear.style.bonemold,骨模
+mwgear.style.bonemold_armun,阿蒙安骨模
+mwgear.style.bonemold_gah,加朱兰骨模
+mwgear.style.chitin,几丁质
+mwgear.style.indoril,因多瑞尔
+mwgear.style.glass,玻璃
+mwgear.style.nordic_fur,诺德毛皮
+mwgear.style.dreugh,德鲁格
+mwgear.style.dragonscale,龙鳞
+mwgear.style.royal_guard,皇家卫士
+mwgear.style.dark_brotherhood,黑暗兄弟会
+mwgear.style.nordic_mail,诺德锁甲
+mwgear.style.stalhrim,魔冰
+mwgear.style.imperial,帝国
+mwgear.style.nordic,诺德

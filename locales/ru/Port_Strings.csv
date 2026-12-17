@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Библиотека Morrowind"
 features.mwBooks.note,"С файлами Morrowind добавляет более 300 книг с иллюстрациями в книжные лавки, на полки и в лут: Выкл, только в регионах Морровинда или по всему Тамриэлю (все 71 регион)."
 features.mwBooks.morrowind,"Только Морровинд"
 features.mwBooks.all,"Весь Тамриэль"
+features.mwGearSets.title,Региональные комплекты снаряжения Морровинда
+features.mwGearSets.note,"При наличии данных Морровинда добавляет региональные комплекты брони и оружия Морровинда, Империи и нордов в магазины, страже, NPC и врагам: Выкл, По провинциям или Все 71 регион Тамриэля."
+features.mwGearSets.regional,По регионам
+features.mwGearSets.all,Весь Тамриэль
+mwgear.style.imperial_steel,Имперский стальной
+mwgear.style.imperial_templar,Имперский храмовник
+mwgear.style.imperial_studded,Имперский клёпаный
+mwgear.style.bonemold,Костяной
+mwgear.style.bonemold_armun,Костяной Армун-Ан
+mwgear.style.bonemold_gah,Костяной Гах-Джулан
+mwgear.style.chitin,Хитиновый
+mwgear.style.indoril,Индорильский
+mwgear.style.glass,Стеклянный
+mwgear.style.nordic_fur,Нордский меховой
+mwgear.style.dreugh,Дреугский
+mwgear.style.dragonscale,Драконья чешуя
+mwgear.style.royal_guard,Королевской стражи
+mwgear.style.dark_brotherhood,Тёмного Братства
+mwgear.style.nordic_mail,Нордская кольчуга
+mwgear.style.stalhrim,Сталгримовый
+mwgear.style.imperial,Имперский
+mwgear.style.nordic,Нордский

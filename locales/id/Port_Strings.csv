@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Perpustakaan Morrowind"
 features.mwBooks.note,"Dengan data Morrowind, tambahkan 300+ buku cerita Morrowind bergambar ke toko buku, rak buku, dan jarahan: Mati, hanya wilayah Morrowind, atau seluruh 71 wilayah Tamriel."
 features.mwBooks.morrowind,"Hanya Morrowind"
 features.mwBooks.all,"Seluruh Tamriel"
+features.mwGearSets.title,Set Perlengkapan Regional Morrowind
+features.mwGearSets.note,"Dengan data Morrowind, menambahkan set zirah dan senjata regional Morrowind, Imperial, dan Nordik ke toko, penjaga, NPC, dan musuh: Mati, Regional, atau seluruh 71 wilayah Tamriel."
+features.mwGearSets.regional,Regional
+features.mwGearSets.all,Seluruh Tamriel
+mwgear.style.imperial_steel,Baja Imperial
+mwgear.style.imperial_templar,Templar Imperial
+mwgear.style.imperial_studded,Kulit Paku Imperial
+mwgear.style.bonemold,Tulang Cetak
+mwgear.style.bonemold_armun,Tulang Armun-An
+mwgear.style.bonemold_gah,Tulang Gah-Julan
+mwgear.style.chitin,Kitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Kaca
+mwgear.style.nordic_fur,Bulu Nordik
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Sisik Naga
+mwgear.style.royal_guard,Pengawal Kerajaan
+mwgear.style.dark_brotherhood,Dark Brotherhood
+mwgear.style.nordic_mail,Zirah Rantai Nordik
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Imperial
+mwgear.style.nordic,Nordik

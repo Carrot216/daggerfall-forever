@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowindin kirjasto"
 features.mwBooks.note,"Morrowind-tiedostoilla lisää yli 300 kuvitettua Morrowind-kirjaa kirjakauppoihin, kirjahyllyihin ja saaliiseen: Pois, vain Morrowindin alueilla tai kaikilla 71 Tamrielin alueella."
 features.mwBooks.morrowind,"Vain Morrowind"
 features.mwBooks.all,"Koko Tamriel"
+features.mwGearSets.title,Morrowindin alueelliset varustesarjat
+features.mwGearSets.note,"Lisää Morrowind-datalla alueellisia Morrowindin, Keisarikunnan ja Nordien haarniska- ja asesarjoja kauppoihin, vartijoille, NPC-hahmoille ja vihollisille: Pois, Alueellinen tai kaikki 71 Tamrielin aluetta."
+features.mwGearSets.regional,Alueellinen
+features.mwGearSets.all,Koko Tamriel
+mwgear.style.imperial_steel,Keisarillinen teräs
+mwgear.style.imperial_templar,Keisarillinen temppeliherra
+mwgear.style.imperial_studded,Keisarillinen niittinahka
+mwgear.style.bonemold,Luupanssari
+mwgear.style.bonemold_armun,Armun-An luupanssari
+mwgear.style.bonemold_gah,Gah-Julan luupanssari
+mwgear.style.chitin,Kitiini
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Lasi
+mwgear.style.nordic_fur,Nordic-turkis
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Lohikäärmeensuomu
+mwgear.style.royal_guard,Kuninkaankaarti
+mwgear.style.dark_brotherhood,Pimeä veljeskunta
+mwgear.style.nordic_mail,Nordic-rengashaarniska
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Keisarillinen
+mwgear.style.nordic,Nordic

@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Biblioteka Morrowind"
 features.mwBooks.note,"Z danymi Morrowinda dodaje ponad 300 ilustrowanych ksiąg z Morrowinda do księgarni, półek i łupów: Wył., tylko w regionach Morrowind lub we wszystkich 71 regionach Tamriel."
 features.mwBooks.morrowind,"Tylko Morrowind"
 features.mwBooks.all,"Całe Tamriel"
+features.mwGearSets.title,Regionalne zestawy ekwipunku z Morrowind
+features.mwGearSets.note,"Z danymi Morrowind dodaje regionalne zestawy pancerza i broni z Morrowind, Cesarskie i Nordyckie do sklepów, straży, BN i wrogów: Wył., Regionalnie lub wszystkie 71 regionów Tamriel."
+features.mwGearSets.regional,Regionalnie
+features.mwGearSets.all,Całe Tamriel
+mwgear.style.imperial_steel,Cesarska stal
+mwgear.style.imperial_templar,Cesarski templariusz
+mwgear.style.imperial_studded,Cesarska ćwiekowana
+mwgear.style.bonemold,Kościany
+mwgear.style.bonemold_armun,Kościany Armun-An
+mwgear.style.bonemold_gah,Kościany Gah-Julan
+mwgear.style.chitin,Chitynowy
+mwgear.style.indoril,Indorilski
+mwgear.style.glass,Szklany
+mwgear.style.nordic_fur,Nordyckie futro
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Smocza łuska
+mwgear.style.royal_guard,Gwardia Królewska
+mwgear.style.dark_brotherhood,Mroczne Bractwo
+mwgear.style.nordic_mail,Nordycka kolczuga
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Cesarski
+mwgear.style.nordic,Nordycki

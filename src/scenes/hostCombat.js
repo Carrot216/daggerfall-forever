@@ -21,6 +21,7 @@ import {
 import { combatVoicesEnabled, ATTACK_VOICE_CHANCE, PAIN_VOICE_CHANCE, combatVoice, playerVoice, rollVoiceRace, isHeavyDamage } from '../combat/combatVoices.js';   // C2-slice; playerVoice AUDIT 24 (wave 46)
 import { RACES } from '../systems/races.js';   // C2-slice: the player grunt's race
 import { assignEnemyStartingEquipment, equipmentVariantFor, equipmentItems } from '../combat/enemyEquipment.js';   // RRI2: EnemyEntity.AssignEnemyEquipment, the delegate
+import { applyMwGearStyleToEnemyLoadout } from '../systems/mwGearSets.js';
 import { rollEnemyWeaponPoison } from '../systems/poisons.js';
 import { applyChampionOnHitAura } from '../systems/apotheosis/apotheosisStage2.js';
 import { EQUIP_SLOTS, equipTableOf, getEquipSlot } from '../systems/equip.js';
@@ -239,6 +240,7 @@ export function equipEnemy(entity, mobileType, playerLevel, rolls = Math.random,
   const variant = equipmentVariantFor(entity.careerIndex, entity.isClass, rolls);   // PARTY-LOOT: the caller's dice (Range(0, 2) rolled Math.random)
   if (variant === null) return null;
   const eq = assignEnemyStartingEquipment(entity, variant, playerLevel, { player, rolls });   // RRI2: EnemyEntity.AssignEnemyEquipment, the delegate (a mod's arm first)
+  applyMwGearStyleToEnemyLoadout(entity, eq, { regionIndex: player?.regionIndex, playerLevel, rolls });
   entity.armorValues = eq.armorValues;
   entity.weapon = eq.rightHand;
   // S19b: ItemHelper's poisoned-weapon roll rides the spawn -

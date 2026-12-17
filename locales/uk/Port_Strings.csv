@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Бібліотека Morrowind"
 features.mwBooks.note,"З файлами Morrowind додає понад 300 книг з ілюстраціями до книгарень, полиць і здобичі: Вимк., лише в регіонах Морровінду або по всьому Тамріелю (усі 71 регіон)."
 features.mwBooks.morrowind,"Лише Морровінд"
 features.mwBooks.all,"Увесь Тамріель"
+features.mwGearSets.title,Регіональні комплекти спорядження Морровінда
+features.mwGearSets.note,"За наявності даних Морровінда додає регіональні комплекти броні та зброї Морровінда, Імперії й нордів до крамниць, варти, NPC і ворогів: Вимк, За провінціями або Всі 71 регіон Тамріеля."
+features.mwGearSets.regional,За регіонами
+features.mwGearSets.all,Весь Тамріель
+mwgear.style.imperial_steel,Імперський сталевий
+mwgear.style.imperial_templar,Імперський храмовник
+mwgear.style.imperial_studded,Імперський клепаний
+mwgear.style.bonemold,Кістяний
+mwgear.style.bonemold_armun,Кістяний Армун-Ан
+mwgear.style.bonemold_gah,Кістяний Гах-Джулан
+mwgear.style.chitin,Хітиновий
+mwgear.style.indoril,Індорильський
+mwgear.style.glass,Скляний
+mwgear.style.nordic_fur,Нордський хутряний
+mwgear.style.dreugh,Дреугський
+mwgear.style.dragonscale,Драконяча луска
+mwgear.style.royal_guard,Королівської варти
+mwgear.style.dark_brotherhood,Темного Братерства
+mwgear.style.nordic_mail,Нордська кольчуга
+mwgear.style.stalhrim,Сталгримовий
+mwgear.style.imperial,Імперський
+mwgear.style.nordic,Нордський

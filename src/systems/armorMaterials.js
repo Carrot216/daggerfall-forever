@@ -12,6 +12,8 @@
 // Chain2 until classic-save import lands) but exactly the drift the
 // rule exists to stop.
 
+import { mwStyleArmorValue } from '../formats/morrowind/mwGearStyles.js';
+
 /** ItemEnums.cs:82-98 verbatim. */
 export const ARMOR_MATERIAL = Object.freeze({
   None: -1,
@@ -126,11 +128,20 @@ export function registerCustomArmorValue(fn) {
   _customArmorValue = typeof fn === 'function' ? fn : null;
 }
 export function itemArmorValue(item) {
-  const custom = _customArmorValue?.(item);
-  if (custom != null) return custom;
   if (item?.group === 'Armor' && isShieldTemplate(item?.templateIndex)) {
     return SHIELD_VALUES.get(item.templateIndex) ?? 0; // :1049-1052
   }
+  const styleAc = item?.mwStyle ? mwStyleArmorValue(item) : null;
+  if (styleAc != null) {
+    let result = styleAc;
+    if (item?.artifact && item?.group === 'Armor') result = Math.trunc(result / 2);
+    if (item?.quality != null && item?.group === 'Armor' && _qualityArmorModifierResolver) {
+      result = Math.max(1, result + _qualityArmorModifierResolver(item.quality));
+    }
+    return result;
+  }
+  const custom = _customArmorValue?.(item);
+  if (custom != null) return custom;
   let result = materialArmorValue(item?.material ?? ARMOR_MATERIAL.Leather);
   if (item?.artifact && item?.group === 'Armor') result = Math.trunc(result / 2); // :1054-1056
   if (item?.quality != null && item?.group === 'Armor' && _qualityArmorModifierResolver) {

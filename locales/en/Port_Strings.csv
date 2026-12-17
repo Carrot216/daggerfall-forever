@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Morrowind Library"
 features.mwBooks.note,"With Morrowind data, add 300+ Morrowind lore books with illustrations to bookstores, bookshelves, and loot: Off, Morrowind regions only, or all 71 Tamriel regions."
 features.mwBooks.morrowind,"Morrowind Only"
 features.mwBooks.all,"All Tamriel"
+features.mwGearSets.title,Morrowind Regional Gear Sets
+features.mwGearSets.note,"With Morrowind data, add regional Morrowind, Imperial, and Nordic armor and weapon sets to shops, guards, NPCs, and enemies: Off, Regional provinces, or all 71 Tamriel regions."
+features.mwGearSets.regional,Regional
+features.mwGearSets.all,All Tamriel
+mwgear.style.imperial_steel,Imperial Steel
+mwgear.style.imperial_templar,Imperial Templar
+mwgear.style.imperial_studded,Imperial Studded
+mwgear.style.bonemold,Bonemold
+mwgear.style.bonemold_armun,Armun-An Bonemold
+mwgear.style.bonemold_gah,Gah-Julan Bonemold
+mwgear.style.chitin,Chitin
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Glass
+mwgear.style.nordic_fur,Nordic Fur
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Dragonscale
+mwgear.style.royal_guard,Royal Guard
+mwgear.style.dark_brotherhood,Dark Brotherhood
+mwgear.style.nordic_mail,Nordic Mail
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Imperial
+mwgear.style.nordic,Nordic

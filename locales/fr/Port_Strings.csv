@@ -12759,3 +12759,25 @@ features.mwBooks.title,"Bibliothèque de Morrowind"
 features.mwBooks.note,"Avec les données de Morrowind, ajoute plus de 300 livres illustrés de Morrowind aux librairies, étagères et butins : Désactivé, régions de Morrowind uniquement ou les 71 régions de Tamriel."
 features.mwBooks.morrowind,"Morrowind seul"
 features.mwBooks.all,"Tout Tamriel"
+features.mwGearSets.title,Ensembles d’équipement régionaux de Morrowind
+features.mwGearSets.note,"Avec les données de Morrowind, ajoute des ensembles d’armures et d’armes régionaux (Morrowind, Impérial, Nordique) aux boutiques, gardes, PNJ et ennemis : Désactivé, Régional ou les 71 régions de Tamriel."
+features.mwGearSets.regional,Régional
+features.mwGearSets.all,Tout Tamriel
+mwgear.style.imperial_steel,Acier impérial
+mwgear.style.imperial_templar,Templier impérial
+mwgear.style.imperial_studded,Clouté impérial
+mwgear.style.bonemold,Ossements
+mwgear.style.bonemold_armun,Ossements d’Armun-An
+mwgear.style.bonemold_gah,Ossements de Gah-Julan
+mwgear.style.chitin,Chitine
+mwgear.style.indoril,Indoril
+mwgear.style.glass,Verre
+mwgear.style.nordic_fur,Fourrure nordique
+mwgear.style.dreugh,Dreugh
+mwgear.style.dragonscale,Écailles de dragon
+mwgear.style.royal_guard,Garde royale
+mwgear.style.dark_brotherhood,Confrérie noire
+mwgear.style.nordic_mail,Mailles nordiques
+mwgear.style.stalhrim,Stalhrim
+mwgear.style.imperial,Impérial
+mwgear.style.nordic,Nordique
