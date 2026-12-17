@@ -171,8 +171,10 @@ export function withPlayerLights(base, ...lights) {
   // keep their glare. It rides the array as a property; the renderer lifts it off before it cuts the array to its cap.
   const carried = new Uint8Array(keep / 4 + live.length);
   let playerCast = base.playerCast ? new Uint8Array(keep / 4 + live.length) : null;
+  let hasLeadColor = false;
   live.forEach((l, i) => {
     packLight(out, i, l);
+    if (l.color && l.color.length >= 3) hasLeadColor = true;
     if (l.carried) carried[i] = 1;
     if (l.playerCast) {
       if (!playerCast) playerCast = new Uint8Array(keep / 4 + live.length);
@@ -184,7 +186,45 @@ export function withPlayerLights(base, ...lights) {
   if (base.playerCast && playerCast) playerCast.set(base.playerCast.subarray(0, keep / 4), live.length);
   out.carried = carried;
   if (playerCast) out.playerCast = playerCast;
+  if (hasLeadColor) out.leadColors = live.map((l) => (l.color && l.color.length >= 3 ? l.color : null));
   return out;
+}
+
+/**
+ * Compose per-light RGB colors when `withPlayerLights` carried colored lead lights (e.g. spell bolts)
+ * onto a flat `Float32Array` light list. Returns `baseColors` untouched (zero allocations) when no lead
+ * light carries a custom `.color`.
+ */
+export function playerLightColors(lit, baseColors, fallbackColor = null) {
+  if (!lit || !lit.leadColors || !lit.leadColors.length) return baseColors;
+  const count = (lit.length / 4) | 0;
+  if (count <= 0) return baseColors;
+  const fb = fallbackColor && fallbackColor.length >= 3 ? fallbackColor : [1, 1, 1];
+  const colors = new Float32Array(count * 3);
+  if (baseColors && baseColors.length >= 3) {
+    const copyLen = Math.min(colors.length, baseColors.length);
+    colors.set(baseColors.subarray ? baseColors.subarray(0, copyLen) : baseColors.slice(0, copyLen));
+    for (let i = copyLen / 3; i < count; i++) {
+      colors[i * 3] = fb[0];
+      colors[i * 3 + 1] = fb[1];
+      colors[i * 3 + 2] = fb[2];
+    }
+  } else {
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = fb[0];
+      colors[i * 3 + 1] = fb[1];
+      colors[i * 3 + 2] = fb[2];
+    }
+  }
+  const nLead = Math.min(count, lit.leadColors.length);
+  for (let i = 0; i < nLead; i++) {
+    const c = lit.leadColors[i];
+    if (!c) continue;
+    colors[i * 3] = c[0];
+    colors[i * 3 + 1] = c[1];
+    colors[i * 3 + 2] = c[2];
+  }
+  return colors;
 }
 
 /**

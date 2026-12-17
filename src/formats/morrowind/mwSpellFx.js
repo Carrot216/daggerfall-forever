@@ -32,8 +32,13 @@ import { SKILLS } from '../../systems/skills.js';
 /** Morrowind's magic effect indices (loadmgef.cpp sMagicEffectIds, in index order) - the ones the mapping names. */
 export const MW_EFFECT = Object.freeze({
   WaterBreathing: 0,
+  SwiftSwim: 1,
   WaterWalking: 2,
   Shield: 3,
+  FireShield: 4,
+  LightningShield: 5,
+  FrostShield: 6,
+  Burden: 7,
   Feather: 8,
   Jump: 9,
   Levitate: 10,
@@ -48,20 +53,32 @@ export const MW_EFFECT = Object.freeze({
   DamageMagicka: 24,
   DamageFatigue: 25,
   Poison: 27,
+  WeaknessToFire: 28,
+  WeaknessToFrost: 29,
+  WeaknessToShock: 30,
+  WeaknessToMagicka: 31,
+  WeaknessToPoison: 35,
   DisintegrateWeapon: 37,
   Invisibility: 39,
   Chameleon: 40,
   Light: 41,
+  Sanctuary: 42,
+  NightEye: 43,
   Charm: 44,
   Paralyze: 45,
   Silence: 46,
   Sound: 48,
   CalmHumanoid: 49,
   CalmCreature: 50,
+  DemoralizeHumanoid: 53,
+  DemoralizeCreature: 54,
   Dispel: 57,
   Soultrap: 58,
+  Telekinesis: 59,
   Mark: 60,
   Recall: 61,
+  DivineIntervention: 62,
+  AlmsiviIntervention: 63,
   DetectAnimal: 64,
   DetectEnchantment: 65,
   DetectKey: 66,
@@ -72,8 +89,12 @@ export const MW_EFFECT = Object.freeze({
   CureParalyzation: 73,
   RestoreAttribute: 74,
   RestoreHealth: 75,
+  RestoreMagicka: 76,
   RestoreFatigue: 77,
   FortifyAttribute: 79,
+  FortifyHealth: 80,
+  FortifyMagicka: 81,
+  FortifySkill: 83,
   AbsorbAttribute: 85,
   AbsorbHealth: 86,
   AbsorbFatigue: 88,
@@ -84,7 +105,24 @@ export const MW_EFFECT = Object.freeze({
   ResistPoison: 97,
   ResistParalysis: 99,
   TurnUndead: 101,
+  SummonScamp: 102,
+  SummonAncestralGhost: 106,
+  SummonSkeletalMinion: 107,
+  SummonBonewalker: 108,
+  SummonGreaterBonewalker: 109,
+  SummonBonelord: 110,
+  SummonFlameAtronach: 114,
+  SummonFrostAtronach: 115,
+  SummonStormAtronach: 116,
+  FortifyAttack: 117,
+  CommandCreature: 118,
+  CommandHumanoid: 119,
   BoundDagger: 120,
+  BoundLongsword: 121,
+  BoundMace: 122,
+  BoundBattleAxe: 123,
+  BoundSpear: 124,
+  BoundLongbow: 125,
 });
 const E = MW_EFFECT;
 
@@ -157,7 +195,77 @@ const DF_TO_MW = Object.freeze({
   '44,*': E.Sound, // Comprehend Languages
   '45,*': E.RestoreHealth, // RESURRECT1: the port's own Resurrect
   '46,*': E.Mark, // PARTY-MAP: the port's own Shared Cartography
+  // Necromancy (47..56)
+  '47,*': E.SummonBonewalker, // AnimateDead
   '48,*': E.Poison, // NECROMANCY: Corpse Explosion
+  '49,*': E.AbsorbHealth, // LifeTap
+  '50,*': E.Soultrap, // Lichdom
+  '51,*': E.Shield, // BoneArmor
+  '52,*': E.Soultrap, // Arch-Lichdom
+  '53,*': E.CommandCreature, // ControlUndead
+  '54,*': E.Chameleon, // MortalDisguise
+  '55,*': E.RestoreHealth, // SutureCadaver
+  '56,*': E.SummonGreaterBonewalker, // MassAnimateDead
+  // Chronomancy (57..62)
+  '57,*': E.FortifyAttack, // Haste
+  '58,*': E.Burden, // Slow
+  '59,*': E.Paralyze, // Stasis
+  '60,*': E.Recall, // Rewind
+  '61,*': E.Reflect, // Echo
+  '62,*': E.AlmsiviIntervention, // Shift
+  // Conjuration (63..66)
+  '63,*': E.SummonScamp, // Summon
+  '64,0': E.BoundDagger,
+  '64,1': E.BoundLongsword,
+  '64,2': E.BoundLongsword,
+  '64,3': E.BoundBattleAxe,
+  '64,4': E.BoundMace,
+  '64,5': E.BoundSpear,
+  '64,6': E.BoundLongbow,
+  '64,7': E.BoundLongbow,
+  '64,8': E.BoundLongsword,
+  '64,9': E.BoundLongsword,
+  '64,10': E.BoundBattleAxe,
+  '64,11': E.BoundMace,
+  '64,*': E.BoundDagger,
+  '65,*': E.BoundLongbow, // BoundArrows
+  '66,*': E.SummonStormAtronach, // PlanarArt
+});
+
+const WEAKNESS_BY_ELEMENT = Object.freeze([
+  E.WeaknessToFire,
+  E.WeaknessToFrost,
+  E.WeaknessToPoison,
+  E.WeaknessToShock,
+  E.WeaknessToMagicka,
+]);
+
+const SHIELD_BY_ELEMENT = Object.freeze([
+  E.FireShield,
+  E.FrostShield,
+  E.Shield,
+  E.LightningShield,
+  E.Shield,
+]);
+
+export const CUSTOM_KEY_TO_MW = Object.freeze({
+  'dff:stoneskin': E.Shield,
+  'dff:feather': E.Feather,
+  'dff:climate_ward': E.ResistFrost,
+  'dff:arcane_harvest': E.RestoreMagicka,
+  'dff:fortify_martial': E.FortifyAttack,
+  'dff:fortify_stealth': E.FortifySkill,
+  'dff:fortify_speech': E.Charm,
+  'dff:fortify_lore': E.FortifySkill,
+  'dff:fortify_magicka': E.FortifyMagicka,
+  'dff:sanctuary': E.Sanctuary,
+  'dff:marked_for_death': E.DrainAttribute,
+  'dff:purge': E.Dispel,
+  'dff:night_eye': E.NightEye,
+  'dff:force_push': E.Telekinesis,
+  'dff:turn_undead': E.TurnUndead,
+  'dff:demoralize': E.DemoralizeHumanoid,
+  'dff:arcane_surge': E.FortifyMagicka,
 });
 
 /** A family the table has no row for: its school's plainest member, by Daggerfall's skill (skills.js SKILLS) -
@@ -175,6 +283,13 @@ const SCHOOL_FALLBACK = Object.freeze({
 /** The Morrowind effect a Daggerfall effect is drawn as - `school` the effect's Daggerfall skill, for a family the table
  *  does not name (spellcost.js effectSchool). Elemental harm takes the element unless it is magic. */
 export function mwEffectOf(effect, element = 4, school = SKILLS.Destruction) {
+  const el = Number.isInteger(element) && element >= 0 && element <= 4 ? element : 4;
+  if (typeof effect?.key === 'string') {
+    if (effect.key === 'dff:weakness_element') return WEAKNESS_BY_ELEMENT[el];
+    if (effect.key === 'dff:elemental_weapon') return el < 4 ? ELEMENT_DAMAGE[el] : E.BoundLongsword;
+    if (effect.key === 'dff:elemental_cloak') return SHIELD_BY_ELEMENT[el];
+    if (Object.hasOwn(CUSTOM_KEY_TO_MW, effect.key)) return CUSTOM_KEY_TO_MW[effect.key];
+  }
   const type = effect?.type | 0;
   const sub = (effect?.subType ?? 255) & 0xff;
   if (ELEMENTAL.has(type) && Number.isInteger(element) && element >= 0 && element <= 3) return ELEMENT_DAMAGE[element];
@@ -185,7 +300,7 @@ export function mwEffectOf(effect, element = 4, school = SKILLS.Destruction) {
  *  which the wire sends as an element - is its element's harm. */
 export function mwEffectsOfSpell(sp, schoolOf = () => SKILLS.Destruction) {
   const element = Number.isInteger(sp?.element) && sp.element >= 0 && sp.element <= 4 ? sp.element : 4;
-  const list = (sp?.effects ?? []).filter(Boolean);
+  const list = (sp?.effects ?? []).filter((e) => e && ((e.type | 0) >= 0 || typeof e.key === 'string'));
   if (!list.length) return [ELEMENT_DAMAGE[element]];
   return list.map((e) => mwEffectOf(e, element, schoolOf(e)));
 }

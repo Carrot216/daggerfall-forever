@@ -1828,6 +1828,15 @@ export const FEATURES = Object.freeze([
     kinds: Object.freeze(['enhanced']),
     control: Object.freeze({ store: 'prefs', key: 'mwSpellEffects', initial: true, online: 'player' }),
   }),
+  Object.freeze({
+    id: 'mw-spell-lights',
+    group: 'combat',
+    get title() { return t('features.mwSpellLights.title', 'Morrowind Spell Bolt Lights'); },
+    get note() { return t('features.mwSpellLights.note', 'With Morrowind data, flying spell bolts cast colored dynamic light on nearby walls and floors (up to 4 nearest bolts). Off disables spell bolt lights.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({ store: 'prefs', key: 'mwSpellLights', initial: true, online: 'player' }),
+  }),
   // BODY-MOTION (2026-10-18, Mac: "I want to build improved animations for the morrowind rig (3rd person)"; bible/04-Characters/
   // Body-Motion.md): the Morrowind body's own motion in third person - its walk, run and sneak paced to its speed and its
   // race's leg, each weapon carried its own way, a blow thrown with the whole body while the legs keep moving

@@ -519,6 +519,7 @@ export class SpellMakerWindow {
     this.rangeType = DEFAULT_TARGET_INDEX;
     this.element = DEFAULT_ELEMENT_INDEX;
     this.icon = DEFAULT_SPELL_ICON;
+    this.mwIcon = null;
     this.name = '';
     this.editOrDeleteSlot = -1;
     this.totalGoldCost = 0;
@@ -785,6 +786,7 @@ export class SpellMakerWindow {
     if (index >= SPELL_ICON_COUNT) index = 0;
     if (index < 0) index = SPELL_ICON_COUNT - 1;
     this.icon = index;
+    this.mwIcon = null;
     audio.playOneShot(SOUND.ButtonClick, 1);
   }
 
@@ -796,7 +798,12 @@ export class SpellMakerWindow {
     this.iconPicker = new SpellIconPickerWindow({
       onClose: (icon) => {
         this.picker = null;
-        if (icon) this.icon = icon.index % SPELL_ICON_COUNT;
+        if (icon?.mwIcon) {
+          this.mwIcon = icon.mwIcon;
+        } else if (icon) {
+          this.icon = icon.index % SPELL_ICON_COUNT;
+          this.mwIcon = null;
+        }
       },
     });
     this.picker = this.iconPicker;
@@ -823,6 +830,7 @@ export class SpellMakerWindow {
       name: this.name.trim(),
       icon: this.icon,
     });
+    if (this.mwIcon) spell.mwIcon = this.mwIcon;
     purchaseSpell(this.entity, spell, this.totalGoldCost);
     notifyApotheosisEvent('magicCraft', {
       entity: this.entity,

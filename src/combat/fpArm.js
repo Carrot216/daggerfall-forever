@@ -165,7 +165,7 @@ import {
  *  Never throws - a path that will not load is reported by the read that
  *  follows, in that read's own words. An archive with no `load` door is
  *  already resident, which is the old two-door duck. */
-async function loadFromArchives(archives, paths) {
+export async function loadFromArchives(archives, paths) {
   const seen = new Set();
   const jobs = [];
   for (const path of paths ?? []) {

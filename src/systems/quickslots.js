@@ -1255,10 +1255,11 @@ export function hotbarEntryForItem(item) {
  *  its hotbar entry so a spell that has left the book keeps the picture it was slotted with. `{ icon }` or nothing. */
 const iconOf = (sp) =>
   Number.isInteger(sp?.icon) && sp.icon >= 0 && sp.icon < SPELL_ICON_COUNT ? { icon: sp.icon } : {};
+const mwIconOf = (sp) => (typeof sp?.mwIcon === 'string' && sp.mwIcon ? { mwIcon: sp.mwIcon } : {});
 
 export function hotbarEntryForSpell(sp) {
   if (!keyedSpell(sp)) return null;
-  return { type: 'spell', index: sp.index, name: String(sp.name ?? ''), ...iconOf(sp) };
+  return { type: 'spell', index: sp.index, name: String(sp.name ?? ''), ...iconOf(sp), ...mwIconOf(sp) };
 }
 
 const sameEntry = (a, b) =>
@@ -1275,7 +1276,7 @@ function settled(entry, pvp) {
   if (entry?.type === 'spell')
     return pvp || !Number.isFinite(entry.index)
       ? null
-      : { type: 'spell', index: entry.index, name: String(entry.name ?? ''), ...iconOf(entry) };
+      : { type: 'spell', index: entry.index, name: String(entry.name ?? ''), ...iconOf(entry), ...mwIconOf(entry) };
   if (entry?.type === 'kit')
     return pvp && typeof entry.kit?.id === 'string'
       ? {
@@ -1427,6 +1428,7 @@ export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY
         element: spell?.element ?? null,
         rangeType: spell?.rangeType ?? null,
         icon: spell?.noIcon ? null : (iconOf(spell).icon ?? e.icon ?? null), // UI2: the book's icon, else the one it was slotted with (NO-ICON: none)
+        mwIcon: spell?.noIcon ? null : (mwIconOf(spell).mwIcon ?? e.mwIcon ?? null),
         noIcon: !!spell?.noIcon,
         ghost: !spell,
         active: readiedIndex != null && readiedIndex === e.index,
