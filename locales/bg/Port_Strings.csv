@@ -12750,3 +12750,5 @@ features.mwArtifactModels.title,"Модели на артефакти от Morro
 features.mwArtifactModels.note,"С данни от Morrowind легендарните артефакти на Elder Scrolls използват уникалните си 3D модели и икони от Morrowind в ръцете, по тялото, в инвентара и на стенни стойки. Изключено използва стандартни модели по материал."
 menu.mw.media,"Аудио"
 menu.mw.mediaSummary,"{sounds} звука · {music} песни"
+"features.mwSpellLights.title","Светлини от магически снаряди (Morrowind)"
+"features.mwSpellLights.note","С данни от Morrowind летящите магически снаряди хвърлят цветна динамична светлина върху близките стени и подове (до 4 най-близки снаряда). Изкл изключва светлината им."

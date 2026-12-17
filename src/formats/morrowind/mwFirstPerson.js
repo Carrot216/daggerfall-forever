@@ -1017,7 +1017,7 @@ function readLight(bytes, rec) {
  * modifiable bits are the file's) stands: the hard-coded rest is not read here, so it is not stored.
  */
 function readMagicEffect(bytes, rec) {
-  const e = { index: -1, school: 0, flags: 0, color: [255, 255, 255], speed: 1, particle: '', casting: '', bolt: '', hit: '', area: '' };
+  const e = { index: -1, school: 0, flags: 0, color: [255, 255, 255], speed: 1, icon: '', particle: '', casting: '', bolt: '', hit: '', area: '', castSound: '', boltSound: '', hitSound: '', areaSound: '' };
   for (const sub of subrecords(bytes, rec)) {
     const dv = () => new DataView(bytes.buffer, bytes.byteOffset + sub.start, sub.len);
     if (sub.name === 'INDX' && sub.len >= 4) e.index = dv().getInt32(0, true);
@@ -1028,11 +1028,16 @@ function readMagicEffect(bytes, rec) {
       e.flags = d.getInt32(8, true) & (0x200 | 0x400 | 0x800);   // AllowSpellmaking | AllowEnchanting | NegativeLight
       e.color = [d.getInt32(12, true), d.getInt32(16, true), d.getInt32(20, true)];
       e.speed = d.getFloat32(28, true);
-    } else if (sub.name === 'PTEX') e.particle = zstr(bytes, sub.start, sub.len);
+    } else if (sub.name === 'ITEX') e.icon = zstr(bytes, sub.start, sub.len).replace(/\\/g, '/').toLowerCase();
+    else if (sub.name === 'PTEX') e.particle = zstr(bytes, sub.start, sub.len);
     else if (sub.name === 'CVFX') e.casting = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'BVFX') e.bolt = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'HVFX') e.hit = zstr(bytes, sub.start, sub.len).toLowerCase();
     else if (sub.name === 'AVFX') e.area = zstr(bytes, sub.start, sub.len).toLowerCase();
+    else if (sub.name === 'CSND') e.castSound = zstr(bytes, sub.start, sub.len).toLowerCase();
+    else if (sub.name === 'BSND') e.boltSound = zstr(bytes, sub.start, sub.len).toLowerCase();
+    else if (sub.name === 'HSND') e.hitSound = zstr(bytes, sub.start, sub.len).toLowerCase();
+    else if (sub.name === 'ASND') e.areaSound = zstr(bytes, sub.start, sub.len).toLowerCase();
   }
   return e.index >= 0 && e.index < 256 ? e : null;
 }
@@ -1325,7 +1330,7 @@ export const ARM_GMST_IDS = Object.freeze([GMST_SNEAK_DELTA]);
 /** MW-LOAD: the SHAPE of extractArmRecords' answer. Bumped whenever a
  *  reader above changes what it returns, so a derived set written by
  *  an older build is refused and re-extracted rather than read wrong. */
-export const ARM_RECORDS_VERSION = 6;   // MWNPC14: + the BODY vampire flag (a set without it is re-extracted); MW-D51: + the LIGH records (a set without them is re-extracted); WEREWOLF1 (AUDIT C2): a CLOT with parts and no MODL is kept; MW-SPELLFX1: + the MGEF records and the VFX statics; MWNPC9: + the CREA records
+export const ARM_RECORDS_VERSION = 7;   // Stage 2: + MGEF ITEX icon & CSND/BSND/HSND/ASND sounds; MWNPC14: + BODY vampire flag
 
 /**
  * MW-LOAD: EVERY record the arm build reads, in ONE pass of the master.

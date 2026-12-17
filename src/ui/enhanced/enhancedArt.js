@@ -13,6 +13,7 @@
 import { inventoryItemImage } from '../../systems/item/itemTemplates.js';
 import { itemLongName } from '../../systems/item/itemInfo.js'; // RF6: the one resolver - the name every other enhanced list reads
 import { requestIcon, requestFittedPicture } from '../textureCanvas.js';
+import { mwSpellIconPictureByPath, mwSpellIconByPath } from '../spell/mwSpellIcons.js';
 import {
   CLASSIC_SPELL_ICON_COUNT,
   EXTRA_SPELL_ICON_ROW_COUNT,
@@ -163,7 +164,11 @@ function spellIconRect(index) {
 /** UI2: spell icon `index` FITTED to a slot's box (ui/iconFit.js) - `{ src, w, h, smooth }`, or null while the sheet
  *  loads (`onReady` fires when it lands) and for an index past it. The whole 16px tile, untrimmed, in whole pixels
  *  where they keep three quarters of the box: the hotbar's slot, the diamond's spell chip, the spellbook's drag. */
-export function spellIconPicture(index, { box, dpr = screenDpr(), onReady = null } = /** @type {any} */ ({})) {
+export function spellIconPicture(index, { box, dpr = screenDpr(), onReady = null, mwIcon = null } = /** @type {any} */ ({})) {
+  if (typeof mwIcon === 'string' && mwIcon) {
+    const mwPic = mwSpellIconPictureByPath(mwIcon, { box, onReady });
+    if (mwPic) return mwPic;
+  }
   const rect = spellIconRect(index);
   if (!rect) return null;
   const sheet = index < CLASSIC_SPELL_ICON_COUNT ? 'ICON00I0.IMG' : 'spell-icons-eleazzaar.png';
@@ -175,8 +180,12 @@ export function spellIconPicture(index, { box, dpr = screenDpr(), onReady = null
   });
 }
 
-/** Spell icon `index` from ICON00I0 (or the extra atlas). */
-export function spellIconUrl(index) {
+/** Spell icon `index` from ICON00I0 (or the extra atlas), or an explicitly chosen Morrowind icon (`mwIcon`). */
+export function spellIconUrl(index, { mwIcon = null, onReady = null } = {}) {
+  if (typeof mwIcon === 'string' && mwIcon) {
+    const mwUrl = mwSpellIconByPath(mwIcon, { onReady });
+    if (mwUrl) return mwUrl;
+  }
   const i = index | 0;
   const rect = spellIconRect(i);
   if (!rect) return null;

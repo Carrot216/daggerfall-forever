@@ -18,6 +18,7 @@ import { spellMatchesQuery } from '../../systems/spell/spellSearch.js';
 import { EMPIRE_BANK_OF } from '../../world/buildingNames.js';
 import { portWindow, centreOf } from './enhancedPort.js';
 import { itemIconUrl, itemName, spellIconUrl, paintFrame } from './enhancedArt.js';
+import { mwSpellIconRoster, mwSpellIconByPath } from '../spell/mwSpellIcons.js';
 import { serviceLabel } from '../../systems/guild/guildServiceFlow.js';
 import { GUILD_RECTS, PANEL_X as GUILD_X, PANEL_Y as GUILD_Y, REFORGE_ROW, LIFT_ROW, HEAL_CURSE_ROW } from '../guildServiceWindow.js';
 import { COVEN_RECTS, COVEN_PANEL_X, COVEN_PANEL_Y } from '../covenWindow.js';
@@ -621,11 +622,21 @@ function spellEditorView(w) {
 }
 function iconPickerView(w) {
   const p = w.picker;
-  const choose = (i) => () => { p.selectedIcon = { key: null, index: i }; p._close(); };
+  const chooseClassic = (i) => () => { p.selectedIcon = { key: null, index: i, mwIcon: null }; p._close(); };
+  const chooseMw = (mwIcon) => () => { p.selectedIcon = { key: null, index: w.icon, mwIcon }; p._close(); };
+  const classicItems = Array.from({ length: SPELL_ICON_COUNT }, (_, i) => ({
+    icon: spellIconUrl(i), label: String(i + 1), on: !w.mwIcon && i === w.icon, act: chooseClassic(i), title: `Icon ${i + 1}`,
+  }));
+  const mwItems = mwSpellIconRoster().map((entry) => ({
+    icon: mwSpellIconByPath(entry.icon, { onReady: () => w._click?.() }),
+    label: entry.label,
+    on: w.mwIcon === entry.icon,
+    act: chooseMw(entry.icon),
+    title: entry.label,
+  }));
   return {
     title: 'Choose an icon', size: 'medium',
-    blocks: [{ type: 'iconGrid', key: 'icons', items: Array.from({ length: SPELL_ICON_COUNT }, (_, i) => ({
-      icon: spellIconUrl(i), label: String(i + 1), on: i === w.icon, act: choose(i), title: `Icon ${i + 1}` })) }],
+    blocks: [{ type: 'iconGrid', key: 'icons', items: [...classicItems, ...mwItems] }],
     foot: [{ label: 'Cancel', key: 'Esc', act: () => p.cancel() }],
   };
 }
@@ -659,7 +670,7 @@ const spellMaker = {
           { type: 'chips', label: 'Element', items: ELEMENT_BUTTONS.map((k, i) => ({ label: SPELL_MAKER_TIPS[k].replace(' based', ''), on: w.element === i,
             disabled: !(w.allowedElements & flagOfIndex(i)), act: at(w, R[k]) })) },
           { type: 'group', title: 'Icon', cls: 'port-iconrow', blocks: [
-            { type: 'picture', src: spellIconUrl(w.icon), alt: String(w.icon + 1), cls: 'port-spellicon' },
+            { type: 'picture', src: spellIconUrl(w.icon, { mwIcon: w.mwIcon ?? null, onReady: () => w._click?.() }), alt: String(w.icon + 1), cls: 'port-spellicon' },
             { type: 'actions', layout: 'row', items: [
               { label: '\u2039', act: at(w, R.previousIcon), title: 'Previous icon' },
               { label: 'Choose', act: at(w, R.selectIcon) },

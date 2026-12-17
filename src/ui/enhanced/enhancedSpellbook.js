@@ -45,6 +45,7 @@ import { shownSpellName } from '../../systems/loot/loot.js';   // L10N3e: a stoc
 import { spellQuickslot, setSpellQuickslot, clearSpellQuickslot } from '../../systems/quickslots.js';   // HOTSLOT: the book is where a spell is slotted
 import { TARGET_DESCRIPTIONS, ELEMENT_DESCRIPTIONS, SPELL_ICON_COUNT, targetDescriptionOf } from '../spell/spellIcons.js';
 import { spellIconPicture, spellIconUrl } from './enhancedArt.js';   // UI2: the spell's own icon, carried onto the hotbar
+import { mwSpellIconRoster, mwSpellIconByPath } from '../spell/mwSpellIcons.js';
 import { spellMatchesQuery } from '../../systems/spell/spellSearch.js';
 /** UI2: the hotbar ghost's picture box - its 46px tile inside the 2px frame, less two a side. */
 const SPELL_DRAG_BOX = 38;
@@ -212,7 +213,7 @@ function paintRailList(railList, rows, allCount) {
     return;
   }
   for (const r of rows) {
-    if (hotbarAcceptsDrops()) spellIconPicture(r.spell?.icon, { box: SPELL_DRAG_BOX });   // UI2: warmed, so a drag starts with it
+    if (hotbarAcceptsDrops()) spellIconPicture(r.spell?.icon, { box: SPELL_DRAG_BOX, mwIcon: r.spell?.mwIcon ?? null });   // UI2: warmed, so a drag starts with it
     const rowPay = deps.entity ? resolveCastPayment(deps.entity, r.spell, r.cost) : null;
     const b = el('button', `px-qrow sb-row${r.i === picked ? ' on' : ''}`);
     b.append(el('span', 'px-c', '\u25c6'), document.createTextNode(r.name));
@@ -224,7 +225,7 @@ function paintRailList(railList, rows, allCount) {
       if (!hotbarAcceptsDrops() || deleting !== null) return;
       // UI2: and carries the spell's own icon, as its slot will show it
       beginHotbarDrag(e, { kind: 'spell', spell: r.spell }, { sigil: r.spell?.noIcon ? spellInitials(r.name) : spellSigil(r.name), element: r.spell?.element ?? null,
-        icon: r.spell?.noIcon ? null : spellIconPicture(r.spell?.icon, { box: SPELL_DRAG_BOX }) });
+        icon: r.spell?.noIcon ? null : spellIconPicture(r.spell?.icon, { box: SPELL_DRAG_BOX, mwIcon: r.spell?.mwIcon ?? null }) });
     };
     b.onclick = () => {
       if (takeHotbarDragClick()) return;   // the release of a drag is not a pick
@@ -380,7 +381,7 @@ function paintDetailColumn(detail, sel, magicka, allCount) {
     grid.setAttribute('role', 'listbox');
     grid.setAttribute('aria-label', 'Choose an icon');
     for (let n = 0; n < SPELL_ICON_COUNT; n++) {
-      const c = el('button', `sb-icon${!sel.spell?.noIcon && n === (sel.spell?.icon ?? 0) ? ' on' : ''}`);
+      const c = el('button', `sb-icon${!sel.spell?.noIcon && !sel.spell?.mwIcon && n === (sel.spell?.icon ?? 0) ? ' on' : ''}`);
       c.type = 'button';
       c.title = `Icon ${n + 1}`;
       c.setAttribute('aria-label', `Icon ${n + 1}`);
@@ -389,7 +390,22 @@ function paintDetailColumn(detail, sel, magicka, allCount) {
       else c.append(el('span', 'sb-iconnum', String(n + 1)));
       c.onclick = () => {
         choosingIcon = false;
-        notice = editBookSpell(deps.spells?.(), sel.i, { icon: n, noIcon: false }) ? 'Icon changed.' : null;
+        notice = editBookSpell(deps.spells?.(), sel.i, { icon: n, mwIcon: null, noIcon: false }) ? 'Icon changed.' : null;
+        render();
+      };
+      grid.append(c);
+    }
+    for (const entry of mwSpellIconRoster()) {
+      const c = el('button', `sb-icon${!sel.spell?.noIcon && sel.spell?.mwIcon === entry.icon ? ' on' : ''}`);
+      c.type = 'button';
+      c.title = entry.label;
+      c.setAttribute('aria-label', entry.label);
+      const url = mwSpellIconByPath(entry.icon, { onReady: render });
+      if (url) { const img = el('img'); img.src = url; img.alt = ''; c.append(img); }
+      else c.append(el('span', 'sb-iconnum', 'MW'));
+      c.onclick = () => {
+        choosingIcon = false;
+        notice = editBookSpell(deps.spells?.(), sel.i, { mwIcon: entry.icon, noIcon: false }) ? 'Icon changed.' : null;
         render();
       };
       grid.append(c);

@@ -169,6 +169,7 @@ export function createMwMagicFx({
       }, { loop: true, alpha });
       return {
         state: h.state,
+        colour: plan.bolt.colour,
         at(pos, dir) { where.pos = [pos[0], pos[1], pos[2]]; if (dir) where.dir = [dir[0], dir[1], dir[2]]; },
         end: h.end,
       };

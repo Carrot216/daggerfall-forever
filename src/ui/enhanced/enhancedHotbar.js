@@ -724,7 +724,7 @@ function paint() {
     .map((v, idx) => {
       if (v.empty) return '-';
       const sp = spellPay[idx];
-      return `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.noIcon ? 'n' : ''}` +
+      return `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.mwIcon ?? ''}|${v.noIcon ? 'n' : ''}` +
           (sp ? `|${sp.cost}:${sp.hp ? 1 : 0}:${sp.ok ? 1 : 0}` : '') +
           // AUDIT MERGE-PLUS C8: and the frame the slot wears (RARITY-UI's tier, SIGIL-UI's rune) - Loot Rarity switched,
           // an item identified or a sigil grown in, and the slot kept its old colour until something else moved
@@ -801,7 +801,7 @@ function paintSlot(s, v, entity, m = null, sp = null) {
     // UI2 (Mac: "The hotbar also is missing sprite icons like spells"): THE SPELL'S OWN ICON - ICON00I0's, the one its
     // record names (a spell gone from the book keeps the one it was slotted with) - its initials only while the sheet
     // loads and for a spell with no icon at all
-    const drew = iconFor(s, v.slot, null, entity, v.noIcon ? null : v.icon); // NO-ICON: none asked, none drawn
+    const drew = iconFor(s, v.slot, null, entity, v.noIcon ? null : v.icon, v.noIcon ? null : (v.mwIcon ?? null)); // NO-ICON: none asked, none drawn
     const sig = v.noIcon ? spellInitials(v.name) : spellSigil(v.name);
     s.glyph.textContent = drew ? '' : sig;
     s.glyph.dataset.len = String(sig.length);
@@ -842,7 +842,7 @@ const initialsOf = (name) =>
  *  picture is up.
  *  UI2: every picture FITTED to the slot (ui/iconFit.js - the pack's own law), and a spell's ICON00I0 icon beside the
  *  items': `spellIcon` its index. The key carries the fit, so a new size draws them anew. */
-function iconFor(s, i, item, entity, spellIcon = null) {
+function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null) {
   const fit = slotFit(!item && spellIcon != null);
   // AUDIT FINAL F2 (UI2 x DYE-ICON): the picture's own name in the key - a garment's dye is its own and not its kind's
   // (Blue Straps and Red Straps are one quickslot key), and DYE-ICON dyes the cloth: the slot kept the first one's colour
@@ -850,7 +850,7 @@ function iconFor(s, i, item, entity, spellIcon = null) {
   const kind = item
     ? `${hotbarEntryForItem(item)?.key ?? ''}${image ? `#${iconName(image.archive, image.record, image.dye, image.dyeTarget)}` : ''}`
     : spellIcon != null
-      ? `spell:${spellIcon}`
+      ? `spell:${spellIcon}:${mwIcon ?? ''}`
       : '';
   const key = kind ? `${kind}@${fit.box}x${fit.dpr}` : '';
   if (iconKeys[i] === key) return !!s.icon.getAttribute('src');
@@ -876,7 +876,7 @@ function iconFor(s, i, item, entity, spellIcon = null) {
         : null; // AUDIT CONTRIB H5: DW3's dye, as the diamond and the pack ask
     }
   } else if (spellIcon != null) {
-    pic = spellIconPicture(spellIcon, { box: fit.box, dpr: fit.dpr, onReady: again });
+    pic = spellIconPicture(spellIcon, { box: fit.box, dpr: fit.dpr, onReady: again, mwIcon });
   }
   if (pic) {
     showFitted(s.icon, pic);

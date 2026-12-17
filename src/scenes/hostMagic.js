@@ -136,6 +136,8 @@ import { spellHandUp, spellHandBusy, tellCastPending, CAST_PRESS } from '../comb
 import { KillFx, KillFxPass, KILL_FX_PROGRAMS, KFX_GHOST_S, KILL_FX_EDGE } from '../render/killFx.js';   // STOREFRONT: the kill effects, drawn by every host through this engine
 import { prefersReducedMotion } from '../systems/hitFlash.js';   // STOREFRONT: the viewer's less motion, read live
 import { setBatchDissolve } from '../systems/dissolve.js';   // STOREFRONT: a kill effect's ghost burnt away
+import { adoptLight } from '../render/lightId.js';
+import { morrowindDataCount } from './dataSource.js';
 import '../systems/killEffects.js';   // STOREFRONT: my kills play the effect I wear, through this engine's door
 import { playStorefrontSound } from '../systems/storefrontSounds.js';   // STOREFRONT: a kill effect's own sound   // SPELL-HAND: a spell in the free hand beside a weapon - the swing is the weapon's
 export { CAST_PRESS };   // SPELL-HAND: the cast's own press, handed on - the hosts ask the magic door for it, never a two-hands module (TWO-HANDS, THE FOUR HOSTS)
@@ -143,6 +145,104 @@ export { CAST_PRESS };   // SPELL-HAND: the cast's own press, handed on - the ho
 /** SUNBABY2: a sky fireball (skyFire) is drawn this many times its flat's size, its flash too - a ball a sun throws,
  *  seen falling from far up - and heard this far (metres) from where it lands. */
 export const SKY_FIRE_SCALE = 3;
+
+export const MAX_BOLT_LIGHTS = 4;
+export const BOLT_LIGHT_RANGE = 8.5;
+const ELEMENT_BOLT_RGB = Object.freeze([
+  Object.freeze([1.0, 0.35, 0.05]),  // Fire
+  Object.freeze([0.22, 0.62, 1.0]),  // Frost
+  Object.freeze([0.20, 0.92, 0.18]), // Poison
+  Object.freeze([0.45, 0.58, 1.0]),  // Shock
+  Object.freeze([0.78, 0.42, 1.0]),  // Magic
+]);
+
+export function createBoltLightPool() {
+  return Array.from({ length: MAX_BOLT_LIGHTS }, (_, i) =>
+    adoptLight({ x: 0, y: 0, z: 0, range: BOLT_LIGHT_RANGE, color: [1, 1, 1] }, { mwBoltSlot: i }),
+  );
+}
+
+const _boltPickIdx = new Int32Array(MAX_BOLT_LIGHTS);
+const _boltPickDist = new Float64Array(MAX_BOLT_LIGHTS);
+
+function applyBoltColor(dst, src, element) {
+  const fb = ELEMENT_BOLT_RGB[element] ?? ELEMENT_BOLT_RGB[4];
+  const valid = Array.isArray(src) && src.length >= 3 && src.every(Number.isFinite);
+  let r = valid ? src[0] : fb[0];
+  let g = valid ? src[1] : fb[1];
+  let b = valid ? src[2] : fb[2];
+  const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+  if (chroma < 0.18) {
+    r = r * 0.45 + fb[0] * 0.55;
+    g = g * 0.45 + fb[1] * 0.55;
+    b = b * 0.45 + fb[2] * 0.55;
+  }
+  const lum = (r + g + b) / 3;
+  r = (lum + (r - lum) * 1.45) * 1.15;
+  g = (lum + (g - lum) * 1.45) * 1.15;
+  b = (lum + (b - lum) * 1.45) * 1.15;
+  dst[0] = Math.max(0, Math.min(1.35, r));
+  dst[1] = Math.max(0, Math.min(1.35, g));
+  dst[2] = Math.max(0, Math.min(1.35, b));
+}
+
+/**
+ * Zero-GC collector for up to `MAX_BOLT_LIGHTS` nearest active spell missiles.
+ * Reuses pre-allocated `adoptLight` entries in `pool` and pushes into `out`.
+ */
+export function collectBoltLights(missiles, eye, pool, out, { enabled = true } = {}) {
+  out.length = 0;
+  if (!enabled || !Array.isArray(missiles) || !missiles.length || !Array.isArray(pool) || !pool.length) {
+    return out;
+  }
+  const hasEye = eye && typeof eye.length === 'number' && eye.length >= 3
+    && Number.isFinite(eye[0]) && Number.isFinite(eye[1]) && Number.isFinite(eye[2]);
+  const ex = hasEye ? eye[0] : 0;
+  const ey = hasEye ? eye[1] : 0;
+  const ez = hasEye ? eye[2] : 0;
+
+  let picked = 0;
+  const cap = Math.min(MAX_BOLT_LIGHTS, pool.length);
+  for (let i = 0; i < missiles.length; i++) {
+    const m = missiles[i];
+    if (!m || m.dead || m.arrow) continue;
+    const p = m.pos;
+    if (!p || typeof p.length !== 'number' || p.length < 3) continue;
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
+    const d2 = hasEye ? ((p[0] - ex) ** 2 + (p[1] - ey) ** 2 + (p[2] - ez) ** 2) : i;
+    if (picked < cap) {
+      _boltPickIdx[picked] = i;
+      _boltPickDist[picked] = d2;
+      picked++;
+    } else {
+      let maxSlot = 0;
+      let maxD2 = _boltPickDist[0];
+      for (let s = 1; s < cap; s++) {
+        if (_boltPickDist[s] > maxD2) {
+          maxD2 = _boltPickDist[s];
+          maxSlot = s;
+        }
+      }
+      if (d2 < maxD2) {
+        _boltPickIdx[maxSlot] = i;
+        _boltPickDist[maxSlot] = d2;
+      }
+    }
+  }
+
+  for (let s = 0; s < picked; s++) {
+    const m = missiles[_boltPickIdx[s]];
+    const l = pool[s];
+    l.x = m.pos[0];
+    l.y = m.pos[1];
+    l.z = m.pos[2];
+    l.range = BOLT_LIGHT_RANGE;
+    const el = Number.isInteger(m.spell?.element) && m.spell.element >= 0 && m.spell.element <= 4 ? m.spell.element : 4;
+    applyBoltColor(l.color, m.mwBolt?.colour, el);
+    out.push(l);
+  }
+  return out;
+}
 export const SKY_FIRE_HEARD_M = 48;
 
 /**
@@ -650,6 +750,8 @@ export function createPlayerMagic({
   // release reads that rather than the stale cast-time aim.
   let lastAim = null;
   const missiles = [];
+  const _boltLightPool = createBoltLightPool();
+  const _boltLightsOut = [];
   const flatAnims = new FlatAnimator();   // FA1: the missile flats
   const batches = [];
   // X11: THE MAGIC CANDLE, mounted here for the same reason the
@@ -2640,6 +2742,9 @@ export function createPlayerMagic({
     /** ART-COLOUR: each element's burst colour as drawn now, and whether it came from the art - for the console. */
     fxColours: () => fx.artColours(),
     candleLight: () => candle.light() ?? fx.light() ?? killFx.light(),   // IMPACTFX: a landing spell lights the walls for a moment (never over the Light effect's candle); STOREFRONT: and a kill effect
+    boltLights: (eye = null) => collectBoltLights(missiles, eye, _boltLightPool, _boltLightsOut, {
+      enabled: getPref('mwSpellLights') !== false && morrowindDataCount() > 0,
+    }),
     /** TECH-FX (bible/05-Combat/Weapon-Techniques.md THE FEEL): a weapon technique's burst, into this engine's own impact
      *  sparks (render/spellImpactFx.js `technique`) - the one pass drawFx already draws; the host's technique door calls it. */
     techniqueFx: (recipe, at, o) => fx.technique(recipe, at, o),

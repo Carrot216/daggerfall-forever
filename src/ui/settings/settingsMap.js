@@ -267,6 +267,7 @@ export const CATEGORIES = Object.freeze([
       'feat:beast-footwear',
       'feat:beast-helmets',
       'feat:mw-spell-effects',
+      'feat:mw-spell-lights',
       'feat:mw-body-motion',
       'feat:mw-foe-bodies',
       'feat:mw-npc-bodies',
