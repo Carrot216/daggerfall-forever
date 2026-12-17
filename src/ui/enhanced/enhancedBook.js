@@ -167,6 +167,29 @@ export function paginateBook(placed, pageH) {
   const pages = [[]];
   let y = 0;
   for (const label of placed) {
+    if (label.image) {
+      let drawW = Math.max(1, label.image.drawW | 0);
+      let drawH = Math.max(1, label.image.drawH | 0);
+      if (drawH > pageH && pageH > 0) {
+        const s = pageH / drawH;
+        drawW = Math.max(1, Math.round(drawW * s));
+        drawH = Math.max(1, pageH);
+      }
+      let page = pages[pages.length - 1];
+      if (y + drawH > pageH && page.length) { page = []; pages.push(page); y = 0; }
+      page.push({
+        text: '',
+        center: true,
+        face: label.face,
+        rowH: drawH,
+        y,
+        color: null,
+        scale: 1,
+        image: { ...label.image, drawW, drawH },
+      });
+      y += drawH;
+      continue;
+    }
     for (let r = 0; r < label.rows.length; r++) {
       const text = label.rows[r] ?? '';
       const rowH = Math.max(1, label.rowH | 0);
@@ -245,6 +268,13 @@ function cutPages(px, faces) {
   return pages.map((rows) => ({
     paint(pctx, x, y, w) {
       for (const row of rows) {
+        if (row.image?.bitmap) {
+          const innerW = Math.max(1, w - margin * 2);
+          const dx = x + margin + Math.max(0, (innerW - row.image.drawW) / 2);
+          const dy = y + Math.round(margin / 2) + row.y;
+          pctx.drawImage(row.image.bitmap, Math.round(dx), Math.round(dy), Math.round(row.image.drawW), Math.round(row.image.drawH));
+          continue;
+        }
         paintRow(pctx, scaledFace(row.face ?? faces[0], row.scale), row.text, x + margin, y + Math.round(margin / 2) + row.y, { align: row.center ? 'center' : 'left', w: w - margin * 2, color: rowInk(row.color) });
       }
     },

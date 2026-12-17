@@ -85,11 +85,23 @@ export function skillBookCategory(skillId) {
   return SKILL_BOOK_CATEGORIES.stealth;
 }
 
-/** Canonicalize legacy 10000 -> 5 alias. */
+/** Canonicalize legacy 10000 -> 5 alias and preserve `mw:<id>` Morrowind book IDs. */
 export function canonicalBookId(id) {
+  if (typeof id === 'string') {
+    const trimmed = id.trim();
+    if (trimmed.length > 3 && trimmed.slice(0, 3).toLowerCase() === 'mw:') {
+      return `mw:${trimmed.slice(3).toLowerCase()}`;
+    }
+  }
   const n = Number(id);
   if (!Number.isInteger(n) || n < 0) return null;
   return n === 10000 ? 5 : n;
+}
+
+let _mwSkillBookResolver = null;
+/** Register runtime resolver for `mw:<id>` Morrowind skill books (avoids circular imports). */
+export function setMwSkillBookResolver(fn) {
+  _mwSkillBookResolver = typeof fn === 'function' ? fn : null;
 }
 
 /**
@@ -258,6 +270,9 @@ export const LORE_BOOK_SERIES = Object.freeze([
 export function skillBookMeta(bookId) {
   const id = canonicalBookId(bookId);
   if (id == null) return null;
+  if (typeof id === 'string' && id.startsWith('mw:')) {
+    return _mwSkillBookResolver?.(id.slice(3)) ?? null;
+  }
   return SKILL_BOOK_BY_ID.get(id) ?? null;
 }
 
@@ -269,28 +284,28 @@ export function skillBooksForSkill(skillId) {
 
 export const isSkillManualBook = (id) => {
   const key = canonicalBookId(id);
-  return key != null && SKILL_MANUAL_BOOKS.has(key);
+  return typeof key === 'number' && SKILL_MANUAL_BOOKS.has(key);
 };
 
 export const skillManualTitle = (id) => {
   const key = canonicalBookId(id);
-  return key != null ? (SKILL_MANUAL_BOOKS.get(key)?.title ?? null) : null;
+  return typeof key === 'number' ? (SKILL_MANUAL_BOOKS.get(key)?.title ?? null) : null;
 };
 
 export const skillManualAuthor = (id) => {
   const key = canonicalBookId(id);
-  return key != null ? (SKILL_MANUAL_BOOKS.get(key)?.author ?? null) : null;
+  return typeof key === 'number' ? (SKILL_MANUAL_BOOKS.get(key)?.author ?? null) : null;
 };
 
 export const skillManualPrice = (id) => {
   const key = canonicalBookId(id);
-  return key != null ? (SKILL_MANUAL_BOOKS.get(key)?.price ?? null) : null;
+  return typeof key === 'number' ? (SKILL_MANUAL_BOOKS.get(key)?.price ?? null) : null;
 };
 
 /** Returns a LocalizedBook-shaped object so both BookReaderWindow and enhancedBook render UTF-8 cleanly. */
 export function openSkillManualBook(id) {
   const key = canonicalBookId(id);
-  if (key == null) return null;
+  if (typeof key !== 'number') return null;
   const manual = SKILL_MANUAL_BOOKS.get(key);
   if (!manual) return null;
   const content = [

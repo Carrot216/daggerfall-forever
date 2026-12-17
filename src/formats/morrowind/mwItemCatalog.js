@@ -303,6 +303,10 @@ export function mwCatalogItemRecord(cat, item, { has = null, needIcon = false } 
     (g === 'MiscItems' && (t === TEMPLATES.Spellbook || t === NECRO_GRIMOIRE_TEMPLATE || t === SPELL_TOME_TEMPLATE)) ||
     (g === 'ReligiousItems' && t === 271)
   ) {
+    if (typeof item.mwBookId === 'string' && item.mwBookId) {
+      const exact = idx.byId.get(item.mwBookId.toLowerCase());
+      if (recordUsable(exact, opts)) return exact;
+    }
     const seed = Number(item.message ?? t ?? 0) | 0;
     return pickDeterministic(idx.books, seed, opts);
   }

@@ -57,6 +57,7 @@ import {
 } from './item/itemTemplates.js'; // MAC-N1: SetItem's name + value, the one export
 import { customItemsForGroup } from './item/itemTemplates.js'; // AUDIT-RR F3: GetCustomItemsForGroup - the shelf's second loop (DaggerfallLoot.cs:255-287); FORAGE1: every mod's, from its one home
 import { createRandomBook, createShelfBook } from './books.js'; // B1; A2: CreateRandomBook whole, priced off the book FILE
+import { mwBooksActiveInRegion, mwBookCount, pickRandomMwBookId, createMwBookItem, isMorrowindRegion } from './mwBooks.js';
 import { isLeather, isPlate } from './armorMaterials.js';
 import { CLOTHING_DYES } from '../characters/dyes.js';
 import { BUILDING_TYPES } from '../world/buildingNames.js';
@@ -578,7 +579,16 @@ export function stockShopShelf(
       let qualityMod = Math.trunc((quality + 3) / 5);
       if (qualityMod >= 4) --qualityMod;
       qualityMod++;
+      const mwActive = mwBooksActiveInRegion(playerEntity?.regionIndex) && mwBookCount() > 0;
+      const mwChance = isMorrowindRegion(playerEntity?.regionIndex) ? 0.75 : 0.50;
       for (let j = 0; j <= qualityMod; ++j) {
+        if (mwActive && rolls() < mwChance) {
+          const mwItem = createMwBookItem(pickRandomMwBookId(rolls), rolls);
+          if (mwItem) {
+            add(mwItem);
+            continue;
+          }
+        }
         // CreateRandomBook whole (books.js): the id, then Range(0,
         // book.TotalVariants) - the template's variant count (2), NOT
         // the 4 Books enum names - then `value = bookFile.Price`. A2:

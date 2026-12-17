@@ -46,6 +46,7 @@ import { alchemyEffectById, alchemyEffectName } from '../alchemy/alchemyEffects.
 import { ingredientEffectsOf } from '../alchemy/alchemyIngredients.js';
 import { isEffectKnown } from '../alchemy/alchemyStore.js';
 import { bookTitle } from '../books.js';   // IM1: GetBookTitle's legacy-data arm
+import { mwBookTitle } from '../mwBooks.js';
 import { skillBooksEnabled, skillBookCardLines } from '../skillBooks.js';
 import { dfRandPick } from '../../formats/textRsc.js';   // ROAD-A7: GetRandomTokens' dfRand draw
 import { hasArtifactEffect, hasArtifactSubtype, ARTIFACTS } from '../artifactEffects.js';
@@ -701,7 +702,7 @@ export function resolveItemName(item) {
   if (!itemIsIdentified(item)) return templateName;
   const short = shownItemName(item) ?? templateName;
   if (item?.artifact) return short;
-  if (item?.group === 'Books') return bookTitle(item?.message ?? -1) ?? short;
+  if (item?.group === 'Books') return (item?.mwBookId ? (mwBookTitle(item.mwBookId) ?? item?.mwBookTitle) : null) ?? bookTitle(item?.message ?? -1) ?? short;
   if (isSpellTome(item)) return spellTomeDisplayName(item);
   if (isIliacCard(item)) return iliacCardName(item);   // CARDS8: "Card: Rat" - the catalog's, never stored (a split mints a fresh record)
   return templateName ? short.replaceAll('%it', () => templateName) : short;
@@ -850,7 +851,7 @@ export function expandItemInfo(text, item, { name = null, soul = null, potion = 
   // the item's own (shownItemName) and the soul's (:361, and %hs at
   // DaggerfallUnityItemMCP.cs:227).
   const itemName = !identified ? templateText(t)
-    : item?.group === 'Books' ? (bookTitle(item?.message ?? -1) ?? name ?? shownItemName(item) ?? templateText(t))
+    : item?.group === 'Books' ? ((item?.mwBookId ? (mwBookTitle(item.mwBookId) ?? item?.mwBookTitle) : null) ?? bookTitle(item?.message ?? -1) ?? name ?? shownItemName(item) ?? templateText(t))
       : (name ?? shownItemName(item) ?? templateText(t)) + soulTrapNameSuffix(item, shownSoulName);
   const soulName = soul ?? (item?.trappedSoulType != null ? shownSoulName(item.trappedSoulType) : null);
   // IM1 - Potion() (DaggerfallUnityItemMCP.cs:230-241): the recipe by

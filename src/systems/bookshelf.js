@@ -22,6 +22,8 @@
 //   reader on that id.
 
 import { getShelfBookID, bookTitle } from './books.js'; // WB12c: the shelf's draw - the port's own books among the classic ones
+import { mwBooksActiveInRegion, mwBookCount, pickRandomMwBookId, isMorrowindRegion } from './mwBooks.js';
+import { playerEntity } from '../characters/playerEntity.js';
 import { canAccessLibrary } from './guild/guildServices.js';
 import { BUILDING_TYPES } from '../world/buildingNames.js';
 import { localizedText } from './textManager.js'; // L10N3d: DFU's Internal_Strings, read in the player's language
@@ -29,9 +31,18 @@ import { localizedText } from './textManager.js'; // L10N3d: DFU's Internal_Stri
 export const BOOKSHELF_CAPACITY = 10;
 
 /** Start() (:26-38): the shelf's ten draws, empty titles dropped. */
-export function populateBookshelf(rolls = Math.random) {
+export function populateBookshelf(rolls = Math.random, { regionIndex = playerEntity?.regionIndex ?? null } = {}) {
   const books = [];
+  const mwActive = mwBooksActiveInRegion(regionIndex) && mwBookCount() > 0;
+  const mwChance = isMorrowindRegion(regionIndex) ? 0.70 : 0.45;
   for (let i = 0; i < BOOKSHELF_CAPACITY; i++) {
+    if (mwActive && rolls() < mwChance) {
+      const mwId = pickRandomMwBookId(rolls);
+      if (mwId && (bookTitle(`mw:${mwId}`) ?? '') !== '') {
+        books.push(`mw:${mwId}`);
+        continue;
+      }
+    }
     const id = getShelfBookID(rolls);
     if ((bookTitle(id) ?? '') !== '') books.push(id);
   }

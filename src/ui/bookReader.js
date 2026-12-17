@@ -69,6 +69,7 @@ import { wrapText } from './talkWindow.js'; // ROAD-D D10: TextLabel's word wrap
 import { RSC, TOKEN_TEXT, RSC_CUSTOM, markupTokens } from '../formats/textRsc.js';
 import { BookFile } from '../formats/bookFile.js';
 import { loadBookPrices } from '../systems/books.js'; // A2: the book-price warm
+import { warmMwBookIndex } from '../systems/mwBooks.js'; // Stage 4: lazy Morrowind book index warm
 import { skillBookMeta } from '../systems/skillBooksData.js';
 import { skillBooksEnabled, studyBookPreview, performBookStudy } from '../systems/skillBooks.js';
 import { playerEntity } from '../characters/playerEntity.js';
@@ -105,6 +106,7 @@ export async function preloadBookArt(deps) {
   // (systems/books.js). Fire-and-forget: an unwarmed registry prices
   // books at the template's basePrice and says so, once, loudly.
   loadBookPrices(deps?.fetchBytes).catch(() => {});
+  warmMwBookIndex().catch(() => {});
   await loadBookFonts(deps);
   if (_art) return;
   try {
@@ -148,6 +150,28 @@ export function placeBookLabels(lines, fontFor, maxWidth = BOOK_WRAP_WIDTH) {
   let y = 0;
   for (const line of lines) {
     const face = fontFor(line.font);
+    if (line.image) {
+      const natW = Math.max(1, Number(line.image.bitmap?.width || line.image.width || 128));
+      const natH = Math.max(1, Number(line.image.bitmap?.height || line.image.height || 128));
+      const maxH = Math.max(24, Math.round(maxWidth * 0.9));
+      const fit = Math.min(1, maxWidth / natW, maxH / natH);
+      const drawW = Math.max(1, Math.round(natW * fit));
+      const drawH = Math.max(1, Math.round(natH * fit));
+      placed.push({
+        text: '',
+        center: true,
+        face,
+        rows: [''],
+        rowH: drawH,
+        y,
+        h: drawH,
+        color: null,
+        scale: 1,
+        image: { ...line.image, drawW, drawH },
+      });
+      y += drawH;
+      continue;
+    }
     // L10N3f: a [/scale=]d label (a -LOC book's; a classic line is 1)
     // wraps at `(int)(maxWidth / textScale)` and stands `rows *
     // GlyphHeight * textScale` tall (TextLabel.cs:604, :708, :789).
@@ -310,7 +334,11 @@ export class BookReaderWindow {
    *  DFU lays out every book it opens. */
   constructor(book) {
     this.book = book;
-    this.lines = typeof book?.content === 'string' ? layoutLocalizedBookLines(book.content) : layoutBookLines(book);
+    this.lines = Array.isArray(book?.lines)
+      ? book.lines
+      : typeof book?.content === 'string'
+        ? layoutLocalizedBookLines(book.content)
+        : layoutBookLines(book);
     // ROAD-D D10: measured at the first draw, because the port's
     // fonts arrive through an async seam where DFU's are ready at
     // Setup. Until then maxHeight is 0, which only makes ScrollBook's
