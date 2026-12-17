@@ -64,6 +64,7 @@ import { t } from '../../systems/textManager.js'; // L10N4: MW-FOLK1's notes in 
 import { ARMOR_MATERIAL } from '../../systems/armorMaterials.js';
 import { ARMOR_ENUM } from '../../combat/enemyEquipment.js';
 import templates from '../../characters/itemTemplates.json' with { type: 'json' };
+import { mwArtifactKeyOf, pickArtifactArmorRecords, pickArtifactClothingRecord } from './mwArtifactMap.js';
 
 /** ARMOR_ENUM.Helm, held as its own name because the composer's
  *  helmet-hides-hair rule (AUDIT 30 F1) keys on it. */
@@ -748,11 +749,13 @@ export function dfWornEquipment(slots, EQUIP_SLOTS, ARMOR_ENUM_) {
   for (const k of ['ChestClothes', 'LegsClothes', 'Feet', 'Cloak1', 'Cloak2']) {
     const it = slots[S[k]];
     if (it && typeof it.templateIndex === 'number' && it.templateIndex in CLOTHING_NAME) {
+      const artifactKey = mwArtifactKeyOf(it);
       worn.push({
         kind: 'clothing',
         templateIndex: it.templateIndex,
         name: CLOTHING_NAME[it.templateIndex],
         dye: it.dye ?? 0,
+        ...(artifactKey ? { artifactKey } : {}),
       });
     }
   }
@@ -768,7 +771,12 @@ export function dfWornArmor(slots, EQUIP_SLOTS, ARMOR_ENUM) {
     const item = drawnPiece(piece); // APPEARANCES (bible/04-Characters/Wardrobe.md): a piece wearing a look dresses the body as the look - the player's and every peer's
     if (item && typeof item.templateIndex === 'number' && armorRowOf(item.templateIndex)) {
       // MW-ASSIGN: a mod's pieces are worn too
-      worn.push({ templateIndex: item.templateIndex, material: item.material ?? 0 });
+      const artifactKey = mwArtifactKeyOf(item);
+      worn.push({
+        templateIndex: item.templateIndex,
+        material: item.material ?? 0,
+        ...(artifactKey ? { artifactKey } : {}),
+      });
     }
   };
   const S = EQUIP_SLOTS;
@@ -776,6 +784,25 @@ export function dfWornArmor(slots, EQUIP_SLOTS, ARMOR_ENUM) {
   for (const k of ['RightHand', 'LeftHand']) {
     const it = slots[S[k]];
     if (it && it.templateIndex >= ARMOR_ENUM.Buckler && it.templateIndex <= ARMOR_ENUM.Tower_Shield) take(it);
+  }
+  // Masque of Clavicus Vile (MAGIC.DEF subType 0) is canonically a Jewellery/Ring item in Daggerfall/DFU.
+  // When worn in a Ring slot with no Helmet covering the head, surface it as an artifact-only head piece so
+  // the 3D Morrowind Masque renders on the character's face without altering Ring-slot mechanics or itemLaw.
+  const headEmpty = S.Head == null || !drawnPiece(slots[S.Head]);
+  if (headEmpty) {
+    for (const k of ['Ring0', 'Ring1']) {
+      if (S[k] == null) continue;
+      const it = drawnPiece(slots[S[k]]);
+      if (it && mwArtifactKeyOf(it) === 'df:0') {
+        worn.push({
+          templateIndex: ARMOR_ENUM.Helm,
+          material: 0,
+          artifactKey: 'df:0',
+          artifactOnly: true,
+        });
+        break;
+      }
+    }
   }
   return worn;
 }
@@ -804,6 +831,7 @@ export function composeWornArmor({
   helmStyle = undefined,
   beast = false,
   beastWear = BEAST_WEAR_WORN,
+  artifactModels = true,
 }) {
   // MW-STEEL1: helmStyle, the Steel Helm switch (undefined: the default style)
   const notes = [];
@@ -910,6 +938,27 @@ export function composeWornArmor({
     }
     if (piece.kind === 'clothing') {
       const name = piece.name ?? CLOTHING_NAME[piece.templateIndex];
+      const artClot = artifactModels && piece.artifactKey
+        ? pickArtifactClothingRecord(piece.artifactKey, clothes)
+        : null;
+      if (artClot) {
+        const reserve = artClot.type === MW_CLOTHING_TYPE.Robe
+          ? 'robe'
+          : artClot.type === MW_CLOTHING_TYPE.Skirt
+            ? 'skirt'
+            : null;
+        const cut = wear ? beastCut(artClot, wear) : null;
+        if (cut?.refused) {
+          notes.push(`${name}: ${beastRefusal(cut.refused, artClot.id)}`);
+          continue;
+        }
+        if (cut?.bared) notes.push(`${name}: ${beastBared(artClot.id)}`);
+        const base = reserve === 'robe' ? 11 : reserve === 'skirt' ? 3 : 0;
+        const prio = ((base + 1) << 1) + 0;
+        composeRefs(cut?.rec ?? artClot, prio, female, bodyById, claim, notes, piece);
+        for (const part of RESERVES[reserve] ?? []) claim(part, prio, null);
+        continue;
+      }
       // MW-CLOAK1: A CLOAK IS THE PORT'S OWN (characters/ownModels/ownClothingModels.js) - one skinned mesh hung down the back,
       // claiming NO slot and reserving none: the armour and the clothes under it stay drawn. Daggerfall wears two
       // (Cloak1, Cloak2); one cloak is drawn, the first, and the second says so - two of one mesh would be one.
@@ -959,51 +1008,61 @@ export function composeWornArmor({
       notes.push(`armor ${piece.templateIndex}: ${beastNoHelm()}`);
       continue;
     }
-    // MW-BRIG1: THE PORT'S OWN WORN MODEL stands where the ARMO and its
-    // BODY records would (characters/ownModels/ownArmorModels.js) - claimed at an
-    // armour's priority, part by part, as composeRefs claims a record's.
-    const own = ownArmorModelFor(piece);
-    if (own) {
-      const ownParts = ownArmorParts(own, { helmStyle }); // MW-STEEL1: the style the Steel Helm switch asks for
-      // BEAST-BOOTS: an own part is a head part when it hangs on the head or covers it (the closed helm's `hides`)
-      const ownHead =
-        wear && wear.helm !== 'worn' && ownParts.some((p) => p.part === 'head' || (p.hides ?? []).includes('head'));
-      const ownFeet = wear?.feet === 'hidden' && ownParts.some((p) => BEAST_FEET.has(p.part));
-      if (ownHead || ownFeet) {
-        notes.push(`armor ${piece.templateIndex}: ${beastRefusal(ownHead ? 'helm' : 'feet', own.id)}`);
-        continue;
-      }
-      for (const p of ownParts) {
-        // an own boot is one mesh on the foot, with no ankle piece of its own to keep: it goes whole, its `hides` with it
-        if (wear?.feet === 'shafts' && BEAST_FEET.has(p.part)) {
-          notes.push(`armor ${piece.templateIndex}: ${beastBared(own.id)}`);
+    const artRes = artifactModels && piece.artifactKey
+      ? pickArtifactArmorRecords(piece.artifactKey, armors)
+      : { records: [], matched: false };
+    let res;
+    if (artRes.matched) {
+      res = { records: artRes.records, row: armorRowOf(piece.templateIndex), note: null };
+    } else if (piece.artifactOnly) {
+      continue;
+    } else {
+      // MW-BRIG1: THE PORT'S OWN WORN MODEL stands where the ARMO and its
+      // BODY records would (characters/ownModels/ownArmorModels.js) - claimed at an
+      // armour's priority, part by part, as composeRefs claims a record's.
+      const own = ownArmorModelFor(piece);
+      if (own) {
+        const ownParts = ownArmorParts(own, { helmStyle }); // MW-STEEL1: the style the Steel Helm switch asks for
+        // BEAST-BOOTS: an own part is a head part when it hangs on the head or covers it (the closed helm's `hides`)
+        const ownHead =
+          wear && wear.helm !== 'worn' && ownParts.some((p) => p.part === 'head' || (p.hides ?? []).includes('head'));
+        const ownFeet = wear?.feet === 'hidden' && ownParts.some((p) => BEAST_FEET.has(p.part));
+        if (ownHead || ownFeet) {
+          notes.push(`armor ${piece.templateIndex}: ${beastRefusal(ownHead ? 'helm' : 'feet', own.id)}`);
           continue;
         }
-        const at = ARMO_PART.findIndex((r) => r.name === p.part);
-        const row = ARMO_PART[at];
-        const add = {
-          slot: `${row.name} (${own.id})`,
-          partName: row.name,
-          bones: row.bones,
-          model: p.model,
-          recordId: own.id,
-          piece,
-          ...(own.skinFrom ? { skinFrom: own.skinFrom, fitTo: own.fitTo ?? null } : {}),
-        }; // MW-BRIG2: skinned from the body under it; MW-BRIG3: fitted onto the part it hides. MW-STEEL4: a model shipped skinned (the steel plate) carries neither - its mesh is bound as a retail part's is
-        claim(at, prio, add);
-        // MW-STEEL1: what the part covers beyond its own slot is OCCUPIED with no mesh (reserveIndividualPart), so its
-        // skin is not drawn under the plate - at the armour's priority, the law's own gate. MW-FIT1: under that part
-        for (const h of p.hides ?? [])
-          claim(
-            ARMO_PART.findIndex((r) => r.name === h),
-            prio,
-            null,
-            add,
-          );
+        for (const p of ownParts) {
+          // an own boot is one mesh on the foot, with no ankle piece of its own to keep: it goes whole, its `hides` with it
+          if (wear?.feet === 'shafts' && BEAST_FEET.has(p.part)) {
+            notes.push(`armor ${piece.templateIndex}: ${beastBared(own.id)}`);
+            continue;
+          }
+          const at = ARMO_PART.findIndex((r) => r.name === p.part);
+          const row = ARMO_PART[at];
+          const add = {
+            slot: `${row.name} (${own.id})`,
+            partName: row.name,
+            bones: row.bones,
+            model: p.model,
+            recordId: own.id,
+            piece,
+            ...(own.skinFrom ? { skinFrom: own.skinFrom, fitTo: own.fitTo ?? null } : {}),
+          }; // MW-BRIG2: skinned from the body under it; MW-BRIG3: fitted onto the part it hides. MW-STEEL4: a model shipped skinned (the steel plate) carries neither - its mesh is bound as a retail part's is
+          claim(at, prio, add);
+          // MW-STEEL1: what the part covers beyond its own slot is OCCUPIED with no mesh (reserveIndividualPart), so its
+          // skin is not drawn under the plate - at the armour's priority, the law's own gate. MW-FIT1: under that part
+          for (const h of p.hides ?? [])
+            claim(
+              ARMO_PART.findIndex((r) => r.name === h),
+              prio,
+              null,
+              add,
+            );
+        }
+        continue;
       }
-      continue;
+      res = mwArmorRecords(armors, piece.templateIndex, piece.material);
     }
-    const res = mwArmorRecords(armors, piece.templateIndex, piece.material);
     if (!res.records.length) {
       notes.push(`armor ${piece.templateIndex}: ${res.note}`);
       continue;

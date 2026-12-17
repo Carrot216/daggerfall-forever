@@ -131,6 +131,8 @@ export function correctResourcePath(topLevelDirectories, resPath, exists, ext) {
 /** The two top-level directories a TEXTURE may be re-rooted at, in the
  *  order they are tried (misc/resourcehelpers.cpp:18-19, 140). */
 export const TEXTURE_TOP_LEVEL = Object.freeze(['textures', 'bookart']);
+export const ICON_TOP_LEVEL = Object.freeze(['icons']);
+export const BOOKART_TOP_LEVEL = Object.freeze(['bookart', 'textures']);
 
 /** The substitute extension, with NO leading dot - changeExtension
  *  replaces from one char past the '.', so the dot is already there. */
@@ -139,6 +141,26 @@ export const TEXTURE_EXT = 'dds';
 /** correctTexturePath (misc/resourcehelpers.cpp:137-141). */
 export function correctTexturePath(resPath, exists) {
   return correctResourcePath(TEXTURE_TOP_LEVEL, resPath, exists, TEXTURE_EXT);
+}
+
+/** Resolve an ESM icon path (`icons/...`) with `.tga -> .dds` swap and optional `b_` big-icon preference. */
+export function correctIconPath(resPath, exists, { big = false } = {}) {
+  const norm = normalizeVfsPath(resPath);
+  if (big && norm) {
+    const slash = norm.lastIndexOf('/');
+    const dir = slash >= 0 ? norm.slice(0, slash + 1) : '';
+    const base = slash >= 0 ? norm.slice(slash + 1) : norm;
+    if (base && !base.startsWith('b_')) {
+      const hit = correctResourcePath(ICON_TOP_LEVEL, `${dir}b_${base}`, exists, TEXTURE_EXT);
+      if (exists(hit)) return hit;
+    }
+  }
+  return correctResourcePath(ICON_TOP_LEVEL, norm, exists, TEXTURE_EXT);
+}
+
+/** Resolve an ESM book illustration path (`bookart/` first, then `textures/`). */
+export function correctBookArtPath(resPath, exists) {
+  return correctResourcePath(BOOKART_TOP_LEVEL, resPath, exists, TEXTURE_EXT);
 }
 
 /**
