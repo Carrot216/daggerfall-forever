@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Нордска ризница
 mwgear.style.stalhrim,Сталхрим
 mwgear.style.imperial,Имперски
 mwgear.style.nordic,Нордски
+settings.sec.morrowindAudio,Със звук от Morrowind
+features.mwCreatureSounds.title,Звуци на същества от Morrowind
+features.mwCreatureSounds.note,"С данни от Morrowind заменя ревовете, ръмженето и звуците при атака на подходящи чудовища със звук на същества от Morrowind."
+features.mwSfx.title,Звукови ефекти за магии и интерфейс от Morrowind
+features.mwSfx.note,"С данни от Morrowind заменя звуците при магии, попадения, книги, злато, врати и предмети със звукови ефекти от Morrowind."
+features.mwVoices.title,Гласове на NPC и в бой от Morrowind
+features.mwVoices.note,С данни от Morrowind заменя бойните викове на враговете и добавя расови поздрави на NPC и гласове на Ординатори.

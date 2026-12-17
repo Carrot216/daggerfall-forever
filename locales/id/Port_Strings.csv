@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Zirah Rantai Nordik
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Imperial
 mwgear.style.nordic,Nordik
+settings.sec.morrowindAudio,Dengan audio Morrowind
+features.mwCreatureSounds.title,Suara Makhluk Morrowind
+features.mwCreatureSounds.note,"Dengan data Morrowind, mengganti auman, geraman, dan suara serangan monster yang cocok dengan audio makhluk Morrowind."
+features.mwSfx.title,Efek Sihir & Antarmuka Morrowind
+features.mwSfx.note,"Dengan data Morrowind, mengganti suara mantra, tumbukan, buku, emas, pintu, dan barang dengan efek suara Morrowind."
+features.mwVoices.title,Suara NPC & Pertarungan Morrowind
+features.mwVoices.note,"Dengan data Morrowind, mengganti teriakan tempur musuh serta menambahkan sapaan NPC rasial dan suara Ordinator."

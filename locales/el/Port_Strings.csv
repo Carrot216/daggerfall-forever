@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Νορντ αλυσιδωτή
 mwgear.style.stalhrim,Στάλχριμ
 mwgear.style.imperial,Αυτοκρατορικό
 mwgear.style.nordic,Νορντ
+settings.sec.morrowindAudio,Με ήχο Morrowind
+features.mwCreatureSounds.title,Ήχοι πλασμάτων Morrowind
+features.mwCreatureSounds.note,"Με δεδομένα Morrowind, αντικαθιστά τα βρυχηθμά, τα γρυλίσματα και τους ήχους επίθεσης συμβατών τεράτων με ήχο πλασμάτων του Morrowind."
+features.mwSfx.title,Ηχητικά εφέ μαγείας & διεπαφής Morrowind
+features.mwSfx.note,"Με δεδομένα Morrowind, αντικαθιστά ήχους ξορκιών, προσκρούσεων, βιβλίων, χρυσού, θυρών και αντικειμένων με εφέ του Morrowind."
+features.mwVoices.title,Φωνές NPC & μάχης Morrowind
+features.mwVoices.note,"Με δεδομένα Morrowind, αντικαθιστά τις πολεμικές κραυγές εχθρών και προσθέτει φυλετικούς χαιρετισμούς NPC και φωνές Ordinator."

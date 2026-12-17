@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,诺德锁甲
 mwgear.style.stalhrim,魔冰
 mwgear.style.imperial,帝国
 mwgear.style.nordic,诺德
+settings.sec.morrowindAudio,使用 Morrowind 音频
+features.mwCreatureSounds.title,Morrowind 生物音效
+features.mwCreatureSounds.note,拥有 Morrowind 数据时，将匹配怪物的咆哮、低吼与攻击音效替换为 Morrowind 生物音频。
+features.mwSfx.title,Morrowind 法术与界面音效
+features.mwSfx.note,拥有 Morrowind 数据时，将施法、命中、书籍、金币、门与物品音效替换为 Morrowind 音效。
+features.mwVoices.title,Morrowind NPC 与战斗语音
+features.mwVoices.note,拥有 Morrowind 数据时，替换敌人战斗呐喊，并加入各种族 NPC 问候语与教团卫士语音。

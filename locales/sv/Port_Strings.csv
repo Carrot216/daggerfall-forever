@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nordisk ringbrynja
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Kejserlig
 mwgear.style.nordic,Nordisk
+settings.sec.morrowindAudio,Med Morrowind-ljud
+features.mwCreatureSounds.title,Varelseljud från Morrowind
+features.mwCreatureSounds.note,"Med Morrowind-data ersätts matchande monsters vrål, morrande och attackljud med varelseljud från Morrowind."
+features.mwSfx.title,Besvärjelse- och gränssnittseffekter från Morrowind
+features.mwSfx.note,"Med Morrowind-data ersätts ljud för besvärjelser, träffar, böcker, guld, dörrar och föremål med ljudeffekter från Morrowind."
+features.mwVoices.title,NPC- och stridsröster från Morrowind
+features.mwVoices.note,Med Morrowind-data ersätts fienders stridsrop och rasspecifika NPC-hälsningar samt Ordinator-röster läggs till.

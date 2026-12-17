@@ -43,6 +43,8 @@ import { TalkWindow } from '../ui/talkWindow.js';
 import { hudScale } from '../ui/hud/hud.js';
 import { hudRenderEnabled } from '../ui/hud/hudShortcuts.js';   // AUDIT 64 F37: DaggerfallHUD's Draw override covers popupText too
 import { setMidScreenText, midScreenText } from '../ui/midScreenText.js';   // AUDIT 64 F34: the HUD's OTHER text surface, and its notebook tail
+import { audio } from '../systems/audio.js';
+import { tryPlayMwNpcGreeting } from '../systems/mwAudio.js';
 import { overlayAction, actionsOf, isTextEntryTarget, isDomControlTarget, isDomFocusWalk } from '../ui/input.js';   // AUDIT 58: the mode keys read the registry, not e.code; CG2: a DOM field's key is the field's
 import { makeWindowStack, pauseWhileOpen, hidesHud } from '../ui/windowStack.js';   // ROAD-B B1: UserInterfaceManager's stack, under this host's one slot; ROAD-tail: and its PAUSE
 import { hudFade } from '../ui/fadeLayer.js';   // D4: PushWindow's ClearFade
@@ -1010,6 +1012,9 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
     const resolvedRace = npcRace || activePerson?.living?.res?.race || portrait?.head?.race || npcRaceNow();
     const resolvedGender = npcGender != null ? resolveNpcGender({ gender: npcGender }, portrait) : resolveNpcGender(activePerson, portrait);
     const resolvedRegion = regionNow();
+    try {
+      tryPlayMwNpcGreeting(audio, { race: resolvedRace, gender: resolvedGender, npcId: npcSeed || npcName });
+    } catch { /* greeting audio never blocks talk UI */ }
     // AUDIT 63 F44: TalkToStaticNPC is a PushWindow (TalkManager.cs:
     // :757, :767), and for ONE caller that distinction is visible -
     // DaggerfallGuildServicePopupWindow's TALK button is the only

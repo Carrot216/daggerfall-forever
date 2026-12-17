@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nordische Kettenrüstung
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Kaiserlich
 mwgear.style.nordic,Nordisch
+settings.sec.morrowindAudio,Mit Morrowind-Audio
+features.mwCreatureSounds.title,Morrowind-Kreaturengeräusche
+features.mwCreatureSounds.note,"Ersetzt mit Morrowind-Daten das Brüllen, Knurren und die Angriffsgeräusche passender Monster durch Morrowind-Kreaturenaudio."
+features.mwSfx.title,Morrowind-Zauber- & UI-Effekte
+features.mwSfx.note,"Ersetzt mit Morrowind-Daten Zauberwirk-, Treffer-, Buch-, Gold-, Tür- und Gegenstandsgeräusche durch Morrowind-Soundeffekte."
+features.mwVoices.title,Morrowind-NSC- & Kampfstimmen
+features.mwVoices.note,Ersetzt mit Morrowind-Daten feindliche Kampfschreie und fügt rassenspezifische NSC-Begrüßungen sowie Ordinatoren-Stimmen hinzu.

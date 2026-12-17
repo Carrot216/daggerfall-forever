@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Zale nordice
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Imperial
 mwgear.style.nordic,Nordic
+settings.sec.morrowindAudio,Cu audio din Morrowind
+features.mwCreatureSounds.title,Sunete de creaturi din Morrowind
+features.mwCreatureSounds.note,"Cu datele Morrowind, înlocuiește răgetele, mârâiturile și sunetele de atac ale monștrilor compatibili cu sunete din Morrowind."
+features.mwSfx.title,Efecte de vrăji și interfață din Morrowind
+features.mwSfx.note,"Cu datele Morrowind, înlocuiește sunetele de lansare și impact al vrăjilor, cărților, aurului, ușilor și obiectelor cu efecte din Morrowind."
+features.mwVoices.title,Voci NPC și de luptă din Morrowind
+features.mwVoices.note,"Cu datele Morrowind, înlocuiește strigătele de luptă ale inamicilor și adaugă saluturi rasiale ale NPC-urilor și voci de Ordinatori."

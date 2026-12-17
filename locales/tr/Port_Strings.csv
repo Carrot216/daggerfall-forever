@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nord Zırhı
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,İmparatorluk
 mwgear.style.nordic,Nord
+settings.sec.morrowindAudio,Morrowind sesiyle
+features.mwCreatureSounds.title,Morrowind Yaratık Sesleri
+features.mwCreatureSounds.note,"Morrowind verileriyle uyumlu canavarların kükreme, hırıltı ve saldırı seslerini Morrowind yaratık sesleriyle değiştirir."
+features.mwSfx.title,Morrowind Büyü ve Arayüz Efektleri
+features.mwSfx.note,"Morrowind verileriyle büyü atma, isabet, kitap, altın, kapı ve eşya seslerini Morrowind ses efektleriyle değiştirir."
+features.mwVoices.title,Morrowind NPC ve Savaş Sesleri
+features.mwVoices.note,"Morrowind verileriyle düşman savaş naralarını değiştirir, ırka özel NPC selamlamaları ve Ordinator sesleri ekler."

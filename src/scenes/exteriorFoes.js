@@ -54,7 +54,7 @@ import { applyCombatLethality } from '../systems/combatLethality.js';
 import { regionRiskProfile, applyRegionRiskToFoe } from '../systems/regionRisk.js';
 import { isNight } from '../world/worldClock.js';   // SOFTCAP5: the wilds' night share   // AUDIT WATCH1 A1: the watch's own puppet allowance
 import { MobileUnit, MOBILE_DAEDRA_SEDUCER, SeducerTransformBehaviour } from '../characters/mobile/mobileUnit.js';   // A5: the Seducer transform pair + its trigger
-import { spawnEnemyLoot, hasBowAttack, backstabChanceOf, zeroDamageHitSound, enemyMissSound, enemyAttackVoice, enemyPainVoice, playerAttackGrunt, tickEnemySound, playEnemyClip, tryLanguagePacification, applyDamageToNonPlayer, windupDoor, tellCues, takeAimedShot, aimedDirection, aimedArrowMeta, landBlowEffect } from './hostCombat.js';   // C2-slice (combat-9/17); MT-ii: the foe-vs-foe payload; TELL1: the poise door
+import { spawnEnemyLoot, hasBowAttack, backstabChanceOf, zeroDamageHitSound, enemyMissSound, enemyAttackVoice, enemyPainVoice, playEnemyVoiceClip, playerAttackGrunt, tickEnemySound, playEnemyClip, tryLanguagePacification, applyDamageToNonPlayer, windupDoor, tellCues, takeAimedShot, aimedDirection, aimedArrowMeta, landBlowEffect } from './hostCombat.js';   // C2-slice (combat-9/17); MT-ii: the foe-vs-foe payload; TELL1: the poise door
 import { tryPassiveBeastPacify, canParleyInteract, parleyPacifiedTag } from '../systems/parley/parleyCore.js';
 import { parleyEnabled } from '../systems/parley/parleyConfig.js';
 import { wildLootAfter } from './hostCombat.js';   // WILD1: the open zone's gold, after the chain
@@ -1554,7 +1554,7 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
     // C2-slice (combat-17): the 20% enemy-class attack voice at
     // the damage frame, whatever the outcome.
     const v = enemyAttackVoice(f);
-    if (v && v.clip >= 0) audio?.play3d?.(v.clip, mid, 1, { maxDistance: 16, pitch: 1 + v.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+    if (v && v.clip >= 0) playEnemyVoiceClip(audio, v, mid, 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
   }
 
   /** REVENANT: a running foe's one step - its walk, no blow and no cast in it (the anim step the loop's tail takes). */
@@ -2382,12 +2382,12 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
             audio?.play3d?.(enemyMissSound(fwpn), [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16 });
           }
           const fv = enemyAttackVoice(f);   // :216-226 fires whatever the target
-          if (fv && fv.clip >= 0) audio?.play3d?.(fv.clip, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + fv.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+          if (fv && fv.clip >= 0) playEnemyVoiceClip(audio, fv, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
         }
         // AUDIT WORLD6b-ii A7: an if/else, not a `continue` - the melee block sits at the loop's end today, and a
         // `continue` there would silently skip anything appended after it
         else if (isPeerTarget(f.ai.target)) {          const pv = enemyAttackVoice(f);
-          if (pv && pv.clip >= 0) audio?.play3d?.(pv.clip, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + pv.pitchLift });
+          if (pv && pv.clip >= 0) playEnemyVoiceClip(audio, pv, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16 });
         }
         else resolveFoeMeleeVsPlayer(f, playerFeet);
       }
@@ -2474,7 +2474,7 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
           hitPos, null, bloodHit(damage, foe.entity, { fromPlayer: true, weapon: playerWeapon.strikingWeapon, swing: playerWeapon.machine?.state, forward: lookDir }));   // BLOOD1b: the blow drives the ladder, and only a PLAYER'S warhammer takes the heavy branch
         // C2-slice (combat-17): the struck class foe cries out 40%
         const pain = enemyPainVoice(foe, damage);
-        if (pain && pain.clip >= 0) audio?.play3d?.(pain.clip, [foe.ai.feet[0], foe.ai.feet[1] + 0.9, foe.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + pain.pitchLift });   // AUDIT 58: EnemySounds.cs:172-175
+        if (pain && pain.clip >= 0) playEnemyVoiceClip(audio, pain, [foe.ai.feet[0], foe.ai.feet[1] + 0.9, foe.ai.feet[2]], 1, { maxDistance: 16 });   // AUDIT 58: EnemySounds.cs:172-175
         damageFoe(foe, damage, playerFeet, lookDir, { weapon: playerWeapon.strikingWeapon });   // TELL1: the blow's weapon weighs it on a wind-up's poise
         feelHits.push({ foe, damage, critical: !!hitMeta?.critical, backstab: !!hitMeta?.backstab, ineffective: !!hitMeta?.ineffective, kill: !!(foe.dead || (foe.entity?.health ?? 0) <= 0), staggered: !!foe.ai?.staggered, hitPos, bloodIndex: bi, dist: hDist });
       } else {
@@ -3689,7 +3689,7 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
       audio?.play3d?.(hitSoundFor(null), f.ai.feet, ENEMY_HIT_VOLUME, { maxDistance: 16 });
       hitEffects?.showBloodSplash(ENEMY_BASICS[f.mobileType]?.bloodIndex ?? 0, bloodCentre(f.ai.feet, f.ai.height), null, bloodHit(dmg, f.entity));   // BLOOD1b: a peer's blow is still a blow
       const pain = enemyPainVoice(f, dmg);
-      if (pain && pain.clip >= 0) audio?.play3d?.(pain.clip, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16, pitch: 1 + pain.pitchLift });
+      if (pain && pain.clip >= 0) playEnemyVoiceClip(audio, pain, [f.ai.feet[0], f.ai.feet[1] + 0.9, f.ai.feet[2]], 1, { maxDistance: 16 });
     }
     // WORLD6b-iii(e): the dose lands on MY foe as FormulaHelper lands it - inside the blow, before the health moves, the
     // target's own saving throw (inflictPoison's) rolled here where the foe is real. AUDIT WORLD6b-iii(e) A3: on the

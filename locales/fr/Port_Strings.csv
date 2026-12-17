@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Mailles nordiques
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Impérial
 mwgear.style.nordic,Nordique
+settings.sec.morrowindAudio,Avec l’audio de Morrowind
+features.mwCreatureSounds.title,Sons de créatures de Morrowind
+features.mwCreatureSounds.note,"Avec les données de Morrowind, remplace les rugissements, grognements et bruits d’attaque des monstres correspondants par l’audio de Morrowind."
+features.mwSfx.title,Effets sonores de sorts et d’interface de Morrowind
+features.mwSfx.note,"Avec les données de Morrowind, remplace les sons de sorts, d’impacts, de livres, d’or, de portes et d’objets par les effets de Morrowind."
+features.mwVoices.title,Voix de PNJ et de combat de Morrowind
+features.mwVoices.note,"Avec les données de Morrowind, remplace les cris de combat ennemis et ajoute les salutations raciales des PNJ et les voix d’Ordonnateurs."

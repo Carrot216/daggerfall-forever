@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Nordic-rengashaarniska
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Keisarillinen
 mwgear.style.nordic,Nordic
+settings.sec.morrowindAudio,Morrowind-äänillä
+features.mwCreatureSounds.title,Morrowindin olentoäänet
+features.mwCreatureSounds.note,"Morrowind-tiedoilla korvaa vastaavien hirviöiden karjunnan, murinan ja hyökkäysäänet Morrowindin olentoäänillä."
+features.mwSfx.title,Morrowindin loitsu- ja käyttöliittymätehosteet
+features.mwSfx.note,"Morrowind-tiedoilla korvaa loitsujen, osumien, kirjojen, kullan, ovien ja esineiden äänet Morrowindin äänitehosteilla."
+features.mwVoices.title,Morrowindin NPC- ja taisteluäänet
+features.mwVoices.note,Morrowind-tiedoilla korvaa vihollisten taisteluhuudot ja lisää rotukohtaiset NPC-tervehdykset sekä Ordinaattorien äänet.

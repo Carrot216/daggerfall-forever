@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,Giáp xích Nordic
 mwgear.style.stalhrim,Stalhrim
 mwgear.style.imperial,Đế chế
 mwgear.style.nordic,Nordic
+settings.sec.morrowindAudio,Kèm âm thanh Morrowind
+features.mwCreatureSounds.title,Âm thanh sinh vật Morrowind
+features.mwCreatureSounds.note,"Khi có dữ liệu Morrowind, thay thế tiếng gầm, gừ và âm thanh tấn công của quái vật tương ứng bằng âm thanh sinh vật Morrowind."
+features.mwSfx.title,Hiệu ứng phép & giao diện Morrowind
+features.mwSfx.note,"Khi có dữ liệu Morrowind, thay thế âm thanh thi triển và trúng phép, sách, vàng, cửa và vật phẩm bằng hiệu ứng của Morrowind."
+features.mwVoices.title,Giọng NPC & chiến đấu Morrowind
+features.mwVoices.note,"Khi có dữ liệu Morrowind, thay thế tiếng hô chiến đấu của kẻ địch và thêm lời chào theo chủng tộc của NPC cùng giọng Ordinator."

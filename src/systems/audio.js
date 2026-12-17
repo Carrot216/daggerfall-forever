@@ -113,6 +113,11 @@ export function voiceRoom(live, level, max = REAL_VOICES, flat = false) {
 let _oneShotObserver = null;
 export function setOneShotObserver(fn) { _oneShotObserver = typeof fn === 'function' ? fn : null; }
 
+/** Stage 6 (Morrowind Audio): optional synchronous one-shot interceptor.
+ *  Returns a positive duration when it handled playback (classic clip skipped), or null/undefined to fall through. */
+let _soundInterceptor = null;
+export function setSoundInterceptor(fn) { _soundInterceptor = typeof fn === 'function' ? fn : null; }
+
 /** AUDIT SD III (A3): how long a named bed (AudioEngine.setBed) takes to rise as it begins and to fade as it is let go
  *  (s) - the arena's crowd bed's (systems/arena/arenaSound.js BED_FADE_S). */
 const BED_FADE_S = 0.4;
@@ -465,6 +470,7 @@ export class AudioEngine {
       this.attachGestureResume();
     }
     await this.init(fetchBytes);
+    import('./mwAudio.js').then((m) => m.warmMwAudioIndex(this)).catch(() => {});
   }
 
   /** Load DAGGER.SND through the data seam. Safe to call before any
@@ -633,6 +639,12 @@ export class AudioEngine {
     // were stamped too, and each swallowed the click of any press near it.
     if (globalThis.event && typeof globalThis.event.type === 'string') this.lastOneShotAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (!this._ready()) return undefined;
+    if (_soundInterceptor && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
+      try {
+        const dur = _soundInterceptor(this, { mode: '2d', index, volume, pitch });
+        if (typeof dur === 'number' && dur > 0) return dur;
+      } catch { /* an interceptor never breaks audio */ }
+    }
     const buf = this._buffer(index);
     if (!buf) return undefined;
     const level = volume * this._scale;
@@ -646,6 +658,87 @@ export class AudioEngine {
     this._voiceKeep(src, gain, null, level, buf.duration / (pitch || 1));   // RPT1026-EVENTS VOICE-CAP: counted, and its chain let go at its end
     src.start();
     return buf.duration;
+  }
+
+  /** Play a pre-decoded AudioBuffer flat (non-positional) with full voice-cap, volume, and anti-NaN safety. */
+  playDecodedBuffer(buf, { volume = 1, pitch = 1, channel = null, interrupt = true } = {}) {
+    if (!this._ready() || !buf || !Number.isFinite(buf.duration) || !(buf.duration > 0)) return undefined;
+    const vol = Number.isFinite(Number(volume)) ? Math.max(0, Math.min(2, Number(volume))) : 1;
+    const rate = Number.isFinite(Number(pitch)) && Number(pitch) > 0 ? Math.max(0.25, Math.min(4, Number(pitch))) : 1;
+    const level = vol * this._scale;
+    if (!this._voiceTake(level, true)) return undefined;
+    const ch = typeof channel === 'string' && channel.trim() ? channel.trim() : null;
+    if (ch && interrupt) this.stopChannel(ch);
+    let src = null, gain = null;
+    try {
+      const out = this._out();
+      if (!out) return undefined;
+      src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      gain = this.ctx.createGain();
+      gain.gain.value = level;
+      src.connect(gain).connect(out);
+      const dur = buf.duration / rate;
+      const channels = ch ? (this._ephemeralChannels ??= new Map()) : null;
+      let entry = null;
+      this._voiceKeep(src, gain, null, level, dur, () => {
+        if (ch && entry) channels.get(ch)?.delete(entry);
+      });
+      if (ch) {
+        entry = {
+          stop: () => {
+            try { src.stop(); } catch { /* already ended */ }
+            releaseNodes(src, gain);
+            channels.get(ch)?.delete(entry);
+          },
+        };
+        let set = channels.get(ch);
+        if (!set) { set = new Set(); channels.set(ch, set); }
+        set.add(entry);
+      }
+      src.start();
+      return dur;
+    } catch {
+      releaseNodes(src, gain);
+      return undefined;
+    }
+  }
+
+  /** Play a pre-decoded AudioBuffer at a 3D scene position with HRTF, voice-cap, and anti-NaN safety. */
+  play3dDecodedBuffer(buf, pos, { volume = 1, pitch = 1, refDistance = 1, maxDistance = 500, distanceModel = 'inverse', rolloffFactor = 1 } = {}) {
+    if (!this._ready() || !buf || !Number.isFinite(buf.duration) || !(buf.duration > 0)) return undefined;
+    if (!pos || typeof pos.length !== 'number' || pos.length < 3 || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(pos[2])) {
+      return undefined;
+    }
+    const vol = Number.isFinite(Number(volume)) ? Math.max(0, Math.min(2, Number(volume))) : 1;
+    const rate = Number.isFinite(Number(pitch)) && Number(pitch) > 0 ? Math.max(0.25, Math.min(4, Number(pitch))) : 1;
+    const ref = Number.isFinite(Number(refDistance)) && Number(refDistance) > 0 ? Number(refDistance) : 1;
+    const max = Number.isFinite(Number(maxDistance)) && Number(maxDistance) >= ref ? Number(maxDistance) : 500;
+    const rolloff = Number.isFinite(Number(rolloffFactor)) && Number(rolloffFactor) >= 0 ? Number(rolloffFactor) : 1;
+    const L0 = this._listener;
+    const d = Math.hypot(pos[0] - L0.x, pos[1] - L0.y, pos[2] - L0.z);
+    const level = vol * this._scale * distanceGain(d, { refDistance: ref, maxDistance: max, distanceModel, rolloffFactor: rolloff });
+    if (!this._voiceTake(level)) return undefined;
+    let src = null, gain = null, pan = null;
+    try {
+      const out = this._out();
+      if (!out) return undefined;
+      src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      pan = this._panner(pos, { refDistance: ref, maxDistance: max, distanceModel, rolloffFactor: rolloff });
+      gain = this.ctx.createGain();
+      gain.gain.value = vol * this._scale;
+      src.connect(gain).connect(pan).connect(out);
+      const dur = buf.duration / rate;
+      this._voiceKeep(src, gain, pan, level, dur);
+      src.start();
+      return dur;
+    } catch {
+      releaseNodes(src, gain, pan);
+      return undefined;
+    }
   }
 
   /**
@@ -790,6 +883,12 @@ export class AudioEngine {
 
   /** PlayOneShot(uint soundID, ...) - DaggerfallAudioSource.cs:232-238. */
   playOneShotId(id, volume = 1) {
+    if (this._ready() && _soundInterceptor) {
+      try {
+        const dur = _soundInterceptor(this, { mode: '2d-id', id, volume });
+        if (typeof dur === 'number' && dur > 0) return dur;
+      } catch { /* an interceptor never breaks audio */ }
+    }
     const index = this.soundIndexForId(id);
     return index >= 0 ? this.playOneShot(index, volume) : undefined;
   }
@@ -799,6 +898,12 @@ export class AudioEngine {
    *  leaves the source holding an index; the port has no persistent
    *  source object at these call sites, so it resolves per shot. */
   play3dId(id, pos, volume = 1, opts = undefined) {
+    if (this._ready() && _soundInterceptor) {
+      try {
+        const dur = _soundInterceptor(this, { mode: '3d-id', id, pos, volume, opts });
+        if (typeof dur === 'number' && dur > 0) return dur;
+      } catch { /* an interceptor never breaks audio */ }
+    }
     const index = this.soundIndexForId(id);
     return index >= 0 ? this.play3d(index, pos, volume, opts) : undefined;
   }
@@ -991,6 +1096,12 @@ export class AudioEngine {
    *  @param {{ refDistance?: number, maxDistance?: number, distanceModel?: string, pitch?: number, far?: boolean | string }} [opts] */
   play3d(index, pos, volume = 1, { refDistance = 1, maxDistance = 500, distanceModel = 'inverse', pitch = 1, far = false } = {}) {
     if (!this._ready()) return undefined;
+    if (_soundInterceptor && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
+      try {
+        const dur = _soundInterceptor(this, { mode: '3d', index, pos, volume, opts: { refDistance, maxDistance, distanceModel, pitch, far } });
+        if (typeof dur === 'number' && dur > 0) return dur;
+      } catch { /* an interceptor never breaks audio */ }
+    }
     const buf = this._buffer(index);
     if (!buf) return undefined;
     const L0 = this._listener, level = volume * this._scale * distanceGain(Math.hypot(pos[0] - L0.x, pos[1] - L0.y, pos[2] - L0.z), { refDistance, maxDistance, distanceModel });

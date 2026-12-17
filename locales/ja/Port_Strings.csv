@@ -12781,3 +12781,10 @@ mwgear.style.nordic_mail,ノルドメイル
 mwgear.style.stalhrim,スタルリム
 mwgear.style.imperial,帝国
 mwgear.style.nordic,ノルド
+settings.sec.morrowindAudio,Morrowindオーディオ併用
+features.mwCreatureSounds.title,Morrowindクリーチャー音声
+features.mwCreatureSounds.note,Morrowindデータがある場合、対応するモンスターの咆哮・うなり声・攻撃音をMorrowindのクリーチャー音声に置き換えます。
+features.mwSfx.title,Morrowind魔法・UI効果音
+features.mwSfx.note,Morrowindデータがある場合、呪文詠唱・着弾・本・金貨・扉・アイテムの効果音をMorrowindのものに置き換えます。
+features.mwVoices.title,Morrowind NPC・戦闘ボイス
+features.mwVoices.note,Morrowindデータがある場合、敵の戦闘時の掛け声を置き換え、種族別のNPC挨拶やオーディネーターの音声を追加します。
