@@ -163,7 +163,7 @@ function refitPanel(el, s, rerender, act) {
     for (const m of kinds.values())
       if (
         m.have <
-        Math.min(...o.rows.flatMap((r) => (r.next?.mats ?? []).filter((x) => x.kind === m.kind).map((x) => x.n)))
+        Math.max(...o.rows.flatMap((r) => (r.next?.mats ?? []).filter((x) => x.kind === m.kind).map((x) => x.n)))
       )
         box.append(el('span', 'hld-why', `${m.label}: ${m.hint}.`));
   }

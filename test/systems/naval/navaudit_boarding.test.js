@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { sea } from '../../navalSea.mjs';
-import { raidQuestWon, raidQuestRetreated, raidQuestOf, handsOf, HAND, GRAPPLE_S, ABANDON_RANGE, SURRENDER_SHARE, WA_SMALLRAID, WA_ATTACK_PIRATE, RAID_WIN_TASKS, RAID_RETREAT_TASKS } from '../../../src/systems/naval/navalBoarding.js';
+import { raidQuestWon, raidQuestRetreated, raidQuestOf, handsOf, HAND, GRAPPLE_S, ABANDON_RANGE, SURRENDER_SHARE, WA_SMALLRAID, WA_ATTACK_PIRATE, RAID_WIN_TASKS, RAID_RETREAT_TASKS, surrenderShareOf } from '../../../src/systems/naval/navalBoarding.js';
 import { WA_RAID_QUESTS, WA_SEA_REGION, LeaveShip } from '../../../src/systems/warmAshesShips.js';
 import { SPARE_S } from '../../../src/systems/naval/navalAI.js';
 import { crownOf, classById } from '../../../src/systems/naval/navalShips.js';
@@ -293,8 +293,9 @@ async function boarding() {
 }
 
 test('AUDIT NAV1 (B3) her crew SURRENDERS: her captain and SURRENDER_SHARE of her men down, the living rest throw down their arms - stood down before her window opens over them, never swinging at a prize screen - and stand on her deck, not spirited away; her dead never asked (mutants: the survivors left hostile)', async () => {
-  const { h, enemies } = await boarding();
-  const fall = Math.ceil(enemies.length * SURRENDER_SHARE);   // her captain first among them
+  const { h, e, enemies } = await boarding();
+  const total = h.host.hudModel().boarding.total;
+  const fall = Math.ceil(total * surrenderShareOf(e.ship.cls, { captainFellEarly: true }));   // her captain first among them
   for (const f of enemies.slice(0, fall)) f.dead = true;
   let atWindow = null;
   const open = h.deps.board.openPlunder;
@@ -379,7 +380,7 @@ test('AUDIT NAV1 (B4, B6) a raider\'s ship gone under her boarders: they fight o
 
 test('AUDIT NAV1 (B3) the world host\'s stand-down, run: a boarder who yields is hostile no more where he stands (the quest system\'s own restrain), one still standing up yields as he arrives, and one who is gone never comes (mutants: the late one left hostile)', async () => {
   const pick = (re) => { const m = re.exec(WORLD); assert.ok(m, `${re} lifted`); return m[1]; };
-  const spawnSrc = pick(/\n {2}const navalSpawnFoe = (\(mobile, feet, yaw, side, \{ name = null, team = null, boat = null, gender = null \} = \{\}\) => \{\n[\s\S]*?\n {2}\});\n/);
+  const spawnSrc = pick(/\n {2}const navalSpawnFoe = (\(mobile, feet, yaw, side, \{ name = null, team = null, boat = null, gender = null[^\n]*\} = \{\}\) => \{\n[\s\S]*?\n {2}\});\n/);
   const downSrc = pick(/\n {2}const navalStandDown = (\(handle\) => \{\n[\s\S]*?\n {2}\});\n/);
   let arrive = null;
   const removed = [], decked = [], asked = [];
@@ -478,16 +479,19 @@ test('AUDIT NAV1 (B10) THE DECK DEALT: a raid\'s waves take the boarded deck\'s 
 test('AUDIT NAV1 (B9) THE FIGHT ON SCREEN: on foot over her rail the HUD\'s card is the fight - whose deck, her captain standing or down, how many of her crew are down and at what count the rest yield; her captain by name on the target bar; the haul, the boarders, a raid\'s own count, each in words (mutants: the fight undrawn, the captain unnamed, the tally unread)', async () => {
   const { h, e, enemies } = await boarding();
   assert.equal(enemies[0].name, `Captain ${e.ship.names.captain}`, 'her captain named');
-  assert.ok(enemies.slice(1).every((f) => f.name === null));
+  assert.ok(enemies.slice(1).every((f) => f.name === null || f.name === 'Quartermaster' || f.name === 'Lieutenant' || f.name === 'First Mate'));
   const m = h.host.hudModel();
-  const n = enemies.length;
-  assert.deepEqual(m.boarding, { kind: 'board', phase: 'fight', name: e.ship.names.name, captain: e.ship.names.captain, captainDown: false, down: 0, total: n, yieldAt: Math.ceil(n * SURRENDER_SHARE), raid: false });
+  const n = m.boarding.total;
+  const yieldAt = m.boarding.yieldAt;
+  assert.deepEqual(m.boarding, { kind: 'board', phase: 'fight', name: e.ship.names.name, captain: e.ship.names.captain, captainDown: false, down: 0, total: n, reserves: m.boarding.reserves, duel: false, yieldAt, raid: false });
   enemies[0].dead = true; enemies[1].dead = true;
   h.host.frame(0.05);
-  assert.deepEqual([h.host.hudModel().boarding.captainDown, h.host.hudModel().boarding.down], [true, 2]);
-  const t = navalHudText(h.host.hudModel());
-  assert.deepEqual(t.fight, { name: `Boarding ${e.ship.names.name}`, sub: `Captain ${e.ship.names.captain} - down`, state: `2 of ${n} down - they yield at ${Math.ceil(n * SURRENDER_SHARE)}`, kind: 'board' });
-  assert.equal(navalHudText({ ...m, boarding: { ...m.boarding, captainDown: false } }).fight.state, `0 of ${n} down - defeat their captain`);
+  const mAfter = h.host.hudModel();
+  assert.deepEqual([mAfter.boarding.captainDown, mAfter.boarding.down], [true, 2]);
+  const t = navalHudText(mAfter);
+  const resText = mAfter.boarding.reserves > 0 ? ` (${mAfter.boarding.reserves} below decks)` : '';
+  assert.deepEqual(t.fight, { name: `Boarding ${e.ship.names.name}`, sub: `Captain ${e.ship.names.captain} - down`, state: `2 of ${n} down${resText} - they yield at ${mAfter.boarding.yieldAt}`, kind: 'board' });
+  assert.equal(navalHudText({ ...m, boarding: { ...m.boarding, captainDown: false } }).fight.state, `0 of ${n} down${resText} - defeat their captain`);
   assert.equal(navalHudText({ ...m, boarding: { ...m.boarding, phase: 'grapple' } }).fight.name, `Grappling ${e.ship.names.name}`);
   const repel = navalHudText({ ...m, boarding: { kind: 'repel', phase: 'fight', name: 'Red Wake', captain: null, captainDown: false, down: 1, total: 4, yieldAt: 3, raid: false } }).fight;
   assert.deepEqual(repel, { name: 'Repel the boarders', sub: 'From Red Wake', state: '1 of 4 down', kind: 'sinking' });

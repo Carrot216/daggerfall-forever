@@ -116,6 +116,7 @@ import { LODE_RING_CSS, LODE_LEGEND_TEXT, lodeLegendText } from './lodeMapMark.j
 import { WITNESS_SWATCH_CSS, witnessLegendText, witnessKeyText, witnessTipText, witnessFarText, syncWashLayer, blitWashLayer, paintWitnessedGround } from './witnessMapMark.js';   // WITNESS-MAP: the witnessed ground, a copper wash; AUDIT FB1031 W2: kept
 import { POI_RING_CSS, POI_MARKS_MAX, poiLegendText } from './poi/poiMapMark.js';   // POI-2: the approved POIs' marks, read by the bounty's reader
 import { readBountyMarksIn, bountyMarksKey, BOUNTY_RING_CSS, BOUNTY_LEGEND_TEXT, BOUNTY_LEGEND_RIM_CSS, REVENANT_RING_CSS, REVENANT_LEGEND_TEXT } from './bounty/bountyMapMark.js';   // BOUNTY1: held bounties' black circles, read as the gate's ring is
+import { readSeaSiteMarksIn, seaSiteMarksKey, SEA_CACHE_CSS, seaSiteLegendText } from './naval/seaSiteMarks.js';
 import { readRaidMarksIn, raidMarksKey, placeTip, tipKey, readTip, RAID_MARK_CSS, RAID_LEGEND_TEXT, RAID_HIT_PX, SEAT_TIP_TEXT_MAX, TOWN_TIP_LINES_MAX } from './eventMapMarks.js';   // EVENT-TIP: the raided towns, and the card a world event answers a hover with
 import { vendorMarkKey, VENDOR_MARK_CSS, VENDOR_RIM_CSS, VENDOR_LEGEND_TEXT, readVendorMarkIn } from './vendor/vendorMapMark.js';   // HOME-VENDOR: the trader's waypoint
 import { readQuestMarks, questMarksKey, QUEST_MARK_CSS, QUEST_LEGEND_TEXT, QUEST_HIT_PX, QUEST_MARK_LIFT, QUEST_RAID_LIFT, QUEST_FOLLOWED_TEXT } from './quest/questMarks.js';   // GUIDE5: where the quests point
@@ -773,6 +774,8 @@ export class HeldMapWindow {
     this._apoContLayer = null;
     this._pois = [];   // POI-2: the approved POIs' marks - the host's `pois`, read on the same poll
     this._poisKey = '';
+    this._seaSites = [];
+    this._seaSitesKey = '';
     // EVENT-TIP: the raided towns (the host's `raids`, on the same poll), and the card under the pointer
     this._raids = [];
     this._raidsKey = '';
@@ -1536,6 +1539,7 @@ export class HeldMapWindow {
           revenants: this._revenants,   // RVN7c
           lodes: this._lodes,   // MINE-PERKS
           pois: this._pois,   // POI-2
+          seaSites: this._seaSites,
           raids: this._raids,   // EVENT-TIP: the towns under attack
           stars: this._stars,   // STAR6: the night's fallen stars
           starRings: this._starRings,   // local search rings
@@ -1907,6 +1911,19 @@ export class HeldMapWindow {
     this._player = { x: p.x, y: p.y };
     const sc = scale ?? this._view.scale;
     this._setView({ ox: p.x + 0.5 - this._paper.w / (2 * sc), oy: p.y + 0.5 - this._paper.h / (2 * sc), scale: sc });
+  }
+  /** Focus the held map on any Tamriel/Bay map pixel (e.g. from Captain page Show on map). */
+  focusPixel(px, py, scale = FOCUS_SCALE) {
+    if (!Number.isFinite(px) || !Number.isFinite(py) || !this._paper || !this._view) return false;
+    if (this._zoneMap) this._closeZoneMap({ quiet: true });
+    if (!inBay(px, py) && !this._tamriel) {
+      this._tamriel = true;
+      this._staticKey = '';
+    }
+    const sc = Math.max(scale ?? FOCUS_SCALE, this._view.scale);
+    this._setView({ ox: px + 0.5 - this._paper.w / (2 * sc), oy: py + 0.5 - this._paper.h / (2 * sc), scale: sc });
+    this._dirty = true;
+    return true;
   }
   /** WILD2: back to the world map, where it was looking. */
   _closeZoneMap({ quiet = false } = {}) {
@@ -2364,6 +2381,9 @@ export class HeldMapWindow {
     const pois = readBountyMarksIn(this.deps.pois, sheet, poiLegendText(), POI_MARKS_MAX);   // AUDIT POI R7: every marked POI, past the bounty's eight
     const pKey = bountyMarksKey(pois);
     if (pKey !== this._poisKey) { this._poisKey = pKey; this._pois = pois; gateMoved = true; this._dirty = true; }
+    const seaSites = readSeaSiteMarksIn(this.deps.seaSites, sheet);
+    const sKey = seaSiteMarksKey(seaSites);
+    if (sKey !== this._seaSitesKey) { this._seaSitesKey = sKey; this._seaSites = seaSites; gateMoved = true; this._dirty = true; }
     // EVENT-TIP: the raided towns ride the same poll (a raid begins, withdraws or is cleansed while the map stands
     // open), and the card under a still pointer follows the marks - a countdown's second, a town cleansed under it
     const raids = readRaidMarksIn(this.deps.raids, sheet);   // WW6: past the Bay too, over the continent's frame while it is shown (the bounties' law above)
@@ -2429,7 +2449,7 @@ export class HeldMapWindow {
     if (!leg) return;
     leg.innerHTML = '';
     const trav = this._trav.filter((t) => playersOnMaps() && playerShown(t));   // OW-WHO; MAP-PLAYERS: the legend speaks for the players the sheet draws
-    if (!this._party.length && !this._gate && !this._gates.length && !this._serpent && !this._sds?.length && !this._arch && !this._ketches.length && !this._bounties.length && !this._revenants.length && !this._raids.length && !this._stars.length && !this._starRings.length && !this._fissures.length && !trav.length && !this._quests.length && !this._pois.length && !this._witnessed.length && !this._vendor && !this._lodes.length) { leg.classList.toggle('open', false); leg.style.display = 'none'; return; }
+    if (!this._party.length && !this._gate && !this._gates.length && !this._serpent && !this._sds?.length && !this._arch && !this._ketches.length && !this._bounties.length && !this._revenants.length && !this._raids.length && !this._stars.length && !this._starRings.length && !this._fissures.length && !trav.length && !this._quests.length && !this._pois.length && !this._seaSites.length && !this._witnessed.length && !this._vendor && !this._lodes.length) { leg.classList.toggle('open', false); leg.style.display = 'none'; return; }
     if (this._party.length) {
       const dot = el('span', 'hmlegdot');
       dot.style.background = this._party.some((m) => m.online) ? PARTY_MARK_CSS : PARTY_OFFLINE_CSS;
@@ -2498,6 +2518,11 @@ export class HeldMapWindow {
       const dot = el('span', 'hmlegdot');
       dot.style.background = POI_RING_CSS;
       leg.append(dot, el('span', 'hmlegtext', poiLegendText()));
+    }
+    if (this._seaSites.length) {
+      const dot = el('span', 'hmlegdot');
+      dot.style.background = SEA_CACHE_CSS;
+      leg.append(dot, el('span', 'hmlegtext', seaSiteLegendText()));
     }
     if (this._raids.length) {   // EVENT-TIP: and a raided town
       const dot = el('span', 'hmlegdot');

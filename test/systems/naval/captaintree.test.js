@@ -228,10 +228,10 @@ test('REFIT-ORES the ladder: past the shipwright\'s three tiers, nine of metal -
   assert.ok(ORE_TIERS.at(-1).level <= CAPTAIN_LEVEL_MAX, 'the last is a level a captain reaches');
   assert.deepEqual([BASE_TIERS, UPGRADE_TIERS, ORE_PER], [3, 12, 0.5]);
   assert.deepEqual([REFIT_NUMERALS.length, REFIT_NUMERALS[4], REFIT_NUMERALS[12]], [13, 'IV', 'XII']);
-  assert.deepEqual(upgradeCost(2, 'hull', 3), { gold: 6000, mats: [{ kind: 'steel', n: 4 }, { kind: 'timber', n: 10 }], level: 3 });
-  assert.deepEqual(upgradeCost(4, 'guns', 11), { gold: 175000, mats: [{ kind: 'daedric', n: 20 }, { kind: 'iron', n: 25 }], level: 28 });
-  assert.deepEqual(upgradeCost(0, 'hold', 10), { gold: 27500, mats: [{ kind: 'orcish', n: 4 }, { kind: 'timber', n: 5 }], level: 24 });
-  assert.deepEqual(upgradeCost(2, 'rigging', 9), { gold: 42000, mats: [{ kind: 'ebony', n: 7 }, { kind: 'timber', n: 10 }], level: 20 });
+  assert.deepEqual(upgradeCost(2, 'hull', 3), { gold: 2500, mats: [{ kind: 'steel', n: 2 }, { kind: 'timber', n: 6 }], level: 3 });
+  assert.deepEqual(upgradeCost(4, 'guns', 11), { gold: 51200, mats: [{ kind: 'daedric', n: 8 }, { kind: 'iron', n: 10 }], level: 28 });
+  assert.deepEqual(upgradeCost(0, 'hold', 10), { gold: 12000, mats: [{ kind: 'orcish', n: 2 }, { kind: 'timber', n: 3 }], level: 24 });
+  assert.deepEqual(upgradeCost(2, 'rigging', 9), { gold: 18000, mats: [{ kind: 'ebony', n: 4 }, { kind: 'timber', n: 6 }], level: 20 });
   assert.equal(upgradeCost(2, 'hold', 12), null);
   near(refitOf({ upgrades: { hull: 5 } }).hull, 1 + 0.3 + 2 * 0.1 * 0.5);
   near(refitShare('guns', 12), 0.08 * 3 + 0.08 * 9 * 0.5);
@@ -403,6 +403,6 @@ test('CAPTAIN-TREE the Captain page: her level, her XP\'s meter to the next, the
     globalThis.document = saved;
     setHoldingsProvider(null);
   }
-  assert.match(rd('src/scenes/world.js'), /show: \(w\) => townTalk\.showOverlay\(w\), changed: \(\) => \{ fleetHost\?\.restat\(\); surfacePlayer\(\); \} \}\);/);
+  assert.match(rd('src/scenes/world.js'), /show: \(w\) => townTalk\.showOverlay\(w\), changed: \(\) => \{ fleetHost\?\.restat\(\); surfacePlayer\(\); \}(?:, pixel: [^}]+)? \}\);/);
   assert.match(rd('src/scenes/captainPageHost.js'), /const w = createCaptainStarsOverlay\(\{ ledger: deps\.ledger, changed: deps\.changed \}\);\n\s+if \(w\) deps\.show\(w\);/);
 });

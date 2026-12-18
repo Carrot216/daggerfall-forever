@@ -472,6 +472,7 @@ body:has(.hud-foe.on.blade) .dfnaval-hud { --nc-top: ${NAVAL_CARD_TOP_BLADE}; }
 /* AUDIT BAY A10: one line, cut at the card's edge - the aside card's state ("friendly - patrolling off Copperhold
    Orchard") wrapped to a second and the card stood taller under the player's plate */
 .dfnaval-card-state.board { color: ${T.gold}; }
+.dfnaval-card-state.duel { color: #ffd47a; }
 .dfnaval-card-state.sinking { color: #ff8a76; }
 .dfnaval-card-state.friendly { color: #9fe0a8; }
 .dfnaval-card-state.hostile { color: #ff9c8a; }
@@ -606,10 +607,19 @@ function aimTail(a) {
 function fightCard(b) {
   if (b.kind === 'board') {
     if (b.phase !== 'fight') return { name: `Grappling ${b.name}`, sub: 'Hauling alongside', state: '', kind: '' };
+    if (b.duel) {
+      return {
+        name: t('naval.boarding.duelTitle', "Captain's Duel: {name}", { name: b.name }),
+        sub: b.captain ? t('naval.boarding.duelSub', 'Captain {captain} challenges you alone!', { captain: b.captain }) : '',
+        state: t('naval.boarding.duelState', 'Defeat Captain {captain} in single combat', { captain: b.captain ?? 'the captain' }),
+        kind: 'duel',
+      };
+    }
+    const reserves = b.reserves > 0 ? ` (${t('naval.boarding.belowDecks', '{n} below decks', { n: b.reserves })})` : '';
     return {
       name: `Boarding ${b.name}`,
       sub: b.captain ? `Captain ${b.captain} - ${b.captainDown ? 'down' : 'standing'}` : '',
-      state: `${b.down} of ${b.total} down - ${b.captainDown ? `they yield at ${b.yieldAt}` : 'defeat their captain'}`,
+      state: `${b.down} of ${b.total} down${reserves} - ${b.captainDown ? `they yield at ${b.yieldAt}` : 'defeat their captain'}`,
       kind: 'board',
     };
   }

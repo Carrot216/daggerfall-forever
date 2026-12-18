@@ -982,7 +982,11 @@ export function drawPartyCompassMarks(renderer, points, playerXZ, heading01, { b
  *  in SHIP_MARK_COLORS by what she is to me. `ships` are `{ x, z, kind }` in scene XZ (scenes/naval/navalHost.js
  *  compassShips). Answers how many it drew. */
 export const SHIP_MARK_COLORS = Object.freeze({
-  hostile: Object.freeze([0.93, 0.34, 0.27, 1]), ship: Object.freeze([0.92, 0.88, 0.76, 1]), struck: Object.freeze([0.56, 0.56, 0.56, 1]),
+  hostile: Object.freeze([0.93, 0.34, 0.27, 1]),
+  ship: Object.freeze([0.92, 0.88, 0.76, 1]),
+  struck: Object.freeze([0.56, 0.56, 0.56, 1]),
+  cache: Object.freeze([0.1, 0.85, 0.72, 1]),
+  salvage: Object.freeze([0.96, 0.76, 0.26, 1]),
 });
 export function drawShipCompassMarks(renderer, ships, playerXZ, heading01, { bx, by, bw, s }) {
   if (!ships || !ships.length || !playerXZ) return 0;

@@ -79,6 +79,7 @@ import { xpForRank } from '../net/professionLaw.js';
 import { allOfflineHomes, inheritOfflineHome } from './offlineHomes.js';
 import { createBankAccounts, SHIP_TYPES } from './banking.js';
 import { REGION_NAMES } from '../formats/mapsTables.js';
+import { mintChart } from './naval/treasureCharts.js';
 
 /** The prebuilt characters. `race` is the DF race key (races.js RACES
  *  spelling - mwRaceId derives the Morrowind id from it), `classIndex`
@@ -135,6 +136,21 @@ export const TEST_SEA = Object.freeze({
   blurb: 'The Nord Warrior at the helm of an armed Small Ship on the open Bay south of Daggerfall, with a pirate brig closing in. Look to a side, hold Attack to aim a broadside and release to fire. Brace when warned. Turns Come Sail Away and Naval Combat on.',
 });
 
+export const TEST_SEA_SANDBOX = Object.freeze({
+  id: 'sea-sandbox',
+  preset: 'nord-warrior',
+  pixel: Object.freeze({ x: 209, y: 216 }),
+  hull: 2,
+  level: 15,
+  get label() { return t('menu.test.seaSandboxTitle', 'Sea Sandbox (On Ship)'); },
+  get blurb() {
+    return t(
+      'menu.test.seaSandboxBlurb',
+      'Level 15 captain directly at the helm of an armed Galleon in open Iliac Bay with full crew, 10,000 gold, Treasure Charts, and console tools (type: sea help).',
+    );
+  },
+});
+
 /** #5: what the sea door says - the fight begun, no sea to stand it on (Come Sail Away's boats unbuilt), no open water off her
  *  bow for the pirate. */
 export const TEST_SEA_TEXT = Object.freeze({
@@ -173,7 +189,7 @@ export function testRacePresetOf(id) {
 
 /** The doors that start OUTDOORS - a spawn, not a character: never the classic start's dungeon (main.js's route). */
 export const testStartsOutdoors = (id) =>
-  id === TEST_RIDE.id || id === TEST_SEA.id || id === TEST_GOD.id || id === TEST_ASCENSION.id || parseTestRaceId(id) !== null;
+  id === TEST_RIDE.id || id === TEST_SEA.id || id === TEST_SEA_SANDBOX.id || id === TEST_GOD.id || id === TEST_ASCENSION.id || parseTestRaceId(id) !== null;
 
 /** Newly ascended god preset: level 35 Nord Warrior, Portfolio of War, starting outdoors in Chesterwark. */
 export const TEST_GOD = Object.freeze({
@@ -229,6 +245,7 @@ export function enableTestSea() {
 export function testEntryById(id) {
   if (id === TEST_RIDE.id) return { preset: testPresetById(TEST_RIDE.preset), ride: true };
   if (id === TEST_SEA.id) return { preset: testPresetById(TEST_SEA.preset), ride: false, sea: true };
+  if (id === TEST_SEA_SANDBOX.id) return { preset: testPresetById(TEST_SEA_SANDBOX.preset), ride: false, sea: true, seaSandbox: true };
   if (id === TEST_LOOT.id) return { preset: testPresetById(TEST_LOOT.preset), ride: false, loot: true };
   if (id === TEST_GOD.id) return { preset: testPresetById(TEST_GOD.preset), ride: false, god: true };
   if (id === TEST_ASCENSION.id) return { preset: testPresetById(TEST_ASCENSION.preset), ride: false, ascension: true };
@@ -579,6 +596,19 @@ const GOD_STAT_PRIORITY = Object.freeze([
  * (normal HP rolls, 5 stat points/level up to 100, class skills & mastery)
  * and completes Apotheosis with the Portfolio of War as a newly ascended god.
  */
+export function seedTestSeaSandbox(entity) {
+  if (!entity) return null;
+  entity.level = TEST_SEA_SANDBOX.level;
+  entity.maxHealth = Math.max(entity.maxHealth || 0, 220);
+  entity.health = entity.maxHealth;
+  entity.maxFatigue = Math.max(entity.maxFatigue || 0, 320);
+  entity.fatigue = entity.maxFatigue;
+  entity.goldPieces = Math.max(entity.goldPieces || 0, 10000);
+  const charts = [mintChart(0x1337c0de), mintChart(0xbeef4242)];
+  for (const c of charts) addItem(entity.items, c);
+  return { level: entity.level, charts: charts.length };
+}
+
 export function seedTestGod(entity, { spellsByIndex = null, nowMinutes = null } = {}) {
   const career = entity.career;
   entity.stats ??= {};

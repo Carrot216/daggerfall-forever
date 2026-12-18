@@ -47,12 +47,12 @@ function run(life, s, ctx = {}, each = null, dt = 0.05) { for (let t = 0; t < s;
 
 test('LIVING CREW WHO STANDS: a sea ship\'s crew is her muster\'s first CREW_SHOWN - her captain first, her men in the muster\'s own order (so the ones standing are the ones who fight) - and fewer as her crew thins; a player\'s is the hands\' mix, a man for every CREW_PER_HAND of her crew; each seeded by the ship, the same for every player; crewCount is their number without making them (mutants: the roster another order, the count off by her share, the seed unread)', () => {
   const r = crewRoster({ hull: 2, seed: 7, shipClass: pirate });
-  const m = musterOf(pirate, 1);
+  const m = musterOf(pirate, 1, { seed: 7 });
   assert.deepEqual(r.map((x) => x.mobile), [m.captain, ...m.men].slice(0, CREW_SHOWN[2]));
   assert.equal(r.length, CREW_SHOWN[2]);
   assert.deepEqual(crewRoster({ hull: 2, seed: 7, shipClass: pirate }), r, 'the same seed, the same crew');
   const thin = crewRoster({ hull: 2, seed: 7, shipClass: pirate, crewShare: 0.2 });
-  assert.equal(thin.length, Math.min(CREW_SHOWN[2], musterOf(pirate, 0.2).men.length + 1), 'fewer as her crew thins');
+  assert.equal(thin.length, Math.min(CREW_SHOWN[2], musterOf(pirate, 0.2, { seed: 7 }).men.length + 1), 'fewer as her crew thins');
   assert.ok(r.every((x) => x.gender === 'male' || x.gender === 'female'));
   const sexes = new Set(); for (let s = 0; s < 40; s++) for (const x of crewRoster({ hull: 3, seed: s, shipClass: pirate })) sexes.add(x.gender);
   assert.deepEqual([...sexes].sort(), ['female', 'male'], 'women among them');
@@ -64,7 +64,7 @@ test('LIVING CREW WHO STANDS: a sea ship\'s crew is her muster\'s first CREW_SHO
   assert.equal(playerCrewCount(2, 2), 1, 'a man while any are aboard');
   assert.ok(mine.every((x) => PLAYER_CREW.includes(x.mobile)));
   for (const hull of [1, 2, 3, 4]) for (const share of [0, 0.3, 0.7, 1]) for (const cls of ['pirateBrig', 'merchantGalleon', 'navyGalley', 'pirateSloop']) {
-    assert.equal(crewCount({ hull, shipClass: classById(cls), crewShare: share }), crewRoster({ hull, seed: 3, shipClass: classById(cls), crewShare: share }).length);
+    assert.equal(crewCount({ hull, seed: 3, shipClass: classById(cls), crewShare: share }), crewRoster({ hull, seed: 3, shipClass: classById(cls), crewShare: share }).length);
   }
   for (const crew of [0, 3, 10, 24, 60]) assert.equal(crewCount({ hull: 3, crew }), crewRoster({ hull: 3, seed: 3, crew }).length);
 });
@@ -289,10 +289,10 @@ test('LIVING CREW SEAMLESS BOARDING: her muster fights where her crew stands - e
   assert.deepEqual(asked.crewOf[0], ['hers', Infinity, null], 'her whole standing crew');
   assert.deepEqual(enemies.slice(0, 4).map((f) => f.pos), [0, 1, 2, 3].map((i) => [20, 7, i]), 'where they stood');
   assert.ok(enemies.length > 4 && enemies.slice(4).every((f) => f.pos[0] !== 20), 'the rest up from below');
-  const muster = musterOf(e.ship.cls, e.ship.damage.crewShare());
+  const muster = musterOf(e.ship.cls, e.ship.damage.crewShare(), { seed: e.ship.seed, crew: e.ship.damage.crew });
   // AUDIT NAV2 F44: PIN MOVED - each man stands as HIMSELF where he stood (the stand-in crew's own classes), and only
   // the men up from below take the muster's next classes (the muster's order was pinned over the man's own)
-  assert.deepEqual(enemies.map((f) => f.mobile), [MOBILE.Rogue, MOBILE.Barbarian, MOBILE.Bard, MOBILE.Archer, ...[muster.captain, ...muster.men].slice(4)], 'each man his own class, the rest her muster\'s');
+  assert.deepEqual(enemies.map((f) => f.mobile), [MOBILE.Rogue, MOBILE.Barbarian, MOBILE.Bard, MOBILE.Archer, ...[muster.captain, ...muster.men].slice(4, enemies.length)], 'each man his own class, the rest her muster\'s');
   assert.ok(hands.length > 0);
   assert.deepEqual(hands.slice(0, 3).map((f) => f.mobile), [MOBILE.Rogue, MOBILE.Barbarian, MOBILE.Bard].slice(0, hands.length), 'my own crew');
   assert.ok(hands.every((f) => f.pos[0] === 17), 'at her rail across from my ship');
@@ -402,6 +402,6 @@ test('LIVING CREW THE WORLD by source: the crews stepped before the people are d
   assert.match(WORLD, /intoDeck\(m, player\.pos, _crewMe\);/);
   assert.match(WORLD, /seed = _crewSeed\(boat\.peerKey \?\? ''\);/);
   assert.match(WORLD, /crewOf: \(boat, n, opts\) => navalCrew\.takeByBoat\(boat, n, opts\),\n\s+landing: \(boat, feet\) => navalDeckLanding\(boat, feet\),\n\s+railSpots: \(boat, toward, n\) => navalRailSpots\(boat, toward, n\),/);
-  assert.match(WORLD, /allied: side === 'ally', team: side === 'ally' \? null : team, \.\.\.\(gender \? \{ gender \} : \{\}\) \}\)/, 'a crewman stood as himself');
+  assert.match(WORLD, /exteriorFoes\.spawnFoe\(mobile, feet, foeOpts\)/, 'a crewman stood as himself');
   assert.match(readFileSync(new URL('../../../src/scenes/comeSailAway/comeSailAwayPeers.js', import.meta.url), 'utf8'), /if \(boat\) \{\n\s*boat\.peerKey = `\$\{owner\}:\$\{i\}`;/);
 });

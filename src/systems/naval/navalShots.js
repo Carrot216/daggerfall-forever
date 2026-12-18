@@ -52,6 +52,7 @@ export const BARREL_ARM = 1.6;
  *  longer as a fight now lasts - a two-ship fight's first cask still afloat when the second strikes. */
 export const FLOTSAM_LIFE = Math.round(150 * SHIP_TOUGHNESS);
 export const FLOTSAM_REACH = 3;
+export const FLOTSAM_REACH_SITE = 10;
 /** How far a swept ball is tested for the ground, at most - a flight over open sea never asks. */
 const GROUND_STEP = 4;
 
@@ -125,8 +126,8 @@ export function createShotField(deps) {
    *  floats in, when another's - hauled in here, it is only claimed of them. CAPT-WATERS: `deep` a ship of the deep
    *  waters' - her casks rolled richer (navalHost.js pickFlotsam). CAPT-BOARD: a contract's wreck's cask a string lot
    *  of its own (navalHost.js SITE_LOT) and its own `life`.
-   *  @param {{ id: string, pos: number[], lot?: number|string, from?: string|null, owner?: string|null, deep?: boolean, life?: number }} f */
-  function dropFlotsam({ id, pos, lot = 0, from = null, owner = null, deep = false, life = FLOTSAM_LIFE }) {
+   *  @param {{ id: string, pos: number[], lot?: number|string, from?: string|null, owner?: string|null, deep?: boolean, life?: number, anchored?: boolean, reach?: number|null, siteKind?: string|null, label?: string|null }} f */
+  function dropFlotsam({ id, pos, lot = 0, from = null, owner = null, deep = false, life = FLOTSAM_LIFE, anchored = false, reach = null, siteKind = null, label = null }) {
     floaters.push({
       kind: 'flotsam',
       id,
@@ -134,6 +135,10 @@ export function createShotField(deps) {
       lot,
       owner,
       deep: !!deep,
+      anchored: !!anchored,
+      reach: Number.isFinite(reach) ? reach : null,
+      siteKind: siteKind ?? null,
+      label: label ?? null,
       pos: [...pos],
       born: clock,
       life,
@@ -345,7 +350,7 @@ export function createShotField(deps) {
         emit({ type: 'sink', kind: f.kind, id: f.id, point: [...f.pos] });
         continue;
       }
-      if (w) {
+      if (w && !f.anchored) {
         f.pos[0] += (w[0] ?? 0) * FLOAT_DRIFT * span;
         f.pos[2] += (w[2] ?? 0) * FLOAT_DRIFT * span;
       }
@@ -372,7 +377,8 @@ export function createShotField(deps) {
         }
       }
       if (f.kind === 'flotsam') {
-        const c = (deps.collectors?.() ?? []).find((k) => insideGrown(k.box, f.pos, FLOTSAM_REACH));
+        const reach = Number.isFinite(f.reach) ? f.reach : FLOTSAM_REACH;
+        const c = (deps.collectors?.() ?? []).find((k) => insideGrown(k.box, f.pos, reach));
         if (c) {
           emit({
             type: 'pickup',
@@ -437,6 +443,9 @@ export function createShotField(deps) {
         from: f.from,
         owner: f.owner ?? null,
         deep: !!f.deep,
+        anchored: !!f.anchored,
+        siteKind: f.siteKind ?? null,
+        label: f.label ?? null,
       })), // CAPT-WATERS: a deep ship's cask
     /** AUDIT NAV1 (online #15): one floater itself, by id (its place and owner the host's to set), or null. */
     floater: (id) => floaters.find((f) => f.id === id) ?? null,

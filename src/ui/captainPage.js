@@ -186,10 +186,31 @@ export function drawCaptainPage(
   if (m.charts?.length) {
     detail.append(divider(`Treasure charts (${m.charts.length})`));
     const ch = el('div', 'hld-list');
+    const cap = /** @type {any} */ (holdingsProvider()?.captain);
+    const showOnMap = cap?.showOnMap;
+    const discardChart = cap?.discardChart;
     for (const k of m.charts) {
       const row = el('div', 'hld-refit');
       row.append(el('span', 'hld-name', k.title));
       if (k.line) row.append(el('span', 'hld-sub', k.line));
+      if (k.distanceText) row.append(el('span', 'hld-sub', k.distanceText));
+      if ((typeof showOnMap === 'function' && Number.isFinite(k.px) && Number.isFinite(k.py)) || (typeof discardChart === 'function' && k.id)) {
+        const acts = el('div', 'hld-acts');
+        if (typeof showOnMap === 'function' && Number.isFinite(k.px) && Number.isFinite(k.py)) {
+          const btn = el('button', 'act primary', t('naval.charts.showOnMap', 'Show on map'));
+          btn.onclick = () => (door ? door(() => showOnMap(k.px, k.py)) : showOnMap(k.px, k.py));
+          acts.append(btn);
+        }
+        if (typeof discardChart === 'function' && k.id) {
+          const btn = el('button', 'act', t('naval.charts.discard', 'Discard'));
+          btn.onclick = () => {
+            discardChart(k.id);
+            rerender?.();
+          };
+          acts.append(btn);
+        }
+        row.append(acts);
+      }
       ch.append(row);
     }
     detail.append(ch);

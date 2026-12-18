@@ -61,7 +61,7 @@ export const SHOT = Object.freeze({
     sweep: 0.45,
     hull: 0.2,
     sail: 0.6,
-    crew: 4,
+    crew: 6,
     reload: 0.9,
     fire: null,
     rigFire: false,
@@ -90,7 +90,7 @@ export const SHOT = Object.freeze({
   }),
 });
 /** Grapeshot's reach: its men whole to this flight (s), half by GRAPE_SPENT_S and after. */
-export const GRAPE_FULL_S = 1.2;
+export const GRAPE_FULL_S = 1.5;
 export const GRAPE_SPENT_S = 2.6;
 /** A loaded battery drawn for a new load: this share of its reload. */
 export const SHOT_SWITCH = 0.5;

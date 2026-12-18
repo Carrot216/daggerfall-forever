@@ -27,6 +27,7 @@
 import { mulberry32 } from '../../combat/blood/bloodArt.js';
 import { CROWNS, HULL, batteriesOf, GUNS, SHIP_CLASSES } from './navalShips.js';
 import { nightSight } from './shipWatch.js';
+import { t } from '../textManager.js';
 
 export const KNOW = Object.freeze({ hull: 0, colours: 1, studied: 2 });
 /** The naked eye reads her colours and the name on her transom this close (m) - by night a dark ship's only within
@@ -240,6 +241,7 @@ export function glassCard(f, known, { study = 0, within = null } = {}) {
     rows.push(
       ['Guns', gunsWords(f.hull)],
       ['Hands', handsWords(f.crew)],
+      ...(f.boarders ? [[t('naval.spyglass.boarders', 'Boarders'), f.boarders.duel ? t('naval.spyglass.duel', "Captain's Duel (1v1)") : t('naval.spyglass.boardersEst', '~{n} defenders', { n: f.boarders.count })]] : []),
       [
         'Hurts',
         `hull ${Math.round(f.hullShare * 100)}%${f.sailShare != null ? `, canvas ${Math.round(f.sailShare * 100)}%` : ''}${f.fire ? ' - burning' : ''}`,

@@ -46,6 +46,8 @@ import {
   marqueOffer,
   admiraltyOffer,
   deliveryPort,
+  compassWords,
+  leaguesWords,
   CONTRACTS_MAX,
   STANDING_ABANDONED,
 } from '../systems/naval/harbourBoard.js';
@@ -461,6 +463,10 @@ export function createHarbourOffice(deps) {
     deps.credit?.(g);
     return g;
   }
+  /** Discard a marked chart so the player can free a slot. */
+  function discardChart(id) {
+    return { ok: !!L.discardChart?.(id) };
+  }
 
   return {
     event,
@@ -475,17 +481,43 @@ export function createHarbourOffice(deps) {
     chartFor,
     readChart,
     raiseCache,
+    discardChart,
     /** The held contracts' waters and the marked charts' caches, for the naval host (harbourBoard.js contractSites). */
     sites: () => [
       ...contractSites(L.contracts()),
-      ...L.charts().map((c) => ({ id: c.id, kind: 'cache', px: c.px, py: c.py, seed: c.seed, n: 1 })),
-    ],
-    /** The Captain page's charts. */
-    pageCharts: () =>
-      L.charts().map((c) => ({
-        title: `A cache ${c.words}`,
-        line: c.id.startsWith(CHART_SITE) ? "Marked from a pirate's chart" : '',
+      ...L.charts().map((c) => ({
+        id: c.id,
+        kind: 'cache',
+        px: c.px,
+        py: c.py,
+        seed: c.seed,
+        n: 1,
+        near: c.near,
+        words: c.words,
+        title: c.words ? `Treasure Cache (${c.words})` : 'Treasure Cache',
       })),
+    ],
+    /** The Captain page's charts (with live distance and coordinates for Show on map). */
+    pageCharts: (playerPixel = null) =>
+      L.charts().map((c) => {
+        let distanceText = '';
+        if (playerPixel && Number.isFinite(playerPixel.x) && Number.isFinite(playerPixel.y) && Number.isFinite(c.px) && Number.isFinite(c.py)) {
+          const dx = c.px - playerPixel.x;
+          const dy = c.py - playerPixel.y;
+          const d = Math.hypot(dx, dy);
+          distanceText = d < 1
+            ? t('naval.charts.here', 'In these waters')
+            : t('naval.charts.liveDist', '{dist} {dir} of you', { dist: leaguesWords(d), dir: compassWords(dx, dy) });
+        }
+        return {
+          id: c.id,
+          px: c.px,
+          py: c.py,
+          title: `A cache ${c.words}`,
+          line: c.id.startsWith(CHART_SITE) ? "Marked from a pirate's chart" : '',
+          distanceText,
+        };
+      }),
     /** A bounty's words on the glass's card: her purse and the port that posted her. */
     bountyWords: (id) => {
       const c = L.contracts().find((x) => x.id === id);
