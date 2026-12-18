@@ -75,6 +75,8 @@ export const FIRE_SAIL = 0.5;
 export const FIRE_CREW_S = 10; // TOUGHER-SHIPS: a man's worth of harm - she loses 1/SHIP_TOUGHNESS of a man for it (`wound`)
 /** What bracing leaves of a hit. */
 export const BRACE_TAKEN = 0.5;
+/** Round/heated shot crew damage factor so hull destruction leaves a fighting boarding crew (~55-65%). */
+export const ROUND_CREW_FACTOR = 0.45;
 /** A wrecked boat's oars: this share of their way. */
 export const WRECKED_OARS = 0.35;
 /** Under bare poles a ship keeps this share of its way; the rest is its canvas. */
@@ -120,21 +122,22 @@ export function fireOf(kind) {
  * whole men on the ball's own roll. GALLEON-WEIGHT: `weight` the weight of metal its battery throws (navalShips.js
  * batteryOf) - her hull and canvas harm, never her men.
  */
-export function shotDamage(gun, zone, { braced = false, roll = 0.5, tough = SHIP_TOUGHNESS, weight = 1 } = {}) {
+export function shotDamage(gun, zone, { braced = false, roll = 0.5, tough = SHIP_TOUGHNESS, weight = 1, crewFactor = 1 } = {}) {
   const k = (braced ? BRACE_TAKEN : 1) * (Number.isFinite(weight) && weight > 0 ? weight : 1);
+  const cf = Number.isFinite(crewFactor) && crewFactor >= 0 ? crewFactor : 1;
   const r = clamp(roll, 0, 1);
   const spread = 0.85 + 0.3 * r; // each ball its own, 85-115%
   if (zone === 'rig')
     return {
       hull: 0,
       sail: Math.round(Math.max(gun.sail * 2, gun.hull * 0.5) * k * spread),
-      crew: ballMen(shotMen(gun, zone), r, tough),
+      crew: ballMen(shotMen(gun, zone) * cf, r, tough),
     };
   const holed = zone === 'holed' ? 1 + HOLED_BONUS : 1;
   return {
     hull: Math.round(gun.hull * holed * k * spread),
     sail: Math.round(gun.sail * 0.25 * k * spread),
-    crew: ballMen(shotMen(gun, zone), r, tough),
+    crew: ballMen(shotMen(gun, zone) * cf, r, tough),
   };
 }
 /** TOUGHER-SHIPS: the men a ball of `gun` takes in `zone` BEFORE her toughness - a rigging hit's one man aloft, else the

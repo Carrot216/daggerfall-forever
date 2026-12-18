@@ -94,9 +94,9 @@ export const PLAYER_CREW = Object.freeze([MOBILE.Warrior, MOBILE.Barbarian, MOBI
 export const playerCrewCount = (hull, crew) => (crew > 0 ? Math.min(CREW_SHOWN[hull] ?? 0, Math.max(1, Math.round(crew / CREW_PER_HAND))) : 0);
 
 /** How many of a crew stand on her deck - `crewRoster`'s length, without making one (the world asks it every frame). */
-export function crewCount({ hull, shipClass = null, crewShare = 1, crew = 0 }) {
+export function crewCount({ hull, shipClass = null, crewShare = 1, crew = 0, seed = null }) {
   if (!shipClass) return playerCrewCount(hull, crew);
-  const n = Math.min(MUSTER_MAX, Math.max(MUSTER_MIN, Math.round(shipClass.boarders * Math.min(1, Math.max(0, crewShare)))));
+  const n = musterOf(shipClass, crewShare, { seed }).total;
   return Math.min(CREW_SHOWN[hull] ?? 0, n);
 }
 
@@ -113,7 +113,7 @@ export function crewRoster({ hull, seed, shipClass = null, crewShare = 1, crew =
   const rng = seededRng(((seed >>> 0) ^ 0x6c1e5ea) >>> 0);
   let mobiles;
   if (shipClass) {
-    const m = musterOf(shipClass, crewShare);
+    const m = musterOf(shipClass, crewShare, { seed });
     mobiles = [m.captain, ...m.men].slice(0, CREW_SHOWN[hull] ?? 0);
   } else {
     const n = playerCrewCount(hull, crew);

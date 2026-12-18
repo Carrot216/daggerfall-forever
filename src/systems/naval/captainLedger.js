@@ -454,6 +454,13 @@ export function createCaptainLedger() {
       ledger.note('maps');
       return c;
     },
+    /** Discard a marked chart without marking it raised, freeing a chart slot. */
+    discardChart(id) {
+      const c = charts.find((x) => x.id === id);
+      if (!c) return null;
+      charts = charts.filter((x) => x !== c);
+      return c;
+    },
     /** Whether a cache (its site's id) has been raised - its chart, read again, marks nothing. */
     wasRaised: (id) => raised.includes(id),
     // ── CAPT-TRADE: the exchange's dealing ──

@@ -57,6 +57,7 @@ export function createTravelViewMarks(host) {
   const tvBadgeOf = (p) => ({ title: p.title ?? null, glyphs: Array.isArray(p.glyphs) ? p.glyphs : [], lv: p.lv ?? null, gt: p.gt ?? null, rb: p.rb ?? null });   // AUDIT-SEATS: and a Season's banner ribbon
   const TV_PEER_HEAD_M = 1.8;   // m: a peer's head when no body layer knows their height
   const _tvQuestHold = new Map();   // OW-QUEST: each quest place's point, kept by its key between frames (the bounties' own way)
+  const _tvSeaSiteHold = new Map();
   /** OW-FORECAST (scenes/overworldForecastHost.js): A PLACE'S CARD - its own next hours first ("Weather: Rain - clearing in
    *  about 2 h", the map's word at its middle, never one invented), then its town's card (TOWN-ECON's, online) under it;
    *  the weather alone where the town has none. Made only when its plate is asked (the HUD's hover). */
@@ -152,6 +153,23 @@ export function createTravelViewMarks(host) {
       marks.push({ key: `bounty:${b.id}`, at: tvSceneKept(h, x, z, TV_PLACE_LIFT), label: `Bounty: ${b.label}`, sub: farDistanceText(km), kind: 'bounty', edge: true, pick: true });   // BOUNTY-SNAP: pressable, on its ring alone (ui/travel/travelViewHud.js pickBox)
     }
     for (const id of [..._tvBountyHold.keys()]) if (!bountyIds.has(id)) _tvBountyHold.delete(id);   // a bounty over lets its point go
+    // SEA-SITES (Treasure Charts & Naval Contracts): always visible at edge, clickable to sail/walk there
+    {
+      const seaIds = new Set();
+      for (const s of host.seaSites?.() ?? []) {
+        const px = Math.floor(s.px), py = Math.floor(s.py);
+        if (!Number.isInteger(px) || !Number.isInteger(py) || !s.id) continue;
+        seaIds.add(s.id);
+        const o = mapPixelToWorldCoords(px, py);
+        const x = o.x + 16384, z = o.z + 16384;
+        let h = _tvSeaSiteHold.get(s.id);
+        if (!h) { h = {}; _tvSeaSiteHold.set(s.id, h); }
+        h.snap = { px, py, x, z };
+        const km = (Math.hypot(x - here.x, z - here.z) / 32768) * PIXEL_KM;
+        marks.push({ key: `seasite:${s.id}`, at: tvSceneKept(h, x, z, TV_PLACE_LIFT), label: s.label, sub: farDistanceText(km), kind: 'seasite', color: '#1ad1b8', edge: true, pick: true });
+      }
+      for (const id of [..._tvSeaSiteHold.keys()]) if (!seaIds.has(id)) _tvSeaSiteHold.delete(id);
+    }
     // OW-QUEST (2026-10-19, the owner, of the Overworld's gaps: "1. Do it"): WHERE THE QUESTS POINT - the held map's own
     // marks (ui/quest/questMarks.js questMapMarks: every active quest whose place is on the player's map, two quests at one
     // place one mark), each at its PLACE's middle (AUDIT OW-REVISITED L5-1: the place's own rect, as its plate and the

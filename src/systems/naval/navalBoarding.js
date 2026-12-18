@@ -44,8 +44,15 @@ export const HULL_CLEAR = 0.5;
 export const HAUL_SPEED = 30;
 export const HAUL_TURN = (120 * Math.PI) / 180;
 export const HAUL_MAX_S = 6;
-export const MUSTER_MIN = 3;
-export const MUSTER_MAX = 12;
+export const MUSTER_MIN = 2;
+export const MUSTER_MAX = 36;
+export const MUSTER_VARIANCE = 0.35;
+export const BOARDING_TIER_BASE = Object.freeze({ 1: 5, 2: 10, 3: 15, 4: 20 });
+export const DECK_ACTIVE_CAP = Object.freeze({ 1: 6, 2: 8, 3: 10, 4: 10, legend: 12 });
+export const REINFORCE_INTERVAL_S = 5;
+export const REINFORCE_SURGE_INTERVAL_S = 2.5;
+export const REINFORCE_BATCH = 3;
+export const REINFORCE_SURGE_SHARE = 0.5;
 export const CREW_PER_HAND = 6;
 export const HANDS_MAX = 4;
 export const SURRENDER_SHARE = 0.7;
@@ -150,15 +157,203 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const boardableState = (ship) => !!ship && !ship.boarded && ship.damage.state === 'struck';
 
 /**
- * A ship's muster: its captain and its men, as MobileTypes. `crewShare` - what her crew has left (0..1).
- * @returns {{ captain: number, men: number[] }}
+ * Deterministic 32-bit float in [0, 1) from a ship seed and salt.
+ * @param {number} seed @param {number} [salt]
  */
-export function musterOf(shipClass, crewShare = 1) {
-  const m = MUSTERS[shipClass.faction] ?? MUSTERS.pirate;
-  const n = clamp(Math.round(shipClass.boarders * clamp(crewShare, 0, 1)), MUSTER_MIN, MUSTER_MAX);
+function seededFloat(seed, salt = 0x9e3779b1) {
+  let x = ((seed >>> 0) ^ (salt >>> 0)) >>> 0;
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x85ebca6b) >>> 0;
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35) >>> 0;
+  x ^= x >>> 16;
+  return (x >>> 0) / 4294967296;
+}
+
+/**
+ * Combat tier (0..4) for boarding sizing, active cap, and captain difficulty.
+ * 0 = fisher, 1 = LargeBoat/Sloop, 2 = SmallShip/Brig/Galleon/Cutter, 3 = Galley/Carrack, 4 = Flagship/Legend.
+ * @param {any} shipClass
+ */
+export function boardingTierOf(shipClass) {
+  if (!shipClass) return 1;
+  if (shipClass.fisher) return 0;
+  if (shipClass.legend || shipClass.flagship) return 4;
+  if (shipClass.hull === 4 || shipClass.hull === 3) return 3;
+  if (shipClass.hull === 2) return 2;
+  return 1;
+}
+
+/** Base boarding crew count before variance and crewShare. */
+export function boardingBaseOf(shipClass) {
+  if (shipClass?.fisher) return Math.max(1, shipClass.boarders ?? 2);
+  if (shipClass?.legend) return Math.max(20, Math.min(30, Math.round((shipClass.boarders ?? 24) * 0.75)));
+  return BOARDING_TIER_BASE[boardingTierOf(shipClass)] ?? 5;
+}
+
+/** Maximum simultaneous enemy boarders spawned on deck (remaining wait in hold). */
+export function boardingActiveCapOf(shipClass) {
+  if (shipClass?.fisher) return 4;
+  if (shipClass?.legend) return DECK_ACTIVE_CAP.legend;
+  return DECK_ACTIVE_CAP[boardingTierOf(shipClass)] ?? 6;
+}
+
+/** Surrender share of total enemy crew needed once the captain is down. */
+export function surrenderShareOf(shipClass, { captainFellEarly = false } = {}) {
+  if (shipClass?.legend) return captainFellEarly ? 0.9 : 1.0;
+  const tier = boardingTierOf(shipClass);
+  let share = tier <= 1 ? 0.7 : tier === 2 ? 0.75 : tier === 3 ? 0.8 : 0.85;
+  if (shipClass?.faction === 'merchant') share = Math.max(0.6, share - 0.1);
+  if (captainFellEarly) share = Math.max(0.55, share - 0.15);
+  return share;
+}
+
+export const OFFICER_MOBILES = Object.freeze({
+  pirate: Object.freeze({
+    mobiles: Object.freeze([MOBILE.Assassin, MOBILE.Nightblade]),
+    roleKey: 'naval.boarding.quartermaster',
+    roleDefault: 'Quartermaster',
+  }),
+  navy: Object.freeze({
+    mobiles: Object.freeze([MOBILE.Knight, MOBILE.BattleMage]),
+    roleKey: 'naval.boarding.lieutenant',
+    roleDefault: 'Lieutenant',
+  }),
+  merchant: Object.freeze({
+    mobiles: Object.freeze([MOBILE.Knight, MOBILE.Spellsword]),
+    roleKey: 'naval.boarding.firstMate',
+    roleDefault: 'First Mate',
+  }),
+});
+
+export const CAPTAIN_TRAIT_POOLS = Object.freeze({
+  pirate: Object.freeze(['wrathful', 'curbing', 'bladeturning', 'thorned', 'flameproof']),
+  navy: Object.freeze(['warded', 'stoneskin', 'bladeturning', 'spellproof', 'curbing']),
+  merchant: Object.freeze(['warded', 'curbing', 'frostproof', 'flameproof']),
+  legend: Object.freeze(['wrathful', 'warded', 'curbing', 'bladeturning', 'stormproof', 'spellproof']),
+});
+
+const NORMAL_CAPTAIN_PROFILES = Object.freeze({
+  1: Object.freeze({ levelBonus: 1, hpMult: 1.75, baseDmg: 1.15, traitCount: 0 }),
+  2: Object.freeze({ levelBonus: 2, hpMult: 2.3, baseDmg: 1.3, traitCount: 1 }),
+  3: Object.freeze({ levelBonus: 3, hpMult: 3.0, baseDmg: 1.45, traitCount: 1 }),
+  4: Object.freeze({ levelBonus: 4, hpMult: 3.8, baseDmg: 1.6, traitCount: 2 }),
+});
+
+const DUEL_CAPTAIN_PROFILES = Object.freeze({
+  1: Object.freeze({ levelBonus: 1, hpMult: 2.2, baseDmg: 1.25, traitCount: 1 }),
+  2: Object.freeze({ levelBonus: 2, hpMult: 2.8, baseDmg: 1.4, traitCount: 1 }),
+  3: Object.freeze({ levelBonus: 3, hpMult: 3.6, baseDmg: 1.55, traitCount: 2 }),
+  4: Object.freeze({ levelBonus: 4, hpMult: 4.5, baseDmg: 1.7, traitCount: 2 }),
+});
+
+/**
+ * Captain combat profile (with Combat Lethality damping so high difficulty presets stay fair).
+ * @param {any} shipClass @param {{ duel?: boolean, seed?: number, lethalityDamage?: number }} [o]
+ */
+export function captainProfileOf(shipClass, { duel = false, seed = 0, lethalityDamage = 1 } = {}) {
+  const tier = boardingTierOf(shipClass);
+  if (tier === 0) {
+    return { tier: 0, duel: false, levelBonus: 0, hpMult: 1, damageMult: 1, traits: [], isBoss: false };
+  }
+  const table = duel ? DUEL_CAPTAIN_PROFILES : NORMAL_CAPTAIN_PROFILES;
+  const spec = table[tier] ?? table[1];
+  const damp = lethalityDamage > 1 ? 1 / Math.sqrt(lethalityDamage) : 1;
+  const damageMult = Math.max(1, Math.round(spec.baseDmg * damp * 1000) / 1000);
+  const poolKey = shipClass?.legend ? 'legend' : (shipClass?.faction ?? 'pirate');
+  const pool = [...(CAPTAIN_TRAIT_POOLS[poolKey] ?? CAPTAIN_TRAIT_POOLS.pirate)];
+  const traits = [];
+  for (let i = 0; i < spec.traitCount && pool.length > 0; i++) {
+    const idx = Math.floor(seededFloat(seed, 0x517cc1b7 + i * 7919) * pool.length);
+    const chosen = pool.splice(idx, 1)[0];
+    traits.push(chosen);
+    if (chosen === 'bladeturning') {
+      const k = pool.indexOf('stoneskin');
+      if (k >= 0) pool.splice(k, 1);
+    } else if (chosen === 'stoneskin') {
+      const k = pool.indexOf('bladeturning');
+      if (k >= 0) pool.splice(k, 1);
+    }
+  }
+  return {
+    tier,
+    duel: !!duel,
+    levelBonus: spec.levelBonus,
+    hpMult: spec.hpMult,
+    damageMult,
+    traits,
+    isBoss: !!duel || tier >= 2,
+  };
+}
+
+/**
+ * Officer combat profile for Tier II+ boarding crews.
+ * @param {any} shipClass @param {{ lethalityDamage?: number }} [o]
+ */
+export function officerProfileOf(shipClass, { lethalityDamage = 1 } = {}) {
+  const spec = OFFICER_MOBILES[shipClass?.faction] ?? OFFICER_MOBILES.pirate;
+  const damp = lethalityDamage > 1 ? 1 / Math.sqrt(lethalityDamage) : 1;
+  return {
+    levelBonus: 1,
+    hpMult: 1.45,
+    damageMult: Math.max(1, Math.round(1.15 * damp * 1000) / 1000),
+    roleKey: spec.roleKey,
+    roleDefault: spec.roleDefault,
+  };
+}
+
+/**
+ * A ship's muster: its captain and its men, as MobileTypes. `crewShare` - what her crew has left (0..1).
+ * When crew is 0 (and not a fisher), enters Captain's Duel (`duel: true`, `total: 1`, `men: []`).
+ * @param {any} shipClass @param {number} [crewShare] @param {{ seed?: number|null, crew?: number|null }} [o]
+ */
+export function musterOf(shipClass, crewShare = 1, { seed = null, crew = null } = {}) {
+  const m = MUSTERS[shipClass?.faction] ?? MUSTERS.pirate;
+  const tier = boardingTierOf(shipClass);
+  const share = clamp(Number.isFinite(crewShare) ? crewShare : 1, 0, 1);
+  if (!shipClass?.fisher && ((crew != null && crew <= 0) || share <= 0)) {
+    return { captain: m.captain, men: [], total: 1, duel: true, tier, activeCap: 1, officers: 0, officerIndices: [] };
+  }
+  const factor = seed != null ? 1 + (seededFloat(seed, 0x9e3779b1) * 2 - 1) * MUSTER_VARIANCE : 1;
+  const base = boardingBaseOf(shipClass);
+  const rolled = Math.max(MUSTER_MIN, Math.round(base * factor));
+  const total = shipClass?.fisher
+    ? Math.max(1, Math.round(base * Math.max(0.5, share)))
+    : clamp(Math.round(rolled * share), MUSTER_MIN, MUSTER_MAX);
+  const officers = tier >= 2 && total >= 6 ? (tier >= 4 && total >= 16 ? 2 : 1) : 0;
+  const offSpec = OFFICER_MOBILES[shipClass?.faction] ?? OFFICER_MOBILES.pirate;
+  const menCount = Math.max(0, total - 1);
+  const officerIndices = [];
+  if (officers >= 1 && menCount >= 1) officerIndices.push(0);
+  if (officers >= 2 && menCount >= 2) officerIndices.push(Math.floor(menCount / 2));
   const men = [];
-  for (let i = 0; i < n - 1; i++) men.push(m.men[i % m.men.length]);
-  return { captain: m.captain, men };
+  let offSlot = 0;
+  let crewSlot = 0;
+  for (let i = 0; i < menCount; i++) {
+    if (officerIndices.includes(i)) {
+      men.push(offSpec.mobiles[offSlot % offSpec.mobiles.length]);
+      offSlot++;
+    } else {
+      men.push(m.men[crewSlot % m.men.length]);
+      crewSlot++;
+    }
+  }
+  return {
+    captain: m.captain,
+    men,
+    total,
+    duel: false,
+    tier,
+    activeCap: boardingActiveCapOf(shipClass),
+    officers: officerIndices.length,
+    officerIndices,
+  };
+}
+
+/** Preview of boarding encounter for Spyglass card. */
+export function boardingPreviewOf(shipClass, crewShare = 1, { seed = null, crew = null } = {}) {
+  const m = musterOf(shipClass, crewShare, { seed, crew });
+  return { duel: m.duel, count: m.total, tier: m.tier };
 }
 
 /** DECK-WALK: the one team a ship's crew fights as - a pirate's the Criminals', a merchantman's and a navy's the Knights
@@ -270,13 +465,15 @@ const lies = (at, to) =>
   Math.hypot(at.pos[0] - to.pos[0], at.pos[2] - to.pos[2]) < 1e-3 && Math.abs(wrapAngle(at.yaw - to.yaw)) < 1e-4;
 
 /**
- * Whether a boarding fight is won: the captain down and SURRENDER_SHARE of the muster down, or every man of it.
- * @param {{ captainDown: boolean, down: number, total: number }} tally
+ * Whether a boarding fight is won: the captain down and `surrenderShare` of the muster down, or every man of it.
+ * In Captain's Duel (`duel: true`), defeating the captain wins immediately.
+ * @param {{ captainDown: boolean, down: number, total: number, surrenderShare?: number, duel?: boolean }} tally
  */
-export function boardingWon({ captainDown, down, total }) {
+export function boardingWon({ captainDown, down, total, surrenderShare = SURRENDER_SHARE, duel = false }) {
   if (total <= 0) return true;
+  if (duel) return captainDown || down >= total;
   if (down >= total) return true;
-  return captainDown && down / total >= SURRENDER_SHARE;
+  return captainDown && down / total >= surrenderShare;
 }
 
 /**

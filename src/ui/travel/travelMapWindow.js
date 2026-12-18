@@ -112,6 +112,7 @@ import { readPartyMarks, partyMarksKey, PARTY_DOT_RGB, PARTY_OFFLINE_DOT_RGB } f
 import { readGateMark, readGateMarks, gateMarksKey, gateRingKey, gateRingTexels, GATE_DOT_RGB } from '../gate/gateMapMark.js';   // WB1: the Oblivion Gate's ring, on the open province's page
 import { STAR_DOT_RGB } from '../starfall/starMapMark.js';
 import { readBountyMarks, bountyMarksKey, bountyRingTexels, BOUNTY_DOT_RGB, REVENANT_DOT_RGB, REVENANT_LEGEND_TEXT } from '../bounty/bountyMapMark.js';   // BOUNTY1: held bounties' black circles on the region page
+import { SEA_CACHE_DOT_RGB, SEA_SITE_MARKS_MAX, seaSiteLegendText } from '../naval/seaSiteMarks.js';
 import { LODE_DOT_RGB, LODE_LEGEND_TEXT } from '../lodeMapMark.js';   // MINE-PERKS: a Motherlode Sense's Motherlodes, the same circle in aqua
 import { POI_DOT_RGB, POI_MARKS_MAX, poiLegendText } from '../poi/poiMapMark.js';   // POI-2: the approved POIs, the same circle in violet
 import { readVendorMark, vendorMarkKey, vendorRingTexels, VENDOR_DOT_RGB } from '../vendor/vendorMapMark.js';   // HOME-VENDOR: the trader's waypoint's gold ring
@@ -880,6 +881,12 @@ export class TravelMapWindow {
     if (pois.length) {
       const poiPx = packRGBA(POI_DOT_RGB[0], POI_DOT_RGB[1], POI_DOT_RGB[2], 255);
       for (const [x, y] of bountyRingTexels(pois, originX, originY, width, height)) plot(x, y, poiPx);
+    }
+    const seaSites = readBountyMarks(this.deps.seaSites, { width: MAP_WIDTH, height: MAP_HEIGHT }, seaSiteLegendText(), SEA_SITE_MARKS_MAX);
+    this._seaSitesKey = bountyMarksKey(seaSites);
+    if (seaSites.length) {
+      const sitePx = packRGBA(SEA_CACHE_DOT_RGB[0], SEA_CACHE_DOT_RGB[1], SEA_CACHE_DOT_RGB[2], 255);
+      for (const [x, y] of bountyRingTexels(seaSites, originX, originY, width, height)) plot(x, y, sitePx);
     }
     // HOME-VENDOR: the trader's waypoint's gold ring, under the party as the bounties' are
     const vendor = readVendorMark(this.deps.vendor, { width: MAP_WIDTH, height: MAP_HEIGHT });

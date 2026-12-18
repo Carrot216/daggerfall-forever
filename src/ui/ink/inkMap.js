@@ -1416,6 +1416,8 @@ export function paintInkOverlay(ctx, view, opts) {
   for (const b of opts.lodes ?? []) if (visible(b.cx, b.cy, b.r + 2)) paintBountyRing(ctx, view, b, pulse, LODE_INK);
   // POI-2: the approved POIs - the same circle in their violet, each its label
   for (const b of opts.pois ?? []) if (visible(b.cx, b.cy, b.r + 2)) paintBountyRing(ctx, view, b, pulse, POI_INK);
+  // Sea sites (Treasure Caches, Wrecks, Naval Bounties): teal-gold X or ring
+  for (const s of opts.seaSites ?? []) if (visible(s.cx, s.cy, s.r + 2)) paintSeaSiteMark(ctx, view, s, pulse);
   // EVENT-TIP: the towns under attack, over the ring and under the party - a member standing in one reads over it
   for (const m of opts.raids ?? []) if (visible(m.x, m.y)) paintRaidMark(ctx, view, m, pulse);
   // STAR6: the night's fallen stars, beside the raids - none ever falls in a town
@@ -1578,12 +1580,59 @@ const REVENANT_INK = Object.freeze({ ring: REVENANT_RING_CSS, fill: REVENANT_FIL
 const LODE_INK = Object.freeze({ ring: LODE_RING_CSS, fill: LODE_FILL_CSS });
 const POI_INK = Object.freeze({ ring: POI_RING_CSS, fill: POI_FILL_CSS }); // POI-2
 /**
- * BOUNTY1 (Mac: "board quests can be a green circle", then black - green is the party's): a held bounty's pixel - a dark wash inside a black ring, the
- * beasts' name over its top. The radius is in MAP pixels with a floor of eight paper pixels, as the gate's ring is.
- * @param {CanvasRenderingContext2D} ctx @param {{ox:number, oy:number, scale:number}} view
- * @param {{cx:number, cy:number, r:number, label?:string}} b @param {number} [pulse] 0..1
- * @param {{ring: string, fill: string}} [ink] RVN7c: the circle's colours (a revenant lair's blood red)
+ * SEA-SITE: a held treasure cache or naval contract site on the map.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ox:number, oy:number, scale:number}} view
+ * @param {{cx:number, cy:number, r:number, kind?:string, label?:string}} s
+ * @param {number} [pulse] 0..1
  */
+export function paintSeaSiteMark(ctx, view, s, pulse = 0) {
+  const [x, y] = toPaper(view, s.cx, s.cy);
+  const r = Math.max(8, s.r * view.scale);
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(26, 209, 184, 0.16)';
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#1ad1b8';
+  ctx.lineWidth = 2 + pulse * 0.6;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.stroke();
+  if (s.kind === 'cache') {
+    const c = Math.max(5, Math.min(10, r * 0.55));
+    ctx.strokeStyle = '#050608';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x - c, y - c);
+    ctx.lineTo(x + c, y + c);
+    ctx.moveTo(x + c, y - c);
+    ctx.lineTo(x - c, y + c);
+    ctx.stroke();
+    ctx.strokeStyle = '#f4c430';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(x - c, y - c);
+    ctx.lineTo(x + c, y + c);
+    ctx.moveTo(x + c, y - c);
+    ctx.lineTo(x - c, y + c);
+    ctx.stroke();
+  }
+  if (s.label) {
+    ctx.font = `600 12px ${NAME_FACE}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = PEN.halo;
+    ctx.lineWidth = 2 * HALO_PEN;
+    ctx.strokeText(s.label, x, y - r - 3);
+    ctx.fillStyle = s.kind === 'cache' ? '#f4c430' : '#1ad1b8';
+    ctx.fillText(s.label, x, y - r - 3);
+  }
+  ctx.restore();
+}
+
 export function paintBountyRing(ctx, view, b, pulse = 0, ink = BOUNTY_INK) {
   const [x, y] = toPaper(view, b.cx, b.cy);
   const r = Math.max(8, b.r * view.scale);

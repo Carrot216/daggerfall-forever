@@ -461,7 +461,7 @@ function drawPartyMarks(points, playerXZ, heading01) {
 // AUDIT NAV1 (the helm): THE SEA'S SHIPS ON THE STRIP - the party's triangle turned up (a bow, never a mate's mark),
 // standing on the strip's top edge, by the same bearing law, in what she is to me: hostile red, a ship bone, struck grey.
 // Pooled and hidden, never removed.
-export const SHIP_MARK_CSS = Object.freeze({ hostile: '#ee5745', ship: '#ebe0c2', struck: '#8f8f8f' });
+export const SHIP_MARK_CSS = Object.freeze({ hostile: '#ee5745', ship: '#ebe0c2', struck: '#8f8f8f', cache: '#1ad1b8', salvage: '#f4c430' });
 const shipMarkCss = () => 'position:absolute;top:0;width:0;height:0;margin-left:-4px;'
   + 'border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:5px solid;'
   + 'filter:drop-shadow(0 0 1px rgba(0,0,0,0.9));pointer-events:none';

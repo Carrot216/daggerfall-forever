@@ -16,7 +16,7 @@
 import { perksOf, PERKS_REFUSED_AT, logLines } from '../systems/naval/captainLedger.js';
 import { createCaptainStarsOverlay } from '../ui/naval/navalPlunderDoor.js'; // CAPTAIN-TREE: the stars' window
 
-/** @param {{ ledger: any, naval: () => any, office: () => any, minutes: () => number, show: (overlay: any) => void, changed: () => void }} deps */
+/** @param {{ ledger: any, naval: () => any, office: () => any, minutes: () => number, show: (overlay: any) => void, changed: () => void, pixel?: () => any, showOnMap?: (px: number, py: number) => any }} deps */
 export function createCaptainPageHost(deps) {
   /** The page's model - each crown's standing, rank and favours (none while it hunts me), the letter of marque held and
    *  its days, the contracts under way (CAPT-BOARD), the caches marked (CAPT-CHARTS), the log in words, and (CAPTAIN-TREE)
@@ -33,11 +33,13 @@ export function createCaptainPageHost(deps) {
       refusedAt: PERKS_REFUSED_AT,
       marque: mq ? { crown: mq.crown, days: Math.max(1, Math.ceil((mq.until - at) / 1440)) } : null,
       contracts: deps.office().pageContracts(),
-      charts: deps.office().pageCharts(),
+      charts: deps.office().pageCharts(deps.pixel?.() ?? null),
       log: logLines(L.log),
       stars: { ...L.captain(), set: L.tree().length - 1 },
     };
   }
+  const showOnMap = (px, py) => deps.showOnMap?.(px, py);
+  const discardChart = (id) => deps.office().discardChart(id);
   /** CAPTAIN-TREE: the captain's stars over the world (ui/captainTreeWindow.js, through the sea's window door) - answers
    *  whether it opened. */
   function openStars() {
@@ -48,5 +50,5 @@ export function createCaptainPageHost(deps) {
   /** GROWTH3 (bible/10-UI/Growth.md section 6): what the captain's stars want drawn in the pause window's Growth tab -
    *  the ledger they are set on and the word that a sky was accepted (ui/captainTreeWindow.js's own deps). */
   const stars = () => ({ ledger: deps.ledger, changed: deps.changed });
-  return { model, openStars, stars };
+  return { model, openStars, stars, showOnMap, discardChart };
 }

@@ -199,7 +199,7 @@ test('NAME1 (Mac: "are able to be seen through walls"): a name is not drawn when
 
 test('NAME1: the sight test is the ENGINE\'S OWN and says what it cannot see - the collider\'s raycast, the live mode-aware one, and the exterior terrain named as the limit (mutants: a second ray law written here; the limit left unsaid)', () => {
   const src = rd('src/net/remotePlayers.js');
-  assert.match(src, /collider\.raycast\(\[eye\[0\], eye\[1\], eye\[2\]\], \[dx \/ d, dy \/ d, dz \/ d\], reach\)/, 'one ray, the collider\'s own');
+  assert.match(src, /collider\.raycast\(\[eye\[0\], eye\[1\], eye\[2\]\], \[dx \/ d, dy \/ d, dz \/ d\], reach(?:, filter)?\)/, 'one ray, the collider\'s own');
   assert.match(src, /TERRAIN is not one of them/, 'the limit is written down where the law is');
   assert.match(src, /pickActivatableHit|pickFoeAlong/, 'and it cites the two picks that already ask this question');
   const w = rd('src/scenes/world.js');

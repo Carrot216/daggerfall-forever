@@ -282,19 +282,20 @@ export function nameScaleFor(depth) {
  * not a silent one: it is the exterior's own shape, the same one player/socialPick.js records for the F-menu's
  * cylinder, and closing it would mean a terrain ray this engine does not have.
  *
- * @param {{raycast?: (o: number[], d: number[], m: number) => number}|null|undefined} collider the LIVE one
+ * @param {{raycast?: (o: number[], d: number[], m: number, filter?: any) => number}|null|undefined} collider the LIVE one
  * @param {number[]} eye
  * @param {number[]} head
  * @param {number} [skin]
+ * @param {any} [filter]
  * @returns {boolean} true when the name must not be drawn
  */
-export function sightBlockedBy(collider, eye, head, skin = NAME_SIGHT_SKIN) {
+export function sightBlockedBy(collider, eye, head, skin = NAME_SIGHT_SKIN, filter = null) {
   if (typeof collider?.raycast !== 'function' || !eye || !head) return false;   // no collider is no wall: a host without one draws every name, as it always did
   const dx = head[0] - eye[0], dy = head[1] - eye[1], dz = head[2] - eye[2];
   const d = Math.hypot(dx, dy, dz);
   const reach = d - skin;
   if (!(reach > 0)) return false;   // a head inside the skin is not behind anything
-  const hit = collider.raycast([eye[0], eye[1], eye[2]], [dx / d, dy / d, dz / d], reach);
+  const hit = collider.raycast([eye[0], eye[1], eye[2]], [dx / d, dy / d, dz / d], reach, filter);
   return Number.isFinite(hit) && hit < reach;
 }
 
@@ -321,7 +322,7 @@ export const NAME_SIGHT_TTL_MS = 5000;
  * over it, never the cache. `rays()` is the budget, readable by a pin or a probe.
  *
  * @param {{now?: () => number, every?: number, hold?: number, ttl?: number,
- *          cast?: (c: any, eye: number[], head: number[]) => boolean}} [opts]
+ *          cast?: (c: any, eye: number[], head: number[], skin?: number, filter?: any) => boolean}} [opts]
  */
 export function createSightCache({ now = () => Date.now(), every = NAME_SIGHT_MS, hold = NAME_SIGHT_HOLD_MS,
   ttl = NAME_SIGHT_TTL_MS, cast = sightBlockedBy } = {}) {
@@ -329,16 +330,16 @@ export function createSightCache({ now = () => Date.now(), every = NAME_SIGHT_MS
   const seen = new Map();
   let rays = 0;
   let sweptAt = -Infinity;
-  const blocked = (collider, eye, id, head) => {
+  const blocked = (collider, eye, id, head, filter = null) => {
     const t = now();
-    if (typeof id !== 'string' || !id) { rays++; return cast(collider, eye, head); }   // no identity is no cache: ask
+    if (typeof id !== 'string' || !id) { rays++; return filter != null ? cast(collider, eye, head, NAME_SIGHT_SKIN, filter) : cast(collider, eye, head); }   // no identity is no cache: ask
     let e = seen.get(id);
     if (!e) { e = { at: -Infinity, raw: false, since: null, touched: t }; seen.set(id, e); }
     e.touched = t;
     if (!(t - e.at < every)) {
       e.at = t;
       rays++;
-      const raw = !!cast(collider, eye, head);
+      const raw = !!(filter != null ? cast(collider, eye, head, NAME_SIGHT_SKIN, filter) : cast(collider, eye, head));
       e.since = raw ? (e.raw ? e.since : t) : null;   // the stamp survives a run of blocked answers and dies on a seen one
       e.raw = raw;
     }

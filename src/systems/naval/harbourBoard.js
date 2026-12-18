@@ -74,6 +74,7 @@ export const CONTRACT_NEED = Object.freeze({
 /** A bounty's or a wreck's waters lie this many map pixels off her port; the captain within SITE_REACH_PX is there. */
 export const SITE_PX = Object.freeze({ near: 3, far: 8 });
 export const SITE_REACH_PX = 1;
+export const CACHE_REACH_PX = 2;
 /** A map pixel in leagues (819.2 m a pixel, captainLedger.js LEAGUE_M a league). */
 export const PX_LEAGUES = 819.2 / 4828;
 /** A letter of marque: its price and its term (days). */
@@ -157,7 +158,7 @@ export function siteFor(port, r, seaAt, band = SITE_PX) {
       if (d > band.far) break;
       const px = port.px + Math.round((c / m) * d),
         py = port.py - Math.round((sn / m) * d);
-      if (open(px, py)) return { px, py, d: cheb({ px, py }, port) };
+      if (open(px, py)) return { px, py, d: cheb({ px, py }, port), dist: Math.hypot(px - port.px, py - port.py) };
     }
   }
   return null;
@@ -248,7 +249,7 @@ function offerOf(kind, { id, port, crown, level, pay, ports, seaAt, regionIndex,
     const cls = bountyClass(level, r);
     if (!site) return null;
     const names = shipNames(cls, seed, { regionIndex });
-    const where = `${leaguesWords(site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
+    const where = `${leaguesWords(site.dist ?? site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
     return {
       ...base,
       title: `Wanted: ${names.captain ? `Captain ${names.captain} of ` : ''}${names.name}`,
@@ -305,7 +306,7 @@ function offerOf(kind, { id, port, crown, level, pay, ports, seaAt, regionIndex,
     if (!site) return null;
     const need = between(CONTRACT_NEED.salvage, r);
     const wreck = shipNames(classById('merchantGalleon'), seed, { regionIndex }).name;
-    const where = `${leaguesWords(site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
+    const where = `${leaguesWords(site.dist ?? site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
     return {
       ...base,
       title: `Salvage: ${wreck}`,
@@ -444,6 +445,7 @@ export function contractSites(list) {
         name: c.target.name,
         captain: c.target.captain ?? null,
         region: c.target.region ?? -1,
+        title: c.title ?? c.target.name ?? 'Bounty',
       });
     else if (c.kind === 'salvage' && c.target)
       out.push({
@@ -453,6 +455,7 @@ export function contractSites(list) {
         py: c.target.py,
         seed: c.target.seed,
         n: Math.max(0, (c.need | 0) - (c.done | 0)),
+        title: c.title ?? 'Wreck Salvage',
       });
   }
   return out;

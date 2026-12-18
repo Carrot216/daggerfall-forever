@@ -83,18 +83,31 @@ const metalStore = (label, metal, templates, hint) =>
 export const MATERIALS = Object.freeze({
   timber: Object.freeze({
     label: 'Timber',
-    hint: 'Wood Bundles (gathered with a Wood-Axe), planks or logs',
-    templates: Object.freeze([1604, 645, 646, 647, 648, 649, 650, 651, 635, 636, 637, 638, 639, 640, 641]),
+    get hint() {
+      return t('naval.mat.timberHint', "Wood Bundles (Wood-Axe), planks or logs, or Carpenter's Stores (shipwrights)");
+    },
+    templates: Object.freeze([1604, 645, 646, 647, 648, 649, 650, 651, 635, 636, 637, 638, 639, 640, 641, 1330]),
   }),
   iron: Object.freeze({
     label: 'Iron',
-    hint: 'Iron from an alchemist, or iron and steel ingots',
-    templates: Object.freeze([71, 620, 621]),
+    metal: 0,
+    get hint() {
+      return t(
+        'naval.mat.ironHint',
+        'Iron (alchemists or port Exchanges), iron/steel ingots, or plain iron weapons/plate melted down',
+      );
+    },
+    templates: Object.freeze([71, 1334, 620, 621]),
   }),
   pitch: Object.freeze({
     label: 'Pitch',
-    hint: 'Pine Branches for their resin, or Resin itself',
-    templates: Object.freeze([14, 653]),
+    get hint() {
+      return t(
+        'naval.mat.pitchHint',
+        "Oil (general stores), Pine Branches or Amber (alchemists), Resin (woodcutting), or Carpenter's Stores (shipwrights)",
+      );
+    },
+    templates: Object.freeze([252, 14, 653, 7, 1330]),
   }),
   // REFIT-ORES (2026-10-17, bible/03-World/Naval-Refit.md REFIT-ORES): the metals of DFU's ladder past iron - each its
   // forge's ingot (net/professionLaw.js 621-629; the Warforged Steel ingot, 630, counts as Ebony), or a weapon or a piece
@@ -103,7 +116,7 @@ export const MATERIALS = Object.freeze({
   steel: metalStore('Steel', 1, [621], () =>
     t('naval.ore.steel', 'Steel ingots, or a steel weapon or plate melted down'),
   ),
-  silver: metalStore('Silver', 2, [622], () =>
+  silver: metalStore('Silver', 2, [622, 1337], () =>
     t('naval.ore.silver', 'Silver ingots, or a silver weapon or plate melted down'),
   ),
   elven: metalStore('Elven', 3, [623], () =>
@@ -220,15 +233,15 @@ export const BASE_TIERS = 3;
  * tier's count. An ore tier betters her by ORE_PER of a shipwright's tier.
  */
 export const ORE_TIERS = Object.freeze([
-  Object.freeze({ ore: 'steel', level: 3, gold: 6000, n: 4 }),
-  Object.freeze({ ore: 'silver', level: 5, gold: 9000, n: 4 }),
-  Object.freeze({ ore: 'elven', level: 8, gold: 13000, n: 5 }),
-  Object.freeze({ ore: 'dwarven', level: 11, gold: 18000, n: 5 }),
-  Object.freeze({ ore: 'mithril', level: 14, gold: 24000, n: 6 }),
-  Object.freeze({ ore: 'adamantium', level: 17, gold: 32000, n: 6 }),
-  Object.freeze({ ore: 'ebony', level: 20, gold: 42000, n: 7 }),
-  Object.freeze({ ore: 'orcish', level: 24, gold: 55000, n: 7 }),
-  Object.freeze({ ore: 'daedric', level: 28, gold: 70000, n: 8 }),
+  Object.freeze({ ore: 'steel', level: 3, gold: 2500, n: 2 }),
+  Object.freeze({ ore: 'silver', level: 5, gold: 3800, n: 2 }),
+  Object.freeze({ ore: 'elven', level: 8, gold: 5500, n: 3 }),
+  Object.freeze({ ore: 'dwarven', level: 11, gold: 7500, n: 3 }),
+  Object.freeze({ ore: 'mithril', level: 14, gold: 10000, n: 3 }),
+  Object.freeze({ ore: 'adamantium', level: 17, gold: 13500, n: 4 }),
+  Object.freeze({ ore: 'ebony', level: 20, gold: 18000, n: 4 }),
+  Object.freeze({ ore: 'orcish', level: 24, gold: 24000, n: 4 }),
+  Object.freeze({ ore: 'daedric', level: 28, gold: 32000, n: 5 }),
 ]);
 export const ORE_PER = 0.5;
 export const UPGRADE_TIERS = BASE_TIERS + ORE_TIERS.length;
@@ -249,9 +262,9 @@ export const REFIT_NUMERALS = Object.freeze([
   'XII',
 ]);
 /** A tier's gold and each material's count, for a Small Ship - times her hull's share (HULL_UPGRADE_SCALE). */
-export const TIER_GOLD = Object.freeze([600, 1500, 3500]);
-export const TIER_MATS = Object.freeze([3, 6, 10]);
-export const HULL_UPGRADE_SCALE = Object.freeze([0.5, 0.75, 1, 1.75, 2.5]);
+export const TIER_GOLD = Object.freeze([300, 750, 1600]);
+export const TIER_MATS = Object.freeze([2, 4, 6]);
+export const HULL_UPGRADE_SCALE = Object.freeze([0.5, 0.75, 1, 1.35, 1.6]);
 const lineOf = (id) => UPGRADE_LINES.find((l) => l.id === id) ?? null;
 const tierOf = (rec, id) => Math.max(0, Math.min(UPGRADE_TIERS, rec?.upgrades?.[id] | 0));
 /** What her next tier of `line` costs: `{ gold, mats: [{ kind, n }], level }` - `level` the captain's level it asks (1:
@@ -320,8 +333,9 @@ const lentTemplate = (kind, tpl) =>
  *  templates' order) and Steel's first, so Iron takes one only when no iron is to hand, and Steel melts a blade for what
  *  it lent: taken ore first, 10 steel ingots and 4 steel swords failed a Small Ship's Guns Steel (4 Steel, 10 Iron) the
  *  stores could pay. Stable: the stores of a kind keep their order. */
+const isOreTier = (k) => (MATERIALS[k]?.metal ?? 0) > 0;
 const takeOrder = (mats) =>
-  [...mats].sort((a, b) => Number(MATERIALS[a.kind]?.metal != null) - Number(MATERIALS[b.kind]?.metal != null));
+  [...mats].sort((a, b) => Number(isOreTier(a.kind)) - Number(isOreTier(b.kind)));
 /** Whether every one of `mats` (`{ kind, n }`) can be taken out of `lists` together - a thing taken for one is not there
  *  for the next (REFIT-ORES: a steel ingot is Steel's and Iron's both), taken in `takeOrder`. Pure: tried on copies. */
 export function materialsFor(lists, mats) {

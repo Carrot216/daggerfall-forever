@@ -528,15 +528,25 @@ export class NavalRenderer {
     // SALVAGE: a sunk ship's wreckage (`wreck`, the host's mark) floats larger and paler than her casks - broken timber
     for (const f of frame.floaters ?? []) {
       const wreck = f.kind === 'flotsam' && !!f.wreck;
+      const isSite = f.kind === 'flotsam' && !!f.siteKind;
       alpha.push({
-        pos: [f.pos[0], f.pos[1] + (wreck ? 0.25 : 0.35), f.pos[2]],
-        size: wreck ? 1.4 : 0.9,
-        color: f.kind === 'barrel' ? [0.45, 0.2, 0.08, 1] : wreck ? [0.66, 0.54, 0.36, 1] : [0.52, 0.38, 0.2, 1],
+        pos: [f.pos[0], f.pos[1] + (wreck ? 0.25 : isSite ? 0.45 : 0.35), f.pos[2]],
+        size: wreck ? 1.4 : isSite ? 1.35 : 0.9,
+        color: f.kind === 'barrel' ? [0.45, 0.2, 0.08, 1] : isSite ? [0.88, 0.72, 0.25, 1] : wreck ? [0.66, 0.54, 0.36, 1] : [0.52, 0.38, 0.2, 1],
         rot: 0,
         blend: 'alpha',
         solid: true,
         kind: f.kind,
       });
+      if (isSite) {
+        const t = Number(frame.time) || 0;
+        const pulse = 0.75 + 0.25 * Math.sin(t * 2.5 + (f.pos[0] || 0));
+        add.push(
+          { pos: [f.pos[0], f.pos[1] + 0.7, f.pos[2]], size: 3.0, color: [0.15, 0.85, 0.75, 0.55 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
+          { pos: [f.pos[0], f.pos[1] + 4.0, f.pos[2]], size: 2.0, color: [0.95, 0.78, 0.28, 0.42 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
+          { pos: [f.pos[0], f.pos[1] + 8.0, f.pos[2]], size: 1.5, color: [0.15, 0.85, 0.75, 0.3 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
+        );
+      }
     }
     // back to front, so the blended layers stack as they stand
     const d2 = (p) => (p.pos[0] - eye[0]) ** 2 + (p.pos[1] - eye[1]) ** 2 + (p.pos[2] - eye[2]) ** 2;

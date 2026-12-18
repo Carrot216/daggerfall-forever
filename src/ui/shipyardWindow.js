@@ -28,6 +28,7 @@ import { whereWords, refitLine, refitRowWords } from './fleetPage.js';
 import { SHIP_NAME_MAX, REFIT_NUMERALS } from '../systems/fleet.js';
 import { CREW_ROLES } from '../systems/naval/shipCrew.js';
 import { CREW_SIGN_TEXT } from '../systems/crewHall.js';
+import { t } from '../systems/textManager.js';
 
 export const SHIPYARD_STYLE_ID = 'dagger-shipyard-style';
 /** The tabs, in the host's page order (scenes/shipyardHost.js SHIPYARD_PAGES). */
@@ -482,6 +483,26 @@ export function mountShipyardWindow(host, deps) {
       return;
     }
     if (o.why) sec.append(el('p', 'dfnaval-lede', o.why));
+    const kinds = new Map();
+    for (const r of o.rows) for (const mat of r.next?.mats ?? []) if (!kinds.has(mat.kind)) kinds.set(mat.kind, mat);
+    if (kinds.size) {
+      sec.append(
+        el(
+          'p',
+          'dfnaval-lede',
+          `You hold ${[...kinds.values()].map((mat) => `${mat.have} ${mat.label}`).join(', ')} (your pack and the ship's hold), and ${gold(o.gold)}.`,
+        ),
+      );
+      const missing = [...kinds.values()].filter(
+        (mat) =>
+          mat.have <
+          Math.max(...o.rows.flatMap((r) => (r.next?.mats ?? []).filter((x) => x.kind === mat.kind).map((x) => x.n))),
+      );
+      if (missing.length) {
+        sec.append(el('p', 'dfnaval-lede', t('naval.refit.whereToFind', 'Where to find missing materials:')));
+        for (const mat of missing) sec.append(el('p', 'dfnaval-lede', `${mat.label}: ${mat.hint}.`));
+      }
+    }
     for (const r of o.rows) {
       const row = el('div', 'dfyard-row');
       row.setAttribute('data-line', r.id);

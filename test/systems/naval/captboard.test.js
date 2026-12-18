@@ -50,7 +50,7 @@ test('CAPT-BOARD a site in open water: SITE_PX map pixels off the port on the sq
   assert.deepEqual(SITE_PX, { near: 3, far: 8 });
   const r = () => 0;   // the first way (east), the nearest distance
   const s = siteFor(WAYREST, r, seaAt);
-  assert.deepEqual(s, { px: 103, py: 100, d: 3 });
+  assert.deepEqual(s, { px: 103, py: 100, d: 3, dist: 3 });
   const north = siteFor(WAYREST, r, (x, y) => y <= 98);   // only the north is sea
   assert.ok(north && north.py <= 97 && Math.max(Math.abs(north.px - 100), Math.abs(north.py - 100)) >= 3, JSON.stringify(north));
   assert.equal(siteFor(WAYREST, r, () => false), null, 'all land');

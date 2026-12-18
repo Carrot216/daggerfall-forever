@@ -109,7 +109,7 @@ import { drawLichdomPane, releaseLichdomPane, lichdomTabShown } from '../lichdom
 import { drawGameLogPane, releaseGameLogPane } from '../gameLogPane.js';
 import { drawBestiaryPane, releaseBestiaryPane } from '../bestiary/bestiaryPane.js';
 import { drawShotsPane, releaseShotsPane } from '../shotsPane.js';   // LOAD1: the Screenshots pane - the gallery the PrintScreen key keeps
-import { TEST_PRESETS, TEST_RIDE, TEST_SEA, TEST_LOOT, TEST_GOD, TEST_ASCENSION, TEST_RACE_PREFIX, TEST_RACE_LEVELS } from '../../systems/testRoom.js';   // TR3: the one home the pane shows; TSR4: the ride; LR3: the loot ladder
+import { TEST_PRESETS, TEST_RIDE, TEST_SEA, TEST_SEA_SANDBOX, TEST_LOOT, TEST_GOD, TEST_ASCENSION, TEST_RACE_PREFIX, TEST_RACE_LEVELS } from '../../systems/testRoom.js';   // TR3: the one home the pane shows; TSR4: the ride; LR3: the loot ladder
 import { RACE_TEMPLATES } from '../../systems/races.js';
 import { raceDisplayName } from '../../systems/talk/talkSession.js';
 import { mwRaceId } from '../../formats/morrowind/mwNpc.js';
@@ -1161,6 +1161,11 @@ function paneTest(body) {
   sea.append(el('p', 'meta', TEST_SEA.blurb));
   sea.append(acts([{ label: t('menu.test.setSail', 'Set sail'), primary: true, onClick: () => onAction(`test:${TEST_SEA.id}`) }]));
   body.append(sea);
+  const seaSandbox = el('div', 'card');
+  seaSandbox.append(el('h3', null, TEST_SEA_SANDBOX.label));
+  seaSandbox.append(el('p', 'meta', TEST_SEA_SANDBOX.blurb));
+  seaSandbox.append(acts([{ label: t('menu.test.enterSeaSandbox', 'Board Ship (Sandbox)'), primary: true, onClick: () => onAction(`test:${TEST_SEA_SANDBOX.id}`) }]));
+  body.append(seaSandbox);
   // LR3: the loot ladder - one of everything Loot rarity can mint, in
   // the pack, through the same `test:<id>` door.
   const loot = el('div', 'card');

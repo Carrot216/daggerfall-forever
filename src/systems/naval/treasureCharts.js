@@ -97,7 +97,7 @@ export function chartSite(seed, ports, seaAt) {
     const port = list[Math.floor(r() * list.length) % list.length];
     const site = siteFor(port, r, seaAt, CHART_PX);
     if (!site) continue;
-    const words = `${leaguesWords(site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
+    const words = `${leaguesWords(site.dist ?? site.d)} ${compassWords(site.px - port.px, site.py - port.py)} of ${port.name}`;
     return { id: `${CHART_SITE}${seed >>> 0}`, seed: seed >>> 0, px: site.px, py: site.py, near: port.name, words };
   }
   return null;

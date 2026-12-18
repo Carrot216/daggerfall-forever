@@ -42,7 +42,7 @@ test('SHOT-KINDS the law: four loads in the cycle\'s order, each its code its pl
   assert.equal(shotGun('barrel', GUNS.barrel, 'grape'), GUNS.barrel, 'a barrel carries no load');
   const grape = shotGun('long', GUNS.long, 'grape');
   assert.equal(grape.shot, 'grape');
-  assert.ok(close(grape.hull, GUNS.long.hull * 0.2) && close(grape.crew, GUNS.long.crew * 4) && close(grape.sail, GUNS.long.sail * 0.6));
+  assert.ok(close(grape.hull, GUNS.long.hull * 0.2) && close(grape.crew, GUNS.long.crew * 6) && close(grape.sail, GUNS.long.sail * 0.6));
   assert.ok(close(grape.speed, GUNS.long.speed * 0.82) && close(grape.yawSpread, GUNS.long.yawSpread * 2.4) && close(grape.pitchSpread, GUNS.long.pitchSpread * 2.4));
   assert.ok(close(grape.radius, GUNS.long.radius + 0.45) && close(grape.reload, GUNS.long.reload * 0.9));
   const chain = shotGun('long', GUNS.long, 'chain');

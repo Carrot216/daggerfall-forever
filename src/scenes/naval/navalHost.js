@@ -61,13 +61,13 @@
 //                                              said to the cell, OW6's raider word and its ledger)
 // }
 
-import { createShotField, insideGrown } from '../../systems/naval/navalShots.js';
+import { createShotField, insideGrown, FLOTSAM_REACH_SITE } from '../../systems/naval/navalShots.js';
 import { createNavalEffects } from '../../systems/naval/navalEffects.js';
 import { createNavalFeel, MY_SMOKE_FROM } from './navalFeel.js';   // COMBAT-FEEL: the near miss, the drench, the blow's side, the magazine, my hull's smoke
 import { createNavalDirector, directorShips, DENSITY, seedBaseOf, SEED_SALT, DESPAWN_BEYOND, DEEP_BOLD, DEEP_TIER } from '../../systems/naval/navalDirector.js';
 import { createSeaShip, stepCaptain, quatOfYaw, forwardOfYaw, velocityOf, provoke, hostile, lookoutOf, fightingPower, TEMPERS, HEAR_S, RUN_OUT_S, RUN_OUT_DEG, BOW_RUN_OUT, SPARE_S, GUNS_SEEN_S, PROVOKED_S, NAVY_HUNTS, temperOf } from '../../systems/naval/navalAI.js';
 import { wrapAngle, multiply } from '../../world/mat4.js';   // ONCRASH1: the port's one angle wrap; AUDIT GN-R5: a rig box turned with its boom
-import { createShipDamage, shotDamage, shotMen, ballMen, playerMen, SHIP_STATES, SINK_SECONDS, SINK_CLEAR, sinkAngles, sinkDepth, BRACE_TAKEN, FIRE_CHANCE, WRECKED_OARS, repairCost, STRUCK_AT } from '../../systems/naval/navalDamage.js';
+import { createShipDamage, shotDamage, shotMen, ballMen, playerMen, SHIP_STATES, SINK_SECONDS, SINK_CLEAR, sinkAngles, sinkDepth, BRACE_TAKEN, ROUND_CREW_FACTOR, FIRE_CHANCE, WRECKED_OARS, repairCost, STRUCK_AT } from '../../systems/naval/navalDamage.js';
 import { createGunDeck, aimSolution, volleyLaunches, bearingOf, sideForBearing, toWorld, RIPPLE_S, READY_FLASH_S } from '../../systems/naval/navalGunnery.js';
 import { flatHull, hullOverlap, hullBuild, firstBuildOf, batteryOf, batteriesOf, GUNS, classById, classFor, shipNames, crownOf, classLine, SIDES, SIDE_DIR, BARREL, NAVAL_FACTIONS, HULL, PLAYER_CREW_TOUGHNESS, SHIP_TOUGHNESS, shipBatteryWeight, MOD_BUILDS, flagOf, CROWNS } from '../../systems/naval/navalShips.js';
 import { shipNameBank } from '../../systems/naval/shipNameBank.js';   // WW3: the waters' people, past the Bay a province's
@@ -80,7 +80,7 @@ import { mulberry32 } from '../../combat/blood/bloodArt.js';
 import { orientedBox, arcPoints, fallArc, flatUnit, NAVAL_DEG, rangeAt, segmentBoxEntry, shotPosition, landing } from '../../systems/naval/navalBallistics.js';
 import { lawOf, createNotoriety, crownRegion, notorietyLevel, WITNESS_RANGE, KNIGHTLY_FACTION, TEMPLE_FACTION } from '../../systems/naval/navalLaw.js';
 import { standingFor } from '../../systems/naval/captainLedger.js';   // CAPT-MARQUE: a rival's regard lost to a letter's prize
-import { SITE_REACH_PX } from '../../systems/naval/harbourBoard.js';   // CAPT-BOARD: a held contract's waters within this of me
+import { SITE_REACH_PX, CACHE_REACH_PX, compassWords } from '../../systems/naval/harbourBoard.js';   // CAPT-BOARD: a held contract's waters within this of me
 import { CHART_SITE } from '../../systems/naval/treasureCharts.js';   // CAPT-CHARTS: a chart's cache's site
 import { etherShipNames, etherFlagOf, ISLES_FLAG, legendOfClass, LEGEND_MEND_PER_S, LEGEND_MEND_QUIET_S, LEGEND_VEIL_K } from '../../systems/naval/etherShips.js';   // ETHER-SEA: the Eltheric Ocean's ships and its legends
 import { BANDS } from '../../world/ethericSea.js';   // ETHER-SEA: the waters' bands
@@ -97,7 +97,8 @@ import { createCompanions, companionRows } from '../../systems/naval/crewCompani
 import { createShipCrew, reloadScaleOf, mendScaleOf, handsBonusOf, crewCard, CREW_ORDERS, ORDER_TEXT, spiritsOf, LOOKOUT_ROLE, FIRST_MATE, crewWorth, NO_WORTH, SEASONED_HIRE } from '../../systems/naval/shipCrew.js';   // SHIP-CREW; CAPT-CREW: what her posts are worth
 import { crewRoster, playerCrewCount } from '../../systems/naval/crewLife.js';   // AUDIT NAV1: the shipwright, the mending at sea
 import { enlistPlan, releasePlan, CREW_HALL_TEXT } from '../../systems/crewHall.js';   // SHIPYARDS: the crew hall's recruits signed on to her deck by name, and paid off
-import { createBoarding, boardableState, musterOf, crewTeamOf, handsOf, repelPartyOf, raidQuestOf, raidQuestWon, raidQuestRetreated, boardingWon, BOARD_RANGE, ABANDON_RANGE, HAND, SURRENDER_SHARE, CREW_PER_HAND } from '../../systems/naval/navalBoarding.js';   // BOARD-MAGNET: struck, the one way aboard
+import { createBoarding, boardableState, musterOf, crewTeamOf, handsOf, repelPartyOf, raidQuestOf, raidQuestWon, raidQuestRetreated, boardingWon, boardingActiveCapOf, surrenderShareOf, captainProfileOf, officerProfileOf, boardingPreviewOf, BOARD_RANGE, ABANDON_RANGE, HAND, SURRENDER_SHARE, CREW_PER_HAND, REINFORCE_INTERVAL_S, REINFORCE_SURGE_INTERVAL_S, REINFORCE_BATCH, REINFORCE_SURGE_SHARE } from '../../systems/naval/navalBoarding.js';   // BOARD-MAGNET: struck, the one way aboard
+import { t } from '../../systems/textManager.js';
 import { navalWireRecord, validNavalRecord, navalHitData, validNavalHit, NAVAL_SHARE_RADIUS, NAVAL_VOLLEY_KEEP_MS, NAVAL_GEN_MAX, NAVAL_WIRE_VOLLEYS, NAVAL_WIRE_SPENT, TRAFFIC_DEFAULT } from '../../systems/naval/navalWire.js';
 import { Boat, boatAnimators, boatParticleSystems, animatorOf, setLights, meshLocalBounds, HULL_NAMES } from '../../systems/comeSailAway/comeSailAwayBoat.js';
 import { runsDark, nightSight, lampSize, lampAlpha, lampPoints, LAMP_NEAR_M, LAMP_COLOR } from '../../systems/naval/shipWatch.js';   // SHIP-WATCH: the sea by night, and my lookout
@@ -438,6 +439,8 @@ export const RELIEF_REACHED_M = 250;
 export const ALLY_STRAY_SHARE = 0.15;
 /** AUDIT NAV1 (B10): the spots a boarded deck is dealt out by - every body on it one of these, shuffled once. */
 export const DECK_SPOTS = 16;
+export const CACHE_SPAWN_MIN_M = 90;
+export const CACHE_SPAWN_MAX_M = 210;
 /** AUDIT NAV2 F32/F44: the least room between two bodies a boarding stands (m) - two bodies' breadth. */
 export const BODY_GAP = 0.9;
 /** The share's hysteresis (DEEP-SHARE's): one who stands the sea keeps it until a lower id is within the radius;
@@ -1059,7 +1062,9 @@ export function createNavalHost(deps) {
     }
     const target = sea.get(e.target);
     if (!target) return;
-    const hurt = shotDamage(gun, zone, { roll: random(), weight: e.weight });   // GALLEON-WEIGHT: the ball's weight of metal
+    const effShot = e.shot ?? naturalShot(e.gun);
+    const crewFactor = e.type === 'blast' || effShot === 'grape' ? 1 : (effShot === 'round' || effShot === 'heated') ? ROUND_CREW_FACTOR : 1;
+    const hurt = shotDamage(gun, zone, { roll: random(), weight: e.weight, crewFactor });   // GALLEON-WEIGHT: the ball's weight of metal
     if (fire) hurt.fire = fire;
     const byMe = isMine(e.shooter);
     if (byMe && e.type !== 'blast') gunsRefit(hurt, e.shooter);   // HOLDINGS: her Guns refit - her balls' harm, never a barrel's
@@ -1351,9 +1356,31 @@ export function createNavalHost(deps) {
       if (a < bestA && !deps.sightBlocked?.(e.id, [p[0], p[1] + GLASS_AIM_LIFT, p[2]])) { bestA = a; best = e; }
     }
     if ((best?.id ?? null) !== glassOn) { glassOn = best?.id ?? null; glassHeld = 0; }
-    if (!best) return null;
-    glassHeld += Math.max(0, dt);
-    return glassCardOf(best);
+    if (best) {
+      glassHeld += Math.max(0, dt);
+      return glassCardOf(best);
+    }
+    let bestSite = null, bestSiteA = Infinity, bestSiteDist = 0;
+    for (const f of shots.floaters()) {
+      if (f.kind !== 'flotsam' || !f.siteKind) continue;
+      const to = [f.pos[0] - look.origin[0], f.pos[1] + 1.5 - look.origin[1], f.pos[2] - look.origin[2]];
+      const dist = Math.hypot(to[0], to[1], to[2]);
+      if (dist < Math.max(1, near) || dist > 1200) continue;
+      const a = Math.acos(clamp((to[0] * d[0] + to[1] * d[1] + to[2] * d[2]) / dist, -1, 1));
+      if (a <= Math.min(field, 0.09) && a < bestSiteA) { bestSiteA = a; bestSite = f; bestSiteDist = dist; }
+    }
+    if (!bestSite) return null;
+    return {
+      title: bestSite.label || t('naval.site.cacheTag', 'Treasure Cache'),
+      sub: bestSite.siteKind === 'cache' ? t('naval.site.cacheSub', 'Floating treasure cache') : t('naval.site.salvageSub', 'Floating wreckage'),
+      rows: [
+        ['Range', `${Math.round(bestSiteDist)} m`],
+        ['Pickup', t('naval.site.spyglassPickup', 'Sail within 10 m to haul aboard')],
+      ],
+      tone: 'friendly',
+      study: 1,
+      hint: '',
+    };
   }
   // ── CAPT-BOARD (bible/03-World/Captains-Sea.md): THE SITES - a held contract's waters (harbourBoard.js contractSites,
   // the world's `captain.sites`): a bounty's quarry stood when I sail within SITE_REACH_PX map pixels of her waters, a
@@ -1411,16 +1438,49 @@ export function createNavalHost(deps) {
   /** A wreck's casks floated about her point: `site.n`, SITE_CASK_LIFE each, scattered SITE_CASK_SPREAD about - each on
    *  open water (AUDIT CAPTAIN'S SEA D2: a strand's lie by its shore, and a cask scattered onto the beach floated in the
    *  ground out of every reach; one that would is floated at the point itself, open water). */
-  function dropSiteCasks(site) {
-    const c = site.kind === 'strand' ? alongsidePos(site) : sitePos(site, 0);
-    if (!c) return false;
-    const r = mulberry32(((site.seed >>> 0) ^ 0x5a1e5) >>> 0);
-    for (let i = 0; i < site.n; i++) {
-      const a = r() * Math.PI * 2, d = 6 + r() * SITE_CASK_SPREAD;
-      const x = c[0] + Math.sin(a) * d, z = c[2] + Math.cos(a) * d, wet = deps.isWater(x, z, 0);
-      shots.dropFlotsam({ id: String(u32()), pos: wet ? [x, deps.seaY(), z] : [c[0], deps.seaY(), c[2]], lot: SITE_LOT + site.id, from: 'merchantGalleon', life: SITE_CASK_LIFE });
+  function siteNearPos(site, boat) {
+    const f = boat ? boatPose(boat).position : deps.feet();
+    const r = mulberry32(((site.seed >>> 0) ^ 0xca5e1) >>> 0);
+    const dist = CACHE_SPAWN_MIN_M + r() * (CACHE_SPAWN_MAX_M - CACHE_SPAWN_MIN_M);
+    const fwd = boat ? quatRotate(boatPose(boat).rotation, [0, 0, 1]) : [0, 0, 1];
+    const baseA = Math.atan2(fwd[0], fwd[2]) + (r() - 0.5) * 1.4;
+    for (let k = 0; k < 12; k++) {
+      const a = baseA + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 6);
+      const q = [f[0] + Math.sin(a) * dist, deps.seaY(), f[2] + Math.cos(a) * dist];
+      if (deps.isWater(q[0], q[2], 0)) return q;
     }
-    return true;
+    return sitePos(site, 0);
+  }
+  function dropSiteCasks(site, boat = null) {
+    const c = site.kind === 'strand' ? alongsidePos(site) : (site.kind === 'cache' || site.kind === 'salvage') ? siteNearPos(site, boat) : sitePos(site, 0);
+    if (!c) return null;
+    const isSite = site.kind === 'cache' || site.kind === 'salvage' || site.kind === 'strand';
+    const siteLabel = site.kind === 'cache'
+      ? t('naval.site.cacheTag', 'Treasure Cache')
+      : site.kind === 'salvage'
+        ? t('naval.site.salvageTag', 'Wreck Salvage')
+        : t('naval.site.strandTag', 'Shore Haul');
+    const r = mulberry32(((site.seed >>> 0) ^ 0x5a1e5) >>> 0);
+    let firstPos = null;
+    for (let i = 0; i < (site.n || 1); i++) {
+      const spread = site.kind === 'cache' ? 2 : SITE_CASK_SPREAD;
+      const a = r() * Math.PI * 2, d = site.kind === 'cache' ? r() * spread : 6 + r() * spread;
+      const x = c[0] + Math.sin(a) * d, z = c[2] + Math.cos(a) * d, wet = deps.isWater(x, z, 0);
+      const pos = wet ? [x, deps.seaY(), z] : [c[0], deps.seaY(), c[2]];
+      if (!firstPos) firstPos = pos;
+      shots.dropFlotsam({
+        id: String(u32()),
+        pos,
+        lot: SITE_LOT + site.id,
+        from: 'merchantGalleon',
+        life: SITE_CASK_LIFE,
+        anchored: isSite,
+        reach: isSite ? FLOTSAM_REACH_SITE : null,
+        siteKind: site.kind,
+        label: siteLabel,
+      });
+    }
+    return firstPos;
   }
   /** What a site's casks are said as when they float out. */
   const SITE_WORDS = Object.freeze({
@@ -1439,17 +1499,33 @@ export function createNavalHost(deps) {
     for (const id of [...siteStood.keys()]) if (!live.has(id)) siteStood.delete(id);
     if (!aboardShip() || !Number.isFinite(w.px) || !Number.isFinite(w.py)) return;
     for (const site of sites) {
-      if (Math.max(Math.abs(site.px - w.px), Math.abs(site.py - w.py)) > SITE_REACH_PX) continue;
+      const reachPx = (site.kind === 'cache' || site.kind === 'salvage') ? CACHE_REACH_PX : SITE_REACH_PX;
+      if (Math.max(Math.abs(site.px - w.px), Math.abs(site.py - w.py)) > reachPx) continue;
       const was = siteStood.get(site.id);
       if (site.kind === 'bounty') {
         if (was === 'ended' || (was && sea.has(was))) continue;   // AUDIT CAPTAIN'S SEA B4: gone down by another hand - never stood again
         const e = standQuarry(site);
         if (e) { siteStood.set(site.id, e.id); deps.say?.('Sails, right where the board said!', 4); }
-      } else if ((site.kind === 'salvage' || site.kind === 'cache' || site.kind === 'strand') && site.n > 0) {
+      } else if ((site.kind === 'salvage' || site.kind === 'cache' || site.kind === 'strand') && (site.n ?? 1) > 0) {
         // AUDIT CAPTAIN'S SEA D1: never while her casks float - a strand leaves the list out of reach (the stood mark with
         // it), and each return floated three more until the first was hauled
         if (shots.floaters().some((x) => x.lot === SITE_LOT + site.id)) continue;
-        if (dropSiteCasks(site)) { siteStood.set(site.id, 'casks'); deps.say?.(site.word ?? SITE_WORDS[site.kind], 4); }   // SEA-EVENTS: a storm's wrack says its own
+        const droppedPos = dropSiteCasks(site, boat);
+        if (droppedPos) {
+          siteStood.set(site.id, 'casks');
+          const f = deps.feet();
+          const dist = Math.round(dist2d(droppedPos, f));
+          const dir = compassWords(droppedPos[0] - f[0], -(droppedPos[2] - f[2]));
+          const msg = site.word
+            ? site.word
+            : site.kind === 'cache'
+              ? t('naval.site.cacheSpotted', 'Lookout: Treasure cache spotted ~{dist} m {dir}!', { dist, dir })
+              : site.kind === 'salvage'
+                ? t('naval.site.salvageSpotted', 'Lookout: Wreckage spotted ~{dist} m {dir}!', { dist, dir })
+                : SITE_WORDS[site.kind];
+          deps.say?.(msg, 5);
+          deps.board?.logEvent?.(msg);
+        }
       }
     }
   }
@@ -1471,6 +1547,7 @@ export function createNavalHost(deps) {
       flag: s.flag, falseFlag: e.blackFlag ? null : falseFlagFor(e), falseName: e.blackFlag ? null : disguiseOf(e)?.name ?? null, falseLine: e.blackFlag ? null : disguiseOf(e)?.line ?? null, temper: s.temper, mode: s.mode, hostile: engaged, friendly: stance.friendly, bound: boundOf(e),
       distance: dist, speed: Math.hypot(v[0], v[2]), crew: s.damage.crew, hullShare: s.damage.hullShare(), sailShare: s.damage.maxSail > 0 ? s.damage.sailShare() : null,
       fire: s.damage.fire > 0, cargo: holdShownOf(e), bounty: deps.bountyOf?.(e) ?? null, lore: (e.legend ? legendOfClass(s.cls.id)?.lore : null) ?? deps.loreOf?.(e) ?? null,   // ETHER-LEGENDS: what the Eltheric Ocean tells of her
+      boarders: boardingPreviewOf(s.cls, s.damage.crewShare(), { seed: s.seed, crew: s.damage.crew }),
     }, known, { study: short ? 0 : Math.min(1, glassHeld / needS), within: short ? needM : null });
   }
   /** AUDIT CAPTAIN'S SEA S20: how her hold rides, as it is - her class's cargo, DEEP_TIER and her band's tier richer as
@@ -1727,7 +1804,9 @@ export function createNavalHost(deps) {
     const r = items.length ? deps.board?.giveItems?.(items, boat ?? null, { force: true }) ?? null : null;
     if (items.length) notePlunder(items);
     const gold = deps.captain?.raiseCache?.(e.lot.slice(SITE_LOT.length)) ?? 0;
-    deps.say?.(`You ${swim ? 'drag' : 'haul'} up the cache: ${gold ? `${gold} gold and ` : ''}${items.length} ${items.length === 1 ? 'thing' : 'things'}${r?.over ? ' (more than you can carry)' : ''}.`, 5);
+    const msg = `You ${swim ? 'drag' : 'haul'} up the cache: ${gold ? `${gold} gold and ` : ''}${items.length} ${items.length === 1 ? 'thing' : 'things'}${r?.over ? ' (more than you can carry)' : ''}.`;
+    deps.say?.(msg, 5);
+    deps.board?.logEvent?.(t('naval.site.cacheRaisedLog', 'Raised a treasure cache ({gold} gold, {n} items).', { gold, n: items.length }));
     if (e.point) sound(NAVAL_CLASSIC.splashSmall, e.point, 0.6);
   }
   /** SALVAGE: a sunk ship's wreckage hauled in - her stores and powder to the boat that sailed through it (a swimmer's to
@@ -3455,8 +3534,53 @@ export function createNavalHost(deps) {
       return;
     }
     const down = b.foes.filter((f) => deps.board?.foeDown?.(f.handle)).length;
-    const captainDown = b.foes.some((f) => f.captain && deps.board?.foeDown?.(f.handle));
-    if (boardingWon({ captainDown, down, total: b.foes.length })) winBoarding(b, entry);
+    const aliveActive = b.foes.length - down;
+    const captainEntry = b.foes.find((f) => f.captain);
+    const captainDown = !!captainEntry && !!deps.board?.foeDown?.(captainEntry.handle);
+    if (b.duel && b.duelPure && captainEntry && !captainDown) {
+      if (deps.board?.duelAssisted?.(captainEntry.handle)) b.duelPure = false;
+    }
+    if (b.kind === 'board' && !b.duel && captainDown && !b.captainFellEarly && b.pending?.length > 0) {
+      b.captainFellEarly = true;
+      b.surrenderShare = surrenderShareOf(entry.ship.cls, { captainFellEarly: true });
+      deps.say?.(t('naval.boarding.captainFellSurge', 'Captain {captain} has fallen! The remaining crew surges from below, wavering!', { captain: entry.ship.names?.captain ?? '' }), 4);
+    }
+    if (b.kind === 'board' && !b.duel && b.pending?.length > 0) {
+      b.reinforceT = (b.reinforceT ?? 0) + dt;
+      const interval = b.captainFellEarly ? REINFORCE_SURGE_INTERVAL_S : REINFORCE_INTERVAL_S;
+      const lowActive = aliveActive <= Math.floor((b.activeCap ?? DECK_SPOTS) * REINFORCE_SURGE_SHARE);
+      if (b.reinforceT >= interval || (lowActive && b.reinforceT >= 1.5)) {
+        const room = Math.max(0, (b.activeCap ?? DECK_SPOTS) - aliveActive);
+        const count = Math.min(room, REINFORCE_BATCH, b.pending.length);
+        if (count > 0) {
+          b.reinforceT = 0;
+          const hatchSpots = deps.board?.hatchSpot?.(entry.boat) ?? deps.board?.deckSpots?.(entry.boat, 12) ?? [];
+          const hatchDeal = dealer(hatchSpots.length ? hatchSpots : [[entry.ship.pos, entry.ship.yaw]]);
+          const team = crewTeamOf(entry.ship.cls);
+          const offProf = officerProfileOf(entry.ship.cls, { lethalityDamage: deps.board?.lethalityDamage?.() ?? 1 });
+          for (let i = 0; i < count; i++) {
+            const spec = b.pending.shift();
+            if (!spec) break;
+            const spot = hatchDeal() ?? [entry.ship.pos, entry.ship.yaw];
+            const opts = {
+              team,
+              boat: entry.boat,
+              ...(spec.gender ? { gender: spec.gender } : {}),
+              ...(spec.officer ? { isOfficer: true, name: t(offProf.roleKey, offProf.roleDefault), levelBonus: offProf.levelBonus, hpMult: offProf.hpMult, damageMult: offProf.damageMult } : {}),
+            };
+            const handle = deps.board?.spawnFoe?.(spec.mobile, spot[0], spot[1], 'enemy', opts);
+            if (handle) {
+              b.foes.push({ handle, captain: false, officer: !!spec.officer });
+              if (Array.isArray(entry.deck)) entry.deck.push(handle);
+            }
+          }
+          sound(NAVAL_SFX.grapple, entry.ship.pos, 0.5);
+          deps.say?.(t('naval.boarding.reinforce', 'Reinforcements surge up from below decks! ({n} more)', { n: count }), 3);
+        }
+      }
+    }
+    const total = b.total ?? (b.foes.length + (b.pending?.length ?? 0));
+    if (boardingWon({ captainDown, down, total, surrenderShare: b.surrenderShare ?? SURRENDER_SHARE, duel: !!b.duel })) winBoarding(b, entry);
   }
 
   function beginFight(b, entry) {
@@ -3474,45 +3598,100 @@ export function createNavalHost(deps) {
       return null;
     };
     if (b.kind === 'board') {
-      const spots = deps.board?.deckSpots?.(entry.boat, DECK_SPOTS) ?? [];
+      const muster = musterOf(entry.ship.cls, entry.ship.damage.crewShare(), { seed: entry.ship.seed, crew: entry.ship.damage.crew });
+      b.duel = !!muster.duel;
+      b.duelPure = !!muster.duel;
+      b.total = muster.total;
+      b.activeCap = muster.activeCap ?? boardingActiveCapOf(entry.ship.cls);
+      b.captainFellEarly = false;
+      b.reinforceT = 0;
+      b.pending = [];
+      b.surrenderShare = surrenderShareOf(entry.ship.cls);
+
+      const st = myBoatState(boat);
+      const hands = b.duel ? 0 : myHands(boat, st);   // SHIP-CREW: her spirits and the rail's order (Captain's Duel: crew holds back)
+      const wantSpots = Math.max(DECK_SPOTS, b.activeCap + hands + 4);
+      const spots = deps.board?.deckSpots?.(entry.boat, wantSpots) ?? [];
       const first = spots[0] ?? [entry.ship.pos, entry.ship.yaw];
       // LIVING CREW (seamless): over the rail onto her deck across from where I stand - never her middle, a haul off
       const landing = deps.board?.landing?.(entry.boat, deps.feet()) ?? null;
       deps.board?.placePlayer?.((landing ?? first)[0], (landing ?? first)[1]);
       claim(landing ?? first);
       const deal = dealer(spots);   // AUDIT NAV1 (B10): every body a spot of its own, the deck's own dealt round
-      const muster = musterOf(entry.ship.cls, entry.ship.damage.crewShare());
       const all = [muster.captain, ...muster.men];
+      const officerSet = new Set(muster.officerIndices ?? []);
+      const lethalityDamage = deps.board?.lethalityDamage?.() ?? 1;
+      const capProf = captainProfileOf(entry.ship.cls, { duel: b.duel, seed: entry.ship.seed, lethalityDamage });
+      const offProf = officerProfileOf(entry.ship.cls, { lethalityDamage });
       // LIVING CREW: her crew fight where they stand - the men on her deck are her muster's first, in its order
       // (crewLife.js crewRoster is musterOf's), each his own sex; the rest come up from below at the deck's spots
       const crew = deps.board?.crewOf?.(entry.boat, Infinity) ?? [];
       b.foes = [];
+      const initialLimit = b.duel ? 1 : Math.min(all.length, b.activeCap);
       for (let i = 0; i < all.length; i++) {
         const c = crew[i];
+        const isCap = i === 0;
+        const isOff = !isCap && officerSet.has(i - 1);
+        const mobile = c ? c.mobile : all[i];
+        if (i >= initialLimit) {
+          b.pending.push({ mobile, officer: isOff, ...(c ? { gender: c.gender } : {}) });
+          continue;
+        }
         const spot = c && free(c.feet) ? claim([c.feet, c.yaw]) : pick(deal);
-        if (!spot) continue;
+        if (!spot) {
+          if (isCap) {
+            // Captain must always spawn on deck even on tight decks
+            const fallbackSpot = first;
+            const capOpts = {
+              ...(entry.ship.names?.captain ? { name: `Captain ${entry.ship.names.captain}` } : {}),
+              team: crewTeamOf(entry.ship.cls),
+              boat: entry.boat,
+              isCaptain: true,
+              levelBonus: capProf.levelBonus,
+              hpMult: capProf.hpMult,
+              damageMult: capProf.damageMult,
+              forcedBossTraits: capProf.traits,
+              ...(c ? { gender: c.gender } : {}),
+            };
+            const handle = deps.board?.spawnFoe?.(mobile, fallbackSpot[0], fallbackSpot[1], 'enemy', capOpts);
+            if (handle) b.foes.push({ handle, captain: true });
+          } else {
+            b.pending.push({ mobile, officer: isOff, ...(c ? { gender: c.gender } : {}) });
+          }
+          continue;
+        }
         // AUDIT NAV1 (B9): her captain by his name - the one the win asks for, never one more Spellsword among the rest
         // DECK-WALK: one crew (her faction's team) on her deck
-        const named = { ...(i === 0 && entry.ship.names?.captain ? { name: `Captain ${entry.ship.names.captain}` } : {}), team: crewTeamOf(entry.ship.cls), boat: entry.boat, ...(c ? { gender: c.gender } : {}) };
+        const named = {
+          ...(isCap && entry.ship.names?.captain ? { name: `Captain ${entry.ship.names.captain}` } : {}),
+          ...(isOff && !isCap ? { name: t(offProf.roleKey, offProf.roleDefault), isOfficer: true, levelBonus: offProf.levelBonus, hpMult: offProf.hpMult, damageMult: offProf.damageMult } : {}),
+          ...(isCap ? { isCaptain: true, levelBonus: capProf.levelBonus, hpMult: capProf.hpMult, damageMult: capProf.damageMult, forcedBossTraits: capProf.traits } : {}),
+          team: crewTeamOf(entry.ship.cls),
+          boat: entry.boat,
+          ...(c ? { gender: c.gender } : {}),
+        };
         // AUDIT NAV2 F44: a man of hers stands as himself - his own class where he stood (a man thrown back and boarded
         // again was the muster's next class, an Archer stood as a Rogue)
-        const handle = deps.board?.spawnFoe?.(c ? c.mobile : all[i], spot[0], spot[1], 'enemy', named);
-        if (handle) b.foes.push({ handle, captain: i === 0 });
+        const handle = deps.board?.spawnFoe?.(mobile, spot[0], spot[1], 'enemy', named);
+        if (handle) b.foes.push({ handle, captain: isCap, officer: isOff });
       }
       entry.deck = b.foes.map((f) => f.handle);   // they fall on her deck, and go with her
-      const st = myBoatState(boat);
-      const hands = myHands(boat, st);   // SHIP-CREW: her spirits and the rail's order
       // LIVING CREW: my hands are my own crew, off my deck and over with me, onto her rail across from my ship
-      const mine = deps.board?.crewOf?.(boat, hands) ?? [];
-      const rail = dealer(deps.board?.railSpots?.(entry.boat, boat ? boatPose(boat).position : deps.feet(), hands) ?? []);
+      const mine = hands > 0 ? (deps.board?.crewOf?.(boat, hands) ?? []) : [];
+      const rail = hands > 0 ? dealer(deps.board?.railSpots?.(entry.boat, boat ? boatPose(boat).position : deps.feet(), hands) ?? []) : null;
       for (let i = 0; i < hands; i++) {
         const spot = pick(rail, deal);
         if (!spot) break;
         const handle = deps.board?.spawnFoe?.(mine[i]?.mobile ?? HAND, spot[0], spot[1], 'ally', { boat: entry.boat, ...(mine[i] ? { gender: mine[i].gender } : {}) });   // DECK-WALK: my hands on her deck
         if (handle) b.hands.push({ handle });
       }
-      deps.mid?.(`You board ${entry.ship.names?.name ?? 'it'}!`, 3);
-      deps.say?.(entry.ship.cls.faction === 'pirate' ? `Captain ${entry.ship.names?.captain ?? ''} rallies the pirates. Cut them down!` : `The crew of ${entry.ship.names?.name ?? 'it'} stand to defend their ship.`, 5);
+      if (b.duel) {
+        deps.mid?.(t('naval.boarding.duelTitle', "Captain's Duel: {name}", { name: entry.ship.names?.name ?? 'the ship' }), 3.5);
+        deps.say?.(t('naval.boarding.duelStart', 'All hands gone - Captain {captain} steps forward for a duel! Your crew holds back.', { captain: entry.ship.names?.captain ?? '' }), 5);
+      } else {
+        deps.mid?.(`You board ${entry.ship.names?.name ?? 'it'}!`, 3);
+        deps.say?.(entry.ship.cls.faction === 'pirate' ? `Captain ${entry.ship.names?.captain ?? ''} rallies the pirates. Cut them down!` : `The crew of ${entry.ship.names?.name ?? 'it'} stand to defend their ship.`, 5);
+      }
       return;
     }
     // repel: she boards the player
@@ -3585,6 +3764,7 @@ export function createNavalHost(deps) {
       return;
     }
     b.win();
+    b.pending = [];
     // AUDIT NAV1 (B3): "her crew surrenders" - her living men throw down their arms before her window opens over them
     let yielded = 0;
     for (const f of b.foes) if (!deps.board?.foeDown?.(f.handle)) { deps.board?.standDown?.(f.handle); yielded++; }
@@ -3595,7 +3775,18 @@ export function createNavalHost(deps) {
     deps.mid?.(`${entry.ship.names?.name ?? 'It'} is yours!`, 3);
     if (yielded) deps.say?.('The rest of the enemy crew surrenders.', 3);
     // the prize: her hold drawn once (whoever opens it again finds what is left), the boat that took her
-    entry.prize = { hold: holdOf(entry.ship.cls, entry.ship.seed, (key, tier) => deps.hold?.(key, tier + (entry.deep ? DEEP_TIER : 0) + etherTier(entry)) ?? []), boat: b.boat ?? nearestBoat(entry.ship.pos), peerOrigin: b.peerOrigin ?? null, chosen: null, fate: null };   // CAPT-WATERS: a deep ship's hold the richer
+    const pureDuel = !!(b.duel && b.duelPure);
+    entry.prize = { hold: holdOf(entry.ship.cls, entry.ship.seed, (key, tier) => deps.hold?.(key, tier + (entry.deep ? DEEP_TIER : 0) + etherTier(entry) + (pureDuel ? 1 : 0)) ?? []), boat: b.boat ?? nearestBoat(entry.ship.pos), peerOrigin: b.peerOrigin ?? null, chosen: null, fate: null };   // CAPT-WATERS: a deep ship's hold the richer
+    if (pureDuel) {
+      const bonus = deps.hold?.(STRONGBOX_KEY, STRONGBOX_RARITY_TIER);
+      if (Array.isArray(bonus) && bonus.length) entry.prize.hold.push(...bonus);
+      const region = crownRegion(entry.ship.names?.crown);
+      if (region != null) deps.law?.legal?.(region, 2);
+      deps.say?.(t('naval.boarding.duelPureWon', 'Honorable duel! You bested Captain {captain} single-handedly (+bonus plunder & renown).', { captain: entry.ship.names?.captain ?? '' }), 5);
+      deps.board?.logEvent?.(t('naval.boarding.duelPureLog', "Won a pure Captain's Duel aboard {name}.", { name: entry.ship.names?.name ?? 'the ship' }));
+    } else {
+      deps.board?.logEvent?.(t('naval.boarding.wonLog', 'Captured {name} by boarding.', { name: entry.ship.names?.name ?? 'the ship' }));
+    }
     entry.prize.drawn = drawnPlunder(entry.prize.hold);   // AUDIT CAPTAIN'S SEA L12: her own, counted once each as they leave her
     // STOLEN-GOODS AUDIT (2026-10-16, S4): A LAWFUL SHIP'S HOLD IS HER OWNER'S GOODS. Her boarding is Piracy (chargePlayer
     // above: navalLaw.js lawOf's 'board'), so what she carried is taken from someone else's keeping - marked as her hold
@@ -4891,7 +5082,7 @@ export function createNavalHost(deps) {
     }
     near.sort((a, b) => a.d - b.d);
     const me = meContact(), law = { notoriety: (c) => notoriety.get(c), now: clock };   // SEA-PEACE: sized up as I stand
-    return near.slice(0, NAVAL_TAG_MAX).map(({ e, d }) => {
+    const tags = near.slice(0, NAVAL_TAG_MAX).map(({ e, d }) => {
       const s = e.ship;
       const root = e.boat.GameObject.position;
       const stance = stanceOf(s, me, law);
@@ -4903,6 +5094,28 @@ export function createNavalHost(deps) {
         fade: e.fade ?? 1,   // SHIP-FADE: her tag comes and goes with her
       };
     });
+    for (const f of shots.floaters()) {
+      if (f.kind !== 'flotsam' || !f.siteKind) continue;
+      const d = dist2d(f.pos, eye);
+      if (d > NAVAL_TAG_RANGE) continue;
+      tags.push({
+        id: `site:${f.id}`,
+        name: f.label || t('naval.site.cacheTag', 'Treasure Cache'),
+        faction: 'merchant',
+        hostile: false,
+        friendly: true,
+        line: '',
+        bound: '',
+        hull: 1,
+        state: 'afloat',
+        boarded: false,
+        target: false,
+        distance: Math.round(d),
+        point: [f.pos[0], f.pos[1] + 5.2, f.pos[2]],
+        fade: 1,
+      });
+    }
+    return tags;
   }
   /** The lookout: the nearest ship afloat turned hostile within SAIL_HO_RANGE and not yet hailed, SAIL_HO_GAP_S after
    *  the last - her class, and at the helm where she bears off my bow. A ship no longer hostile may be hailed again.
@@ -5002,10 +5215,13 @@ export function createNavalHost(deps) {
   function fightOf(b) {
     const s = sea.get(b.shipId)?.ship;
     const down = (f) => !!deps.board?.foeDown?.(f.handle);
+    const total = b.total ?? b.foes.length;
+    const reserves = b.pending?.length ?? 0;
+    const share = b.surrenderShare ?? SURRENDER_SHARE;
     return {
       kind: b.kind, phase: b.phase, name: s?.names?.name ?? 'the ship', captain: b.kind === 'board' ? (s?.names?.captain ?? null) : null,
-      captainDown: b.foes.some((f) => f.captain && down(f)), down: b.foes.filter(down).length, total: b.foes.length,
-      yieldAt: Math.ceil(b.foes.length * SURRENDER_SHARE), raid: !!b.quest,
+      captainDown: b.foes.some((f) => f.captain && down(f)), down: b.foes.filter(down).length, total, reserves, duel: !!b.duel,
+      yieldAt: b.duel ? 1 : Math.ceil(total * share), raid: !!b.quest,
     };
   }
   /** The ship the target card reads: while a broadside is laid, the one its guns strike (AUDIT NAV1: a broadside's
@@ -5391,10 +5607,22 @@ export function createNavalHost(deps) {
     /** AUDIT NAV1 (the helm): the sea's ships on the compass (ui/hud/hud.js drawShipCompassMarks, ui/enhanced/enhancedHud.js) -
      *  within COMPASS_SHIP_RANGE of the player, afloat or struck: `[{ x, z, kind }]` in scene XZ, `kind` 'hostile' (a
      *  ship afloat that would take me), 'struck' (her colours down, or taken) or 'ship'. None with the arc off. */
-    compassShips() {
-      if (!enabled) return null;
-      const feet = deps.feet();
+    compassShips: (() => {
       const out = [];
+      const pool = [];
+      return () => {
+        if (!enabled) return null;
+        const feet = deps.feet();
+        out.length = 0;
+      let used = 0;
+      const pushMark = (x, z, kind) => {
+        const m = (pool[used] ??= { x: 0, z: 0, kind: 'ship' });
+        used++;
+        m.x = x;
+        m.z = z;
+        m.kind = kind;
+        out.push(m);
+      };
       const me = meContact();   // SEA-PEACE: sized up as I stand, once for the walk
       for (const e of sea.values()) {
         const st = e.ship.damage.state;
@@ -5402,9 +5630,48 @@ export function createNavalHost(deps) {
         // AUDIT CAPTAIN'S SEA S4: her stance as I know it - an unknown hull's, or false colours', no red (her tag's law)
         const kind = st !== SHIP_STATES.afloat ? 'struck'
           : knownOf(e) >= KNOW.colours && !disguisedOf(e) && hostile(e.ship, me, { notoriety: (c) => notoriety.get(c), now: clock }) ? 'hostile' : 'ship';
-        out.push({ x: e.ship.pos[0], z: e.ship.pos[2], kind });
+        pushMark(e.ship.pos[0], e.ship.pos[2], kind);
+      }
+      for (const f of shots.floaters()) {
+        if (f.kind !== 'flotsam' || !f.siteKind) continue;
+        if (dist2d(f.pos, feet) > 1800) continue;
+        pushMark(f.pos[0], f.pos[2], f.siteKind === 'cache' ? 'cache' : 'salvage');
       }
       return out;
+      };
+    })(),
+    dropSiteNow(site) {
+      if (!enabled || !site) return null;
+      const pos = dropSiteCasks(site, myBoat());
+      if (pos) {
+        siteStood.set(site.id, 'casks');
+        const f = deps.feet();
+        const dist = Math.round(dist2d(pos, f));
+        const dir = compassWords(pos[0] - f[0], -(pos[2] - f[2]));
+        deps.say?.(t('naval.site.cacheSpotted', 'Lookout: Treasure cache spotted ~{dist} m {dir}!', { dist, dir }), 5);
+      }
+      return pos;
+    },
+    setShot(kind) {
+      const boat = myBoat();
+      const st = boat ? myBoatState(boat) : null;
+      if (!st?.guns) return false;
+      st.guns.setLoad?.('broadside', kind);
+      return true;
+    },
+    repairAll() {
+      const boat = myBoat();
+      const st = boat ? myBoatState(boat) : null;
+      if (!st?.damage) return false;
+      st.damage.restore({
+        hull: st.damage.maxHull,
+        sail: st.damage.maxSail,
+        crew: st.damage.maxCrew,
+        fire: 0,
+        state: SHIP_STATES.afloat,
+      });
+      if (st.guns) st.guns.barrels = BARREL.stock;
+      return true;
     },
     /** LIVING CREW (scenes/naval/navalCrew.js): the sea's ships whose crew can stand on her deck - her boat built, afloat,
      *  struck or taken, AUDIT NAV2 F45: or going down (her living crew aboard to the end, never the mod's static flats in

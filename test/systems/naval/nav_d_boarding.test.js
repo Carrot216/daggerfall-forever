@@ -8,6 +8,7 @@ import {
   GRAPPLE_S, HAUL_MAX_S, BERTH_GAP, MUSTER_MIN, MUSTER_MAX, CREW_PER_HAND, HANDS_MAX, SURRENDER_SHARE, REPEL_PARTY, MOBILE, MUSTERS, HAND,
   WA_SMALLRAID, WA_ATTACK_PIRATE, RAID_WIN_TASKS,
   raidQuestOf, raidQuestWon, musterOf, handsOf, repelPartyOf, berthPose, drawHaul, boardingWon, createBoarding,
+  boardingBaseOf, surrenderShareOf, captainProfileOf,
 } from '../../../src/systems/naval/navalBoarding.js';
 import {
   HOLD_KEYS, STRONGBOX_KEY, CHOICES, REPAIR_SHARE, PRESS_SHARE, FLOTSAM_OF, HOLD_RARITY_TIER, STRONGBOX_RARITY_TIER, CHOICE_TITLES,
@@ -25,19 +26,21 @@ const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg ?? ''}
 
 // ── the boarding ────────────────────────────────────────────────────────────────────────────────────────────────
 
-test('NAV-D the muster: her class\'s boarders thinned by her crew\'s losses, never under MUSTER_MIN nor over MUSTER_MAX, drawn round her trade\'s list and led by its captain - a pirate\'s a Spellsword (Warm Ashes\' leader), a navy\'s a Knight (mutants: the captain counted twice, the thinning dropped, the clamp)', () => {
-  const sloop = classById('pirateSloop'), brig = classById('pirateBrig');   // 8 boarders; 13, over the most
+test('NAV-D the muster: 4 combat tiers (5/10/15/20) with linear crewShare, Duel mode at 0 crew, officers on Tier II+, and faction captains (mutants: the captain counted twice, the thinning dropped, the clamp)', () => {
+  const sloop = classById('pirateSloop'), brig = classById('pirateBrig');
   const m = musterOf(sloop);
   assert.equal(m.captain, MOBILE.Spellsword);
-  assert.equal(m.men.length, sloop.boarders - 1, 'the captain is one of the muster');
-  assert.deepEqual(m.men, MUSTERS.pirate.men.slice(0, sloop.boarders - 1));
+  assert.equal(m.men.length, boardingBaseOf(sloop) - 1, 'the captain is one of the muster');
+  assert.deepEqual(m.men, MUSTERS.pirate.men.slice(0, boardingBaseOf(sloop) - 1));
   const full = musterOf(brig);
-  assert.equal(full.men.length, MUSTER_MAX - 1, 'never over the most');
-  assert.equal(full.men[MUSTERS.pirate.men.length], MUSTERS.pirate.men[0], 'round and round');
-  assert.equal(musterOf(sloop, 0.5).men.length, Math.round(sloop.boarders * 0.5) - 1, 'thinned by her losses');
-  assert.equal(musterOf(sloop, 0).men.length, MUSTER_MIN - 1, 'never under the least');
-  assert.equal(musterOf(classById('pirateFlagship')).men.length, MUSTER_MAX - 1);
-  assert.equal(musterOf(sloop, 7).men.length, sloop.boarders - 1, 'a share over one is one');
+  assert.equal(full.total, 10, 'Tier II brig base is 10');
+  assert.equal(full.officers, 1, 'Tier II brig has 1 officer');
+  assert.equal(musterOf(sloop, 0.5).men.length, Math.max(MUSTER_MIN, Math.round(boardingBaseOf(sloop) * 0.5)) - 1, 'thinned by her losses');
+  const duel = musterOf(sloop, 0);
+  assert.equal(duel.duel, true, '0 crew triggers Captain Duel');
+  assert.equal(duel.men.length, 0);
+  assert.equal(musterOf(classById('pirateFlagship')).total, 20, 'Tier IV flagship base is 20');
+  assert.equal(musterOf(sloop, 7).men.length, boardingBaseOf(sloop) - 1, 'a share over one is one');
   assert.equal(musterOf(classById('navyCutter')).captain, MOBILE.Knight);
   assert.equal(musterOf(classById('merchantCoaster')).captain, MOBILE.Ranger);
   assert.ok(musterOf(classById('merchantCoaster')).men.every((t) => MUSTERS.merchant.men.includes(t)));
