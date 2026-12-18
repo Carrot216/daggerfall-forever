@@ -28,6 +28,7 @@ description: Full architectural seams, recurring playtest pitfalls, and critical
 11. **Enhanced Port `blockNode` / `collectActs` Action Parity**: Whenever a new interactive block type in `src/ui/enhanced/enhancedPort.js` pushes a handler into `acts` inside `blockNode`, mirror the exact same push order in `collectActs(view)` so same-signature live refreshes never shift button callback indices.
 12. **0-Indexed Weapon Material Tiers**: `WEAPON_MATERIALS` (`src/characters/weapons.js`) is 0-indexed (`Iron=0, Steel=1, Silver=2, Elven=3, Dwarven=4, Mithril=5, Adamantium=6`). Always reference `WEAPON_MATERIALS.*` constants for `minMetalToHit` instead of raw integers.
 13. **In-Process Save Load / QuickLoad Reset Contract**: `restorePlayer()` and same-scene QuickLoad reuse singleton `playerEntity` and module-level state. Every new field on `playerEntity` or runtime singleton (companions, summons, overlays, pending consumes, limiters) MUST be explicitly reset on all load paths (`worldQuickLoad`, same-dungeon `quickLoad`, `restorePlayer`), and `snapshotPlayer` must only write to `snap` (never mutate `entity`).
+14. **Lazy `MwBsaFile.open(blob)` Contract**: `loadMorrowindArchives()` opens BSAs lazily (`arc.lazy === true`), where `arc.has(path)` is `true` but synchronous `arc.get(path)` / `nifBytes()` / `collectArmTextures()` throw until `await arc.load(path)` and `await preloadArmTextures(pieces, archives, gen)` complete. Always preload both NIFs and textures before decoding, and test against `MwBsaFile.open(new Blob(...))`.
 
 ---
 
