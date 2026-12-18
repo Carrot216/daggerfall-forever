@@ -17106,6 +17106,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     get rumorMill() { return rumorMill; },
     get topicTree() { return topicTree; },
     get miniDungeonsHost() { return miniDungeonsHost; },
+    get livingSceneHost() { return _livingSceneHost; },
   });
   /** AUDIT 63r F24, the EXTERIOR half of SerializableEnemy.cs
    *  :206-217 - questFoeHost.reviveQuestBehaviour is the shared law,
@@ -17597,6 +17598,13 @@ export async function bootWorld(canvas, renderer, params, status) {
         exteriorFoes.restoreWorld(restandRows(w.foes), (nx, nz) => state.localFromWorld(nx, nz), state.compensation[1],
           { reviveQuestBehaviour: _reviveQuestBehaviour });
         cityGuards.restoreWorld(restandRows(w.guards), (nx, nz) => state.localFromWorld(nx, nz), state.compensation[1]);
+        if (!inside && w.livingSite) {
+          livingSceneHostOf().restoreActiveSite(w.livingSite, {
+            fromNative: (nx, nz) => state.localFromWorld(nx, nz),
+            restandY: (nx, nz, y) => (today ? y : restandNative(nx, nz, y)) + state.compensation[1],
+            pixel: w.pixel,
+          });
+        }
         // WOD6: SaveLoadManager.OnLoad, raised last - the markers hear it at the loaded player's centre
         { const s = walkMode && playerSpawned; const f = s ? player.pos : cam.pos; wodOnLoad([f[0], f[1] + (s ? player.height / 2 : 0), f[2]]); }
       } else if (String(extras.locationKey ?? '').startsWith('dungeon:')) {
@@ -37552,7 +37560,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
       livingSceneHostOf().frame(_modalActive ? 0 : dt);
       livePersonBatches.push(...livingSceneHostOf().batches());
     }   // LIVING-TAMRIEL: tick active 3D site & push campfire/brazier/horse/weapon-rack billboard batches
-    else _livingSceneHost?.clear();
+    else if (_mode() !== 'exterior') _livingSceneHost?.clear();
     if (livingWorldOn() && _mode() === 'exterior') livingPatronsStep(Date.now() / 1000, livingPatronsRegion);   // LW15: the region's patrons, now and then (AUDIT LW-II-2 W11: while a living town stands)
     if (livingWorldOn()) livingCarriedStep(LIVING_CARRIED_SLICE_MS);   // LW16: the word carried, worked a slice a frame
     if (livingWorldOn()) { livingWatchStep(); livingPeerWatchStep(); }   // LW7 / WATCH-FIX: the turned watch followed, mine and a peer's

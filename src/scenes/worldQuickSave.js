@@ -86,6 +86,7 @@ export function createWorldQuickSave(host) {
     // composer, dungeonContext.js:"damage = trunc(5 * (distance - 5))"), so exterior mode and a
     // pre-seam mode host compose exactly as before, per field.
     const wp = host.modes?.weaponPose?.() ?? null;
+    const pixel = playerTravelPixel();
     const snap = snapshotPlayer(playerEntity, {
       interior,
       classicMinutes: Math.floor(playerTicker.ownMinutes),   // LIVED1: the save's clock is the character's own (every marker it holds is on it); save.js adds the world's minute beside it online
@@ -131,7 +132,7 @@ export function createWorldQuickSave(host) {
       })(),   // WA1: every registered mod's record beside it (systems/modSaveData.js)   // AUDIT HCC H3: the mod's own record (WagonSaveData, GetSaveData [IL_9354]) in DFU's per-mod slot - written whatever the switch says, so a save taken with the mod off keeps the horse's name and the parked wagon for when it comes back on
       locationKey: 'world',
       world: {
-        pixel: playerTravelPixel(), nativeX: wc.x, nativeZ: wc.z, y: groundFrameHeight(pf[1] - state.compensation[1], pf[0], pf[2]),   // AUDIT LANDFORMS C1: every height below in DFU's frame
+        pixel, nativeX: wc.x, nativeZ: wc.z, y: groundFrameHeight(pf[1] - state.compensation[1], pf[0], pf[2]),   // AUDIT LANDFORMS C1: every height below in DFU's frame
         // P2-slice (items-2): loose piles ride the envelope in
         // NATIVES with the compensation-free height, the player
         // half's exact law.
@@ -147,6 +148,11 @@ export function createWorldQuickSave(host) {
         // compensation-free height rides per record.
         foes: exteriorFoes.snapshotWorld((pos) => state.worldCoords(pos)).map((sf) => ({ ...sf, y: groundFrameNative(sf.nativeX, sf.nativeZ, sf.y - state.compensation[1]) })),
         guards: cityGuards.snapshotWorld((pos) => state.worldCoords(pos)).map((sg) => ({ ...sg, y: groundFrameNative(sg.nativeX, sg.nativeZ, sg.y - state.compensation[1]) })),
+        livingSite: interior ? null : (host.livingSceneHost?.snapshotActiveSite?.({
+          toNative: (pos) => state.worldCoords(pos),
+          groundFrameY: (nx, nz, y) => groundFrameNative(nx, nz, y - state.compensation[1]),
+          pixel,
+        }) ?? null),
       },
     });
     const into = sink ?? realmSaveSink();   // REALM P1.3: a realm character's save is the service's checkpoint, never a local slot
