@@ -103,6 +103,78 @@ function arena2DevServer() {
   };
 }
 
+// Dev-only: serve user-supplied Morrowind Data Files at /morrowind/* when MORROWIND_PATH is set.
+function morrowindDevServer() {
+  let cachedRoot = null;
+  let byUpper = null;
+  const isDir = (p) => Boolean(p && statSync(p, { throwIfNoEntry: false })?.isDirectory());
+  const isFile = (p) => statSync(p, { throwIfNoEntry: false })?.isFile() === true;
+  const resolveRoot = () => {
+    const raw = process.env.MORROWIND_PATH?.trim() || '';
+    if (!isDir(raw)) return null;
+    if (cachedRoot !== raw) {
+      cachedRoot = raw;
+      byUpper = new Map();
+      try {
+        for (const f of readdirSync(raw)) byUpper.set(f.toUpperCase(), f);
+      } catch { /* ignore unreadable directory */ }
+    }
+    return raw;
+  };
+  const orderWeight = (name) => {
+    const l = name.toLowerCase();
+    if (l === 'morrowind.esm') return 0;
+    if (l === 'morrowind.bsa') return 1;
+    if (l === 'tribunal.esm') return 2;
+    if (l === 'tribunal.bsa') return 3;
+    if (l === 'bloodmoon.esm') return 4;
+    if (l === 'bloodmoon.bsa') return 5;
+    return 10;
+  };
+  return {
+    name: 'morrowind-dev-server',
+    configureServer(server) {
+      for (const mount of ['/morrowind', '/play/morrowind']) server.middlewares.use(mount, (req, res, next) => {
+        const name = decodeURIComponent((req.url || '/').slice(1).split('?')[0]);
+        const root = resolveRoot();
+        if (!root) {
+          res.statusCode = 404;
+          return res.end('morrowind path not configured');
+        }
+        if (name === 'index.json') {
+          const files = [];
+          for (const actual of byUpper?.values() ?? []) {
+            if (!/\.(bsa|esm)$/i.test(actual)) continue;
+            const full = join(root, actual);
+            const st = statSync(full, { throwIfNoEntry: false });
+            if (st?.isFile()) files.push({ name: actual, size: st.size });
+          }
+          files.sort((a, b) => orderWeight(a.name) - orderWeight(b.name) || a.name.localeCompare(b.name));
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Content-Type', 'application/json');
+          return res.end(JSON.stringify({ ok: true, files }));
+        }
+        if (!/^[A-Za-z0-9._-]+$/.test(name)) return next();
+        const actual = byUpper?.get(name.toUpperCase()) ?? name;
+        const path = join(root, actual);
+        if (!isFile(path)) {
+          res.statusCode = 404;
+          return res.end('not found');
+        }
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Content-Type', 'application/octet-stream');
+        const file = createReadStream(path);
+        file.on('error', () => {
+          if (!res.headersSent) res.statusCode = 500;
+          res.end();
+        });
+        res.on('close', () => file.destroy());
+        file.pipe(res);
+      });
+    },
+  };
+}
+
 // THE DEPLOY'S OWN NAME, stamped where a verifier can read it without
 // parsing minified JavaScript. `scripts/buildTag.mjs` already writes
 // HEAD's sha into src/buildTag.js at prebuild; that constant reaches
@@ -316,5 +388,5 @@ export default defineConfig({
       },
     },
   },
-  plugins: [arena2DevServer(), buildTagMeta(), landingHtml(), studioArtIndex(), firstVisitPinsPlugin(), floraPlaygroundAlias(), noImportedTopLevelAwait(), dffSessionLoggerPlugin()],
+  plugins: [arena2DevServer(), morrowindDevServer(), buildTagMeta(), landingHtml(), studioArtIndex(), firstVisitPinsPlugin(), floraPlaygroundAlias(), noImportedTopLevelAwait(), dffSessionLoggerPlugin()],
 });

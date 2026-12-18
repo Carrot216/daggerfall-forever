@@ -86,6 +86,7 @@ tools/shots/
 tamriel-shots/
 weapon-glow-probe/
 /studio-templates/
+/tmp/
 
 # THE ONE ALLOWED .BSA: MW fixture archive (Port-Doctrine exception)
 !test/fixtures/mw/fixture.bsa

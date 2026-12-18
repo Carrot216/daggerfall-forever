@@ -9,12 +9,14 @@ import { hasDiscoveredLocationId } from '../systems/discovery.js';
 import { playerEntity } from '../characters/playerEntity.js';
 import { rangedDamageSpells } from '../systems/spellcast.js';
 import { saveInfoOf, saveKeysOfCharacter } from '../systems/save/saveSlots.js';
+import { isCampfireKit, isCampingEquipment } from '../systems/survival/items.js';
 
 /** @param {any} host */
 export function createWorldShotProbes(host) {
   const {
     arrows,
     cam,
+    camps,
     exteriorFoes,
     installTownProbes,
     magic,
@@ -25,6 +27,7 @@ export function createWorldShotProbes(host) {
     player,
     playerTicker,
     playerTravelPixel,
+    renderer,
     shotMode,
     townTalk,
     walkMode,
@@ -33,6 +36,27 @@ export function createWorldShotProbes(host) {
   if (shotMode) {
     modes.installShotProbes();
     installTownProbes();
+    window.__playerEntity = playerEntity;
+    window.__startInDungeon = () => modes.startInDungeon({ holdOpen: true });
+    if (renderer) window.__renderer = renderer;
+    if (camps) {
+      window.__camps = {
+        count: () => camps.lights().length,
+        lights: () =>
+          camps.lights().map((l) => ({
+            x: l.x,
+            y: l.y,
+            z: l.z,
+            range: l.range,
+            finite: Number.isFinite(l.x) && Number.isFinite(l.y) && Number.isFinite(l.z) && Number.isFinite(l.range),
+          })),
+        placeFromPack: () => {
+          const list = playerEntity.items ?? [];
+          const it = list.find((x) => x && isCampfireKit(x)) ?? list.find((x) => x && isCampingEquipment(x));
+          return it ? camps.placeItem(it, list) : null;
+        },
+      };
+    }
   }
   if (shotMode) {
     // CASTLE1 probe surface (tools/castleProbe.mjs)

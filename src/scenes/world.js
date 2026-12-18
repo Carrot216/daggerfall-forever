@@ -32696,8 +32696,8 @@ export async function bootWorld(canvas, renderer, params, status) {
     },
   });
   createWorldShotProbes({   // HOST-SPLIT: src/scenes/worldShotProbes.js
-    arrows, cam, exteriorFoes, installTownProbes, magic, mapDict, maps, modes, openTeleportMap, player, playerTicker,
-    playerTravelPixel, shotMode, townTalk, walkMode, worldQuickLoad,
+    arrows, cam, camps, exteriorFoes, installTownProbes, magic, mapDict, maps, modes, openTeleportMap, player, playerTicker,
+    playerTravelPixel, renderer, shotMode, townTalk, walkMode, worldQuickLoad,
     get _spellbook() { return _spellbook; },
     get _travelMap() { return _travelMap; }, set _travelMap(v) { _travelMap = v; },
     get playerSpawned() { return playerSpawned; },

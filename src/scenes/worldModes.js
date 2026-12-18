@@ -12643,6 +12643,21 @@ export function createWorldModes(host) {
       const dir = eyeDir();
       return interiorCtx.collider.raycast(player.eye, dir, 50);
     };
+    window.__dungeonAttack = () => dungeonCtx?.playerClickAttack?.() ?? false;
+    window.__dungeonWeapon = () => {
+      const pw = dungeonCtx?.weaponRig?.()?.playerWeapon;
+      return pw ? JSON.stringify({ sheathed: !!pw.sheathed, weaponName: pw.weapon?.name ?? pw.weapon?.templateIndex ?? null }) : null;
+    };
+    window.__dungeonRefreshWorn = () => dungeonCtx?.weaponRig?.()?.refreshWorn?.() ?? false;
+    window.__setPitch = (p) => { cam.pitch = p; return cam.pitch; };
+    window.__interiorExitDoors = () => (interiorCtx?.doors ?? []).map((d) => ({
+      pos: doorWorldPosition(d).map((v) => +v.toFixed(2)),
+      normal: doorWorldNormal(d).map((v) => +v.toFixed(3)),
+    }));
+    window.__activeCam = () => JSON.stringify({
+      pos: [...cam.pos], yaw: cam.yaw, pitch: cam.pitch,
+      feet: player?.feet ? [...player.feet] : null,
+    });
     window.__mode = () => mode;
   }
 

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,7 @@ export const CLEAN_PROBE_PREFS = Object.freeze({
 export const QUIET_WORLD_PREFS = Object.freeze({
   ...CLEAN_PROBE_PREFS,
   offlineStarfall: 'off',
+  livingPolitical: 0,
   livingUrban: 0,
   livingWilderness: 0,
   livingTravel: 0,
@@ -156,6 +157,31 @@ export function resolveArena2Path() {
   return null;
 }
 
+/** Default local Morrowind Data Files directory for 3D Morrowind probes. */
+export const DEFAULT_MORROWIND_PATH = 'D:\\Steam\\steamapps\\common\\Morrowind\\Data Files';
+
+/** Resolve MORROWIND_PATH from explicit path, env, or default local install. */
+export function resolveMorrowindPath(explicitPath = null) {
+  const candidates = [
+    explicitPath?.trim() || '',
+    process.env.MORROWIND_PATH?.trim() || '',
+    DEFAULT_MORROWIND_PATH,
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
+    try {
+      const names = new Set(readdirSync(dir).map((n) => n.toLowerCase()));
+      if (names.has('morrowind.bsa') && names.has('morrowind.esm')) {
+        if (!process.env.MORROWIND_PATH) process.env.MORROWIND_PATH = dir;
+        return dir;
+      }
+    } catch {
+      /* ignore unreadable candidate */
+    }
+  }
+  return null;
+}
+
 /** Verify that ARENA2_PATH points to an existing local ARENA2 directory. */
 export function requireArena2Path() {
   const arena2Path = resolveArena2Path();
@@ -216,33 +242,49 @@ export async function maybeShot(page, shotsDir, filename) {
   return targetPath;
 }
 
-async function launchBrowserWithWebGL() {
+async function launchBrowserWithWebGL({ headed = false, userDataDir = null, viewport = { width: 1280, height: 800 } } = {}) {
   const swiftArgs = [
     '--use-gl=angle',
     '--use-angle=swiftshader',
     '--enable-unsafe-swiftshader',
     '--autoplay-policy=no-user-gesture-required',
   ];
+  const nativeArgs = ['--autoplay-policy=no-user-gesture-required'];
   const attempts = [
-    { name: 'Chrome (native GPU)', opts: { channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] } },
-    { name: 'Chrome (SwiftShader)', opts: { channel: 'chrome', headless: true, args: swiftArgs } },
-    { name: 'Edge (SwiftShader)', opts: { channel: 'msedge', headless: true, args: swiftArgs } },
-    { name: 'Chromium (SwiftShader)', opts: { headless: true, args: swiftArgs } },
+    { name: 'Chrome (native GPU)', opts: { channel: 'chrome', headless: !headed, args: nativeArgs } },
+    { name: 'Chrome (SwiftShader)', opts: { channel: 'chrome', headless: !headed, args: swiftArgs } },
+    { name: 'Edge (SwiftShader)', opts: { channel: 'msedge', headless: !headed, args: swiftArgs } },
+    { name: 'Chromium (SwiftShader)', opts: { headless: !headed, args: swiftArgs } },
   ];
   for (const attempt of attempts) {
-    let browser;
+    let browser = null;
+    let persistentContext = null;
     try {
-      browser = await chromium.launch(attempt.opts);
-      const ctx = await browser.newContext({ viewport: { width: 640, height: 480 } });
-      const probePage = await ctx.newPage();
-      const glOk = await probePage.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')));
-      await ctx.close();
-      if (glOk) {
-        console.log(`Launched browser: ${attempt.name}`);
-        return browser;
+      if (userDataDir) {
+        mkdirSync(userDataDir, { recursive: true });
+        persistentContext = await chromium.launchPersistentContext(userDataDir, { ...attempt.opts, viewport });
+        const probePage = await persistentContext.newPage();
+        const glOk = await probePage.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')));
+        await probePage.close().catch(() => {});
+        if (glOk) {
+          console.log(`Launched persistent browser: ${attempt.name}`);
+          return { browser: null, persistentContext };
+        }
+        await persistentContext.close();
+      } else {
+        browser = await chromium.launch(attempt.opts);
+        const ctx = await browser.newContext({ viewport: { width: 640, height: 480 } });
+        const probePage = await ctx.newPage();
+        const glOk = await probePage.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')));
+        await ctx.close();
+        if (glOk) {
+          console.log(`Launched browser: ${attempt.name}`);
+          return { browser, persistentContext: null };
+        }
+        await browser.close();
       }
-      await browser.close();
     } catch (err) {
+      if (persistentContext) await persistentContext.close().catch(() => {});
       if (browser) await browser.close().catch(() => {});
       console.log(`Browser probe "${attempt.name}" failed: ${err?.message ?? err}`);
     }
@@ -257,8 +299,12 @@ export async function startLiveSession({
   shotsDir = process.env.SHOTS?.trim() || null,
   baseUrl: explicitBaseUrl = process.env.PLAY_URL?.trim() || null,
   ignoredConsoleErrors = DEFAULT_IGNORED_CONSOLE_ERRORS,
+  headed = false,
+  userDataDir = null,
+  morrowindPath: explicitMorrowindPath = null,
 } = {}) {
   const arena2Path = requireArena2 ? requireArena2Path() : resolveArena2Path();
+  const morrowindPath = explicitMorrowindPath === false ? null : resolveMorrowindPath(explicitMorrowindPath);
   let server = null;
   let baseUrl;
   if (explicitBaseUrl) {
@@ -276,13 +322,15 @@ export async function startLiveSession({
     console.log(`Vite dev server listening on ${baseUrl}`);
   }
 
-  let browser;
+  let browser = null;
+  let persistentContext = null;
   const contexts = new Set();
+  const pages = new Set();
   const pageErrors = [];
   const consoleErrors = [];
 
   try {
-    browser = await launchBrowserWithWebGL();
+    ({ browser, persistentContext } = await launchBrowserWithWebGL({ headed, userDataDir }));
   } catch (err) {
     if (server) await server.close().catch(() => {});
     throw err;
@@ -303,44 +351,62 @@ export async function startLiveSession({
     });
   };
 
+  const prefsInitScript = ({ storageKey, seedKey, merged }) => {
+    try {
+      if (window.sessionStorage.getItem(seedKey)) return;
+      window.sessionStorage.setItem(seedKey, '1');
+      let existing = {};
+      const raw = window.localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') existing = parsed;
+      }
+      window.localStorage.setItem(storageKey, JSON.stringify({ ...existing, ...merged }));
+    } catch {
+      /* non-origin pages (e.g. about:blank) cannot access storage */
+    }
+  };
+
   const openPage = async ({
     viewport = { width: 1280, height: 800 },
     cleanProfile = true,
     quietWorld = false,
     prefs = null,
   } = {}) => {
+    const initArgs = {
+      storageKey: PREFS_STORAGE_KEY,
+      seedKey: '__dff_probe_seeded',
+      merged: buildInitPrefs({ quietWorld, prefs }),
+    };
+    if (persistentContext) {
+      const page = await persistentContext.newPage();
+      pages.add(page);
+      await page.setViewportSize(viewport).catch(() => {});
+      if (cleanProfile || quietWorld || prefs) {
+        await page.addInitScript(prefsInitScript, initArgs);
+      }
+      attachListeners(page);
+      return { context: persistentContext, page };
+    }
     const context = await browser.newContext({ viewport });
     contexts.add(context);
     if (cleanProfile || quietWorld || prefs) {
-      await context.addInitScript(
-        ({ storageKey, seedKey, merged }) => {
-          try {
-            if (window.sessionStorage.getItem(seedKey)) return;
-            window.sessionStorage.setItem(seedKey, '1');
-            let existing = {};
-            const raw = window.localStorage.getItem(storageKey);
-            if (raw) {
-              const parsed = JSON.parse(raw);
-              if (parsed && typeof parsed === 'object') existing = parsed;
-            }
-            window.localStorage.setItem(storageKey, JSON.stringify({ ...existing, ...merged }));
-          } catch {
-            /* non-origin pages (e.g. about:blank) cannot access storage */
-          }
-        },
-        {
-          storageKey: PREFS_STORAGE_KEY,
-          seedKey: '__dff_probe_seeded',
-          merged: buildInitPrefs({ quietWorld, prefs }),
-        },
-      );
+      await context.addInitScript(prefsInitScript, initArgs);
     }
     const page = await context.newPage();
+    pages.add(page);
     attachListeners(page);
     return { context, page };
   };
 
   const close = async () => {
+    if (persistentContext) {
+      for (const page of pages) {
+        await page.close().catch(() => {});
+      }
+      await persistentContext.close().catch(() => {});
+    }
+    pages.clear();
     for (const context of contexts) {
       await context.close().catch(() => {});
     }
@@ -351,10 +417,12 @@ export async function startLiveSession({
 
   const session = {
     arena2Path,
+    morrowindPath,
     baseUrl,
     shotsDir,
     server,
     browser,
+    persistentContext,
     pageErrors,
     consoleErrors,
     openPage,
@@ -1002,4 +1070,48 @@ export async function captureFailureDiag(page, label = 'failure', { shotsDir = n
   };
   console.log(`[FAIL DIAG: ${label}] ${JSON.stringify(diag)}`);
   return diag;
+}
+
+/** Seed Morrowind BSA/ESM files from /morrowind into IndexedDB MW_STORE if not already cached. */
+export async function seedMorrowindInPage(page, { baseFilesOnly = true } = {}) {
+  return page.evaluate(async (onlyBase) => {
+    const {
+      hasStoredMorrowind,
+      storedMorrowindNames,
+      storeMorrowindFiles,
+      registerMorrowindData,
+    } = await import('/src/scenes/dataSource.js');
+    if (await hasStoredMorrowind()) {
+      const names = await storedMorrowindNames();
+      if (names.some((n) => /^morrowind\.esm$/i.test(n))) {
+        await registerMorrowindData();
+        return { seeded: true, cached: true, files: names };
+      }
+    }
+    const idxRes = await fetch('/morrowind/index.json');
+    if (!idxRes.ok) {
+      return { seeded: false, cached: false, files: [], reason: `index.json ${idxRes.status}` };
+    }
+    const idx = await idxRes.json();
+    const candidates = (idx?.files ?? []).filter((f) => {
+      if (!onlyBase) return true;
+      return /^morrowind\.(esm|bsa)$/i.test(f.name);
+    });
+    if (!candidates.some((f) => /^morrowind\.bsa$/i.test(f.name)) || !candidates.some((f) => /^morrowind\.esm$/i.test(f.name))) {
+      return { seeded: false, cached: false, files: [], reason: 'Morrowind.esm or Morrowind.bsa missing' };
+    }
+    const fileObjs = [];
+    for (const entry of candidates) {
+      const resp = await fetch(`/morrowind/${encodeURIComponent(entry.name)}`);
+      if (!resp.ok) {
+        return { seeded: false, cached: false, files: [], reason: `fetch ${entry.name} -> ${resp.status}` };
+      }
+      const blob = await resp.blob();
+      fileObjs.push(new File([blob], entry.name, { type: 'application/octet-stream' }));
+    }
+    await storeMorrowindFiles(fileObjs);
+    await registerMorrowindData();
+    const stored = await storedMorrowindNames();
+    return { seeded: true, cached: false, files: stored };
+  }, baseFilesOnly);
 }

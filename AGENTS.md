@@ -60,8 +60,9 @@ Primary focus: Native desktop clients (Windows, macOS, Linux) prioritizing offli
     - **Before adding or editing any setting or menu row, read the `dff-settings-contract` skill (`.agents/skills/dff-settings-contract/SKILL.md`).**
 13. **TAMRIEL-WIDE REGIONAL PARITY**:
     - All new features, world events, encounters, dungeons, travel mechanics, settlement/tavern/harbour hooks, UI integrations, and modifications MUST immediately maintain full parity between regions inside the Iliac Bay and the rest of Tamriel (all 71 regions), unless explicitly restricted by classic lore/quests.
-14. **LOCAL ARENA2 RESOURCE PATH**:
+14. **LOCAL ARENA2 & MORROWIND RESOURCE PATHS**:
     - The lead's local classic Daggerfall `ARENA2` folder for inspecting binary assets and running live probes (`ARENA2_PATH=...`) is `D:\Games\DFO\DaggerfallGameFiles\arena2`.
+    - The lead's local Morrowind `Data Files` folder for 3D Morrowind probes and asset inspection (`MORROWIND_PATH=...`) is `D:\Steam\steamapps\common\Morrowind\Data Files`.
 15. **PERFORMANCE BUDGET, GUARDRAILS & IMPACT GATE**:
     - Before implementing any requested feature or change that can noticeably affect frame time, stutters (1% low / worst frame), memory/VRAM, or boot/save-load time, evaluate its expected impact and act by tier:
       - `Negligible` (<0.1 ms/frame, zero extra passes/GC/boot cost): proceed without interrupting.
