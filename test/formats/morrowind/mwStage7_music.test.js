@@ -196,6 +196,21 @@ test('Stage 7: streaming mutual exclusion, region modes, Blob URL cleanup & mute
     assert.equal(mwMusicStatus().category, 'special');
     stopMwMusic();
     assert.equal(env.revokedUrls.length >= 2, true);
+
+    // Repeated tickMwMusicFrame while inactive does not reset the fade-out timer
+    setPref('mwMusic', 'everywhere');
+    assert.equal(tickMwMusicFrame({ regionIndex: OTHER_REGION_INDEX, inCombat: false, nowMs: 3000 }), true);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(isMwMusicPlaying(), true);
+
+    setPref('mwMusic', 'off');
+    for (let i = 0; i < 6; i++) {
+      assert.equal(tickMwMusicFrame({ regionIndex: OTHER_REGION_INDEX, inCombat: false, nowMs: 3100 + i * 16 }), false);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    // Wait for fade-out (0.8s) to complete without being reset
+    await new Promise((r) => setTimeout(r, 950));
+    assert.equal(isMwMusicPlaying(), false);
   } finally {
     music.stopBuiltInOnly = origStopBuiltIn;
     music.setMuted(false);

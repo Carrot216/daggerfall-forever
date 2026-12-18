@@ -97,7 +97,12 @@ See [Combat Balance & Difficulty](/balance/) for full formulas, preset tables, a
 | **Player Character (First Person)** | `feat:mw-player-fp` (`mwPlayerFp`) | `2D` | 2-tier selector (`2D` \| `3D`). Switches between classic 2D sprites and 3D Morrowind arms/weapons in 1st person (falls back to `2D` without Morrowind data). |
 | **Player Character (Third Person)** | `feat:mw-player-tp` (`mwPlayerTp`) | `2D` | 2-tier selector (`2D` \| `3D`). Switches between your Profile 2D look and 3D Morrowind body in 3rd person (falls back to your 2D look without Morrowind data). |
 | **Inventory Player Figure** | `feat:mw-inventory-body` (`mwInventoryBody`) | `Follow Third Person` | 3-tier selector (`Follow Third Person` \| `Always 3D` \| `Always Paperdoll`). Independently controls the inventory paperdoll vs. 3D model. |
-| **Morrowind Item Icons** | `feat:mw-item-icons` (`mwItemIcons`) | `Off` | Renders inventory and quickslot items as 3D Morrowind ground meshes instead of 2D sprites. |
+| **Morrowind Item Icons** | `feat:mw-item-icons` (`mwItemIcons`) | `Off` | 4-tier selector (`Off` \| `3D Gear` \| `3D All` \| `2D Painted`). Renders inventory and quickslot items as classic sprites, 3D Morrowind gear meshes, 3D meshes for all mapped items, or Morrowind's painted 2D icons. |
+| **Morrowind Artifact Models** | `feat:mw-artifact-models` (`mwArtifactModels`) | `On` | Uses unique Morrowind 3D models and icons for 44 iconic Elder Scrolls artifacts in hands, on body, in inventory, and on wall mounts. |
+| **Morrowind 3D Props** | `feat:mw-props-3d` (`mwProps3d`) | `Near (32)` | 3-tier selector (`Off` \| `Near (32)` \| `Full (64)`). Renders nearby barrels, sacks, baskets, urns, lanterns, and skulls as static 3D meshes without altering collisions or loot. |
+| **Morrowind Library** | `feat:mw-books` (`mwBooks`) | `All Tamriel` | 3-tier selector (`Off` \| `Morrowind Only` \| `All Tamriel`). Adds 300+ illustrated Morrowind lore & skill books to bookstores, bookshelves, and loot. |
+| **Morrowind Regional Gear Sets** | `feat:mw-gear-sets` (`mwGearSets`) | `Regional` | 3-tier selector (`Off` \| `Regional` \| `All Tamriel`). Adds 16 regional Morrowind, Imperial, and Nordic armor styles and 6 weapon families to shops, guards, NPCs, and enemies. |
+| **Morrowind Spell Bolt Lights** | `feat:mw-spell-lights` (`mwSpellLights`) | `On` | Flying spell bolts cast colored dynamic light onto nearby walls and floors (up to 4 nearest bolts). |
 | **Morrowind Foes** | `feat:mw-foe-bodies` (`mwFoeBodies`) | `Off` | 3-tier selector (`Off` \| `Near` [up to 24] \| `All` [up to 48]). Enables Morrowind 3D bodies for monsters/hostiles independently of peaceful townsfolk (`mw-npc-bodies`). |
 
 ---
@@ -138,7 +143,21 @@ See [Combat Balance & Difficulty](/balance/) for full formulas, preset tables, a
 | **Status bars display** | `port:hudVitalsMode` (`hudVitalsMode`) | `Percentage` | 3-tier selector (`Percentage` \| `Current / Max` \| `Combo`) for Health, Magicka, and Fatigue on the enhanced HUD. |
 | **HUD Clock** | `feat:dff-hud-clock` (`dffHudClock`) | `On` | Shows a compact in-game time readout with a day/night icon on the HUD, full Tamriel date tooltip on free-cursor hover, and drag repositioning in HUD Layout (`Alt+U`). |
 | **Enemy Effect Icons** | `feat:dff-foe-effect-icons` (`dffFoeEffectIcons`) | `On` | Shows active spell, bleed, poison, stagger, and boss status icons with hover tooltips beneath the target enemy health bar. |
+| **Hotbar bars** | `feat:dff-hotbar-bars` (`hotbarBars`) | `2 bars` | 4-tier selector (`1 bar` \| `2 bars` \| `3 bars` \| `4 bars`). Controls how many 10-slot hotbars are available (switch with `CapsLock` or `-` / `=`). |
+| **Multi-hotbar layout** | `feat:dff-hotbar-layout` (`hotbarLayout`) | `2 rows stacked` | 2-tier selector (`2 rows stacked` \| `1 row (paged)`). Shows two hotbars stacked above vitals or one active bar with page tabs. |
+| **Second hotbar modifier** | `feat:dff-hotbar-chord` (`hotbarChord`) | `Alt + 1..0` | 2-tier selector (`Alt + 1..0` \| `Shift + 1..0`). Modifier held with `1..0` to trigger the second hotbar directly without switching bars. |
 | **Renown bar** | `port:showRenownBar` (`showRenownBar`) | `Off` | Shows or hides the Renown level and progress bar beneath the HUD vitals. |
+
+---
+
+## Audio › With Morrowind audio
+
+| Setting | Key / Pref | Default | Effect |
+| :--- | :--- | :---: | :--- |
+| **Morrowind Music** | `feat:mw-music` (`mwMusic`) | `Everywhere` | 3-tier selector (`Off` \| `Morrowind` \| `Everywhere`). Streams the Morrowind soundtrack for exploration, combat, and special moments. |
+| **Morrowind Creature Sounds** | `feat:mw-creature-sounds` (`mwCreatureSounds`) | `On` | Replaces matching monster roars, growls, and attack sounds with Morrowind creature audio. |
+| **Morrowind Spell & UI SFX** | `feat:mw-sfx` (`mwSfx`) | `On` | Replaces spell casts, impacts, book, gold, door, and item sounds with Morrowind sound effects. |
+| **Morrowind NPC & Combat Voices** | `feat:mw-voices` (`mwVoices`) | `On` | Replaces enemy combat cries and adds racial NPC greetings and Ordinator voices. |
 
 ---
 

@@ -53,6 +53,7 @@ let _combatState = { mode: 'explore', lastCombatAt: -Infinity };
 let _lastRegionIndex = null;
 let _fadeLevel = 0;
 let _fadeTimer = null;
+let _fadingOut = false;
 let _pendingGesture = false;
 let _gestureHooked = false;
 let _playSeq = 0;
@@ -85,6 +86,7 @@ function applyVolume() {
 
 function releaseElement() {
   clearFadeTimer();
+  _fadingOut = false;
   const el = _el;
   const url = _blobUrl;
   _el = null;
@@ -373,11 +375,13 @@ export function resyncMwMusicGain() {
 
 export function fadeOutMwMusic(seconds = MW_MUSIC_FADE_OUT_S) {
   if (!_el && !_currentTrack) return;
+  if (_fadingOut) return;
   _playSeq++;
   _isSpecialPlaying = false;
   _currentTrack = null;
   _currentCategory = null;
   if (!_el) return;
+  _fadingOut = true;
   startFade(0, seconds, () => {
     releaseElement();
   });

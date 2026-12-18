@@ -323,7 +323,19 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
     },
 
     draw(eye) {
-      if (_destroyed || !renderer || !placements.length || !hasData()) return 0;
+      if (_destroyed || !renderer || !placements.length) return 0;
+      if (!hasData()) {
+        if (_activeDraw.length > 0) {
+          for (let i = 0; i < _activeDraw.length; i++) {
+            const p = _activeDraw[i];
+            p.active = false;
+            if (p.batch) p.batch.castOnly = false;
+          }
+          _activeDraw.length = 0;
+          _selValid = false;
+        }
+        return 0;
+      }
       _globalFrameStamp++;
       _lastActiveLayer = layer;
       const budget = getBudget();

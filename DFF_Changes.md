@@ -267,7 +267,7 @@
 
 ---
 
-## 23. Morrowind Assets Expansion — Lazy Media, 44 Artifact Models, Magic, Full Item Icons, Library, Regional Gear, Audio, Soundtrack & 3D Props (Stages 0–8)
+## 24. Morrowind Assets Expansion — Lazy Media, 44 Artifact Models, Magic, Full Item Icons, Library, Regional Gear, Audio, Soundtrack & 3D Props (Stages 0–8)
 - **Essence & Intent:** Prepare the Morrowind asset pipeline for large loose audio/music folders without boot stalls or RAM bloat, generalize `.tga → .dds` icon/bookart path resolution, give 44 iconic Elder Scrolls artifacts their authentic Morrowind/Tribunal/Bloodmoon 3D models and icons, upgrade magic visuals with dynamic colored bolt lights and opt-in spell icons, expand inventory/quickslot icons across all non-equipment item classes plus Morrowind's original painted 2D icons, and bring 300+ Morrowind lore books with `bookart/` illustrations into the game.
 - **What Changed:**
   - **Lazy Loose Media Foundation (`dataSource.js`, `mwTexture.js`, `enhancedMenu.js`):** Batched IndexedDB writes (`64` files/tx with progress), excluded loose `sound/` and `music/` (`.wav`, `.mp3`, `.ogg`) from eager RAM loading and per-file startup size reads while preserving fingerprint detection, added `listMorrowindMedia` / `loadMorrowindMediaBlob` / `morrowindMediaCounts` and `Audio` readout on `card:morrowind`, and generalized `correctIconPath` (with `b_` big-icon preference) & `correctBookArtPath` in `mwTexture.js`.
@@ -283,7 +283,7 @@
 
 ---
 
-## 24. Enemy Effect Icons, Tactical Pause, Unit Inspect & Progressive Bestiary
+## 25. Enemy Effect Icons, Tactical Pause, Unit Inspect & Progressive Bestiary
 - **Essence & Intent:** Let players inspect live buffs, debuffs, statuses, and boss affixes directly on enemy units, pause combat tactically with a free cursor to hover tooltips and pick 3D targets, and discover Tamriel's ~140 creature species through progressive field research rather than opaque stat sheets (with an optional `Full Data` mode).
 - **What Changed:**
   - **Enemy Effect Icons (`feat:dff-foe-effect-icons`, ON by default):** Displays active spell bundles, bleed, poison, disease, stagger, pacification, boss wrathful state, and avatar Aegis beneath `.hud-foe` alongside hoverable boss trait badges and third-person tooltips (`statusTips.js`).
@@ -293,7 +293,7 @@
 
 ---
 
-## 25. Parley & Tongues — Pacified Interactions & Companion Recruiting (Stages 1–3 Complete)
+## 26. Parley & Tongues — Pacified Interactions & Companion Recruiting (Stages 1–3 Complete)
 - **Essence & Intent:** Transform classic language skills and Personality into a full, save-safe roleplay pillar across all 4 scene hosts — supporting active talk-down on `Interact` (safe with Modern Mouse Combat), rich species-specific parley options, and optional companion recruiting without altering vanilla `formulas.js` or `COMPANION_SLOTS`.
 - **What Changed:**
   - **Active Pacify & Ephemeral Parley (`parleyCore.js`):** Pressing `Interact` in `Grab`/`Talk` within `10m` performs an instant non-blocking talk-down attempt (capped at `3` / `1` / `Off`, `3.5s` cooldown), factoring sheathed weapon, `Comprehend Languages`, Bestiary Tier 4, wounded intelligent foes, Bosmer Green Pact, and Lich affinity. Optional `Spriggan` extension calms land beasts (`feat:dff-parley-beasts`). Quest foes, bosses, elites, arena fighters, guards, and special actors are strictly excluded.
@@ -304,7 +304,7 @@
 
 ---
 
-## 26. Skill Books (Scholarly Study — All 35 Classic + 5 CSF Skills)
+## 27. Skill Books (Scholarly Study — All 35 Classic + 5 CSF Skills)
 - **Essence & Intent:** Reward reading and book hunting across Tamriel with anti-hoarding, lore-authentic skill progression across all 35 classic skills and 5 built-in CSF skills (`Conjuration`, `Light/Medium/Heavy Armor`, `Chronomancy`) while preserving `Master Skills (100–200)` real-use rules and existing book/bookshelf invariants.
 - **What Changed:**
   - **Hybrid Progression (`skillBooks.js`, `skillBooksData.js`, `skillBookRate.js`):** Each skill has 3 tiers (**Tier I Primer** up to `45`, **Tier II Treatise** up to `75`, **Tier III Master Codex** up to `95`), combining classic/port books with 76 compact UTF-8 manuals (`430..505`). Studying a unique book once grants practical insight (or direct points for the 9 Languages) plus a permanent learning-speed bonus (`+5%/book` below `100`, `+2%/book` overcap `100–200`, `+15%/book` for Languages) that carries excess insight across rests (`pendingBookInsight`).
@@ -314,7 +314,7 @@
 
 ---
 
-## 27. Effect-Based Alchemy, Timed Weapon Poisons & Mod Alchemy API
+## 28. Effect-Based Alchemy, Timed Weapon Poisons & Mod Alchemy API
 - **Essence & Intent:** Upgrade alchemy into a Skyrim-style effect discovery and mixing loop (`feat:skyrim-alchemy`, ON by default under `DFF › Alchemy`) with timed weapon poisons, Dual Wield support, and full Mod API v2 extensibility, while preserving all 20 classic recipes, `Elixir of Unlife`, and online `POTION-DOOR`.
 - **What Changed:**
   - **78 Reagents × 4 Discoverable Effects & Dual Progression (`builtinAlchemy.js`, `alchemyEffects.js`, `alchemyIngredients.js`, `alchemyStore.js`, `alchemyEngine.js`):** Every classic ingredient (`0..77`) has 4 lore-aligned effects from 35 always-on core `effects.js` entries (independent of `dffExpandedSpells`). Supports `feat:alchemy-progression` (`Alchemy Skill (CSF)` default `dff:alchemy` or `Professions (Herbalism + Provisioning)` split where `Herbalism` governs `Inspect` depth, up to `25%` reagent conservation, and `+0..20%` purity bonus while `Provisioning` governs brewing), quadratic potency scaling (`0.65x → 3.50x`), `+25%` triple-reagent concentration bonus, progressive `Potent` chance (`0% → 28%` + station/Distiller/Herbalism), dynamic `chanceBase` scaling on Paralyze/Silence/Spell Absorption, recipe-scroll study (`learnFromRecipeScroll`), `Purity` side-effect filtering at rank `75+`, and anti-exploit pricing (`<= 650g`).
@@ -325,7 +325,7 @@
 
 ---
 
-## 28. Comprehensive UI & HUD QoL Overhaul
+## 29. Comprehensive UI & HUD QoL Overhaul
 - **Essence & Intent:** Eliminate everyday friction across inventory, shops, alchemy, journal/quests, hotbar, and the gameplay HUD with zero-bloat, spoiler-safe, signature-guarded improvements.
 - **What Changed:**
   - **Spoiler-Safe Pack Search, Mini-Dropdowns & Multi-Mode Sort (`itemSearch.js`, `packSort.js`, `enhancedInventory.js`):** Added live cross-tab search across all 9 inventory pages (matching visible names, revealed materials, rarity, identified magic powers, alchemy effects/coatings, and `quest`/`junk`/`locked`/`broken`/`unidentified` tags with strict anti-spoiler guards for unidentified items), Rarity and Material mini-dropdowns, in-place `virtualRows` refill with focus/caret preservation, and a 6-mode sort selector (`Default`, `Value`, `Weight`, `Gold/kg`, `Condition`, `Name`) keeping quest items first and quickslots stable.
@@ -338,7 +338,7 @@
 
 ---
 
-## 29. Native Modding API v2.x (Binary Files, Animation SDK, Mod Panels, Dialogue & Local Audio Services) + Native 3P Swimming
+## 30. Native Modding API v2.x (Binary Files, Animation SDK, Mod Panels, Dialogue & Local Audio Services) + Native 3P Swimming
 - **Essence & Intent:** Replace brittle bundle-scraping and DOM-injection workarounds with stable, sandboxed Mod API v2.x primitives for `.kf` animations, binary mod assets, custom Mod Manager panels, NPC dialogue events, ephemeral voice playback, and strictly `127.0.0.1` local services, while enabling native 3rd-person swimming animations in core Daggerfall Forever.
 - **What Changed:**
   - **Hardened Binary & File Listing (`api.files.readBytes`, `api.files.list`):** Added symlink-safe `realpathSync` containment and prefix-collision protection in `modsStorage.cjs`, `16 MB` per-file cap, and sandboxed binary/list access in `modRegistry.js` and `modPluginApi.js`.

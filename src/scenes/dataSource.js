@@ -408,8 +408,7 @@ async function assetNames(store) {
 /** The stored value for one asset - an ArrayBuffer or, for a Morrowind
  *  file since MW-LOAD, a Blob - or null. */
 let _sizingMw = false;
-async function assetValue(store, fileName) {
-  if (_sizingMw && store === MW_STORE && isMwLazyMediaKey(fileName)) return { size: 0 };
+async function assetValueRaw(store, fileName) {
   const d = await getDb();
   return new Promise((res, rej) => {
     const tx = d.transaction(store, 'readonly');
@@ -418,13 +417,17 @@ async function assetValue(store, fileName) {
     req.onerror = () => rej(req.error);
   });
 }
+async function assetValue(store, fileName) {
+  if (_sizingMw && store === MW_STORE && isMwLazyMediaKey(fileName)) return { size: 0 };
+  return assetValueRaw(store, fileName);
+}
 const isBlob = (v) => typeof Blob !== 'undefined' && v instanceof Blob;
 /** A File from a picker is a Blob already; anything else is wrapped. */
 const blobOf = (f) => (isBlob(f) ? f : new Blob([f]));
 
 /** Bytes for one stored asset, or null - a Blob read whole. */
 async function assetBytes(store, fileName) {
-  const stored = await assetValue(store, fileName);
+  const stored = await assetValueRaw(store, fileName);
   if (!stored) return null;
   return new Uint8Array(isBlob(stored) ? await stored.arrayBuffer() : stored);
 }
@@ -434,7 +437,7 @@ async function assetBytes(store, fileName) {
  *  once - and REWRITTEN as a Blob behind the read, so the next boot
  *  opens it by range like a fresh attach. */
 async function assetBlob(store, fileName) {
-  const stored = await assetValue(store, fileName);
+  const stored = await assetValueRaw(store, fileName);
   if (!stored) return null;
   if (isBlob(stored)) return stored;
   const blob = new Blob([stored]);
@@ -1070,10 +1073,15 @@ export async function countMorrowindArchives() {
 export async function registerMorrowindData() {
   const names = await storedMorrowindNames();
   const next = archiveCount(names);
+  let measuredPrint;
   _sizingMw = true;
-  const sizes = await storedMorrowindSizes(names);
-  const print = mwFingerprint(names, sizes);
-  _sizingMw = false;
+  try {
+    const sizes = await storedMorrowindSizes(names);
+    const print = mwFingerprint(names, sizes);
+    measuredPrint = print;
+  } finally {
+    _sizingMw = false;
+  }
   // MW-D9g: `_mwFingerprint` STARTS AT null, MEANING "NOT COUNTED YET",
   // AND LEARNING A SET IS NOT A CHANGE.
   //
@@ -1096,11 +1104,11 @@ export async function registerMorrowindData() {
   // against the counted NAMES (or the fpArm swap caches would keep
   // answering for the set the count saw - MWFIX's bug by a new road).
   const changed = _mwFingerprint !== null
-    ? print !== _mwFingerprint
+    ? measuredPrint !== _mwFingerprint
     : (_mwCountedNames !== null && [...names].sort().join('\n') !== _mwCountedNames);
   if (changed) { _mwGeneration++; _mwArchiveCache = null; _mwFileCache = null; _mwRecordsCache = null; }   // IG2: a new attach drops the swap caches; MW-LOAD: and the record memo
   if (changed) _mwMediaIndexCache = null;
-  _mwFingerprint = print;
+  _mwFingerprint = measuredPrint;
   _mwMediaCounts = mediaCountsOf(names);
   _mwCount = next;
   if (next > 0 || _mwMediaCounts.sounds > 0) {

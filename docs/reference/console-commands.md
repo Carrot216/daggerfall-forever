@@ -253,9 +253,14 @@ This is the complete reference for all console commands currently implemented in
   * `md_enter <typeId>` - Spawns (if needed) and enters an underground mini-location directly.
   * `md_export <typeId>` - Exports a mini-location blueprint as a Blueprint v1 JSON string.
   * `md_import <json>` - Validates and registers an external Blueprint v1 JSON mini-location at runtime.
-* **Player View, Foe Bodies & Lycanthropy QA Helpers:**
+* **Player View, Foe Bodies, Morrowind Assets & Lycanthropy QA Helpers:**
   * `player_view` (`pview`): `player_view [status | fp <2d|3d> | tp <2d|3d> | <2d|3d> <2d|3d> | inv <follow|3d|paperdoll> | look <skins|layered|paperdoll> | toggle]` - Inspects or toggles independent 2D/3D First-Person/Third-Person rendering, inventory figure mode, Profile 2D look, and camera perspective.
   * `foe_bodies` (`fview`, `mwfoes`): `foe_bodies [status | 2d | 3d | off | near | all | toggle]` - Inspects or toggles Morrowind 3D foe bodies (`mwFoeBodies`).
+  * `mwbook`: `mwbook <status|search|give>` - Inspects Morrowind Library index status, searches indexed Morrowind books, or grants a Morrowind book item.
+  * `mwgear`: `mwgear <status|list|set|give|weapon>` - Inspects regional Morrowind armor/weapon sets, lists styles, or grants styled sets/pieces/weapons.
+  * `mwaudio`: `mwaudio <status|warm|test <creature|spell|voice> [arg]>` - Inspects Morrowind audio cache/counts, pre-warms index, or tests creature/SFX/voice playback.
+  * `mwmusic`: `mwmusic <status|next|explore|battle|special [kind]|stop>` - Inspects or controls Morrowind soundtrack streaming.
+  * `mwprops`: `mwprops <status|off|near|full|preview|clear>` - Inspects Morrowind 3D props status, switches mode, or spawns/clears preview props.
   * `lycan` (`werewolf`, `wereboar`): `lycan [status | werewolf | wereboar | morph | unmorph | cure]` - Applies/switches lycanthropy, transforms/reverts, or cures the curse for rendering and combat checks.
 * **Graphics & Diagnostics:**
   * `gfx` (`visuals`): `gfx [status | ao [on|off] | char [on|off] | plshadow [off|medium|high] | surface [on|off] | filmic [on|off] | bloom [on|off] | suncontact [on|off] | fxaa [on|off] | cas [on|off] | fog [full|sun|off] | caustics [on|off] | foliage [on|off] | all <on|off>]` - Toggles Stage 1–4 visual upgrades live.

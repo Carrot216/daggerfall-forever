@@ -1507,9 +1507,11 @@ export function fpWeaponKey(item, hasAmmo, { artifactModels = artifactModelsEnab
   // (lycanthropy.js WERECLAWS_ITEM, material 0) - to a Morrowind arm that is hand-to-hand, the bare fist - and keyed
   // as "Iron" they were a weapon swap on every transformation (the equip replayed on a body about to be replaced).
   const hand = item && (item.werecreatureClaws || isHandWraps(item)) ? null : item;   // HAND-WRAPS: the empty hand too - only a glow on the fists
-  const base = `${dfWeaponToMw(hand, WEAPONS)}:${hand ? mwWeaponMaterial(hand) : ''}:${hasAmmo ? 1 : 0}:${dfWeaponShape(hand, WEAPONS) ?? ''}:${hand?.mwStyle ?? ''}`;
-  const artSuffix = artifactModels && hand ? mwArtifactKeyOf(hand) : null;
-  return artSuffix ? `${base}:${artSuffix}` : base;
+  const base = `${dfWeaponToMw(hand, WEAPONS)}:${hand ? mwWeaponMaterial(hand) : ''}:${hasAmmo ? 1 : 0}:${dfWeaponShape(hand, WEAPONS) ?? ''}`;
+  const styleSuffix = hand?.mwStyle ? `:${hand.mwStyle}` : '';
+  const artKey = artifactModels && hand ? mwArtifactKeyOf(hand) : null;
+  const artSuffix = artKey ? `:${artKey}` : '';
+  return `${base}${styleSuffix}${artSuffix}`;
 }
 /** HAND-WRAPS: the key of the empty hand - what the arm holds with the Hand Wraps on, or nothing. */
 const EMPTY_HAND_KEY = fpWeaponKey(null, false);
