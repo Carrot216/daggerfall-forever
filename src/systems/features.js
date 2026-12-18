@@ -2290,6 +2290,56 @@ export const FEATURES = Object.freeze([
         Object.freeze({ store: 'prefs', key: 'hotbarShape', initial: 'square', online: 'player' })]),   // DIAMOND-HB: ui/enhanced/enhancedHotbar.js HOTBAR_SHAPE_PREF
     }),
   }),
+  Object.freeze({
+    id: 'dff-hotbar-bars',
+    group: 'interface',
+    get title() { return t('features.dffHotbarBars.title', 'Hotbar bars'); },
+    get note() { return t('features.dffHotbarBars.note', 'How many 10-slot hotbars are available (1 to 4). Switch the active bar with CapsLock or - / =, or click any visible bar in Tactical Pause.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs', key: 'hotbarBars', initial: 2, online: 'player',
+      tiers: Object.freeze([
+        tier(1, () => t('features.dffHotbarBars.b1', '1 bar')),
+        tier(2, () => t('features.dffHotbarBars.b2', '2 bars')),
+        tier(3, () => t('features.dffHotbarBars.b3', '3 bars')),
+        tier(4, () => t('features.dffHotbarBars.b4', '4 bars')),
+      ]),
+    }),
+  }),
+  Object.freeze({
+    id: 'dff-hotbar-layout',
+    group: 'interface',
+    get title() { return t('features.dffHotbarLayout.title', 'Multi-hotbar layout'); },
+    get note() { return t('features.dffHotbarLayout.note', 'Show two hotbars stacked above your vitals at once, or show only the active bar with page tabs.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs', key: 'hotbarLayout', initial: 'stacked', online: 'player',
+      tiers: Object.freeze([
+        tier('stacked', () => t('features.dffHotbarLayout.stacked', '2 rows stacked')),
+        tier('paged', () => t('features.dffHotbarLayout.paged', '1 row (paged)')),
+      ]),
+    }),
+  }),
+  Object.freeze({
+    id: 'dff-hotbar-chord',
+    group: 'interface',
+    get title() { return t('features.dffHotbarChord.title', 'Second hotbar modifier'); },
+    get note() { return t('features.dffHotbarChord.note', 'Hold this modifier with keys 1 to 0 to trigger the second hotbar directly without switching bars. Alt + 1..0 suppresses the mode wheel.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs', key: 'hotbarChord', initial: 'alt', online: 'player',
+      tiers: Object.freeze([
+        tier('alt', () => t('features.dffHotbarChord.alt', 'Alt + 1..0')),
+        tier('shift', () => t('features.dffHotbarChord.shift', 'Shift + 1..0')),
+        tier('ctrl', () => t('features.dffHotbarChord.ctrl', 'Ctrl + 1..0')),
+        tier('custom', () => t('features.dffHotbarChord.custom', 'Custom key (Controls)')),
+        tier('off', () => t('features.dffHotbarChord.off', 'Off (switch / click only)')),
+      ]),
+    }),
+  }),
   // LOAD1 (2026-10-05, Mac: "add loading screens where needed for the game in an enhanced UI type fashion, maybe make
   // it where people can also use screenshots for the loading screen and a way to access them in the menu"): THE
   // LOADING SCREEN (ui/loadingScreen.js) - the place, the step and a running bar over one of the player's own

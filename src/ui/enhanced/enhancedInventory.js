@@ -82,7 +82,7 @@ import { isQuickConsumable, canSwapTo, quickslotOf, assignQuickslot, clearQuicks
 // owns, and the click path beside it. The bar is up under this window
 // only while the player has chosen it over the diamond.
 import { setHotbarDropMode, hotbarSlotNode, hotbarTakesItem, hotbarDropItem, hotbarMode, toggleHotbarItem, hotbarKeyOf, setHotbarDragging,
-  hotbarShownSlotOf, setHotbarPick } from './enhancedHotbar.js';   // DIAMOND-HB: the slot among the ones shown; point and press
+  hotbarShownSlotOf, setHotbarPick, hotbarTargetOfNode } from './enhancedHotbar.js';   // DIAMOND-HB: the slot among the ones shown; point and press
 import { registerQuickAct } from '../plus/plusPad.js';   // PADPLUS5: the pad's X on a row
 import { EQUIP_SLOTS } from '../../characters/paperdoll/paperdoll.js';
 import { dfWornEquipment } from '../../formats/morrowind/mwItemMap.js';   // PX25
@@ -1163,14 +1163,17 @@ function dragTo(x, y) {
 function hotbarIntent(item, over) {
   const hot = hotbarSlotNode(over);
   if (hot) {
-    const n = Number(hot.dataset.slot);
-    return hotbarTakesItem(item) ? { kind: 'hotbar', label: `Hotbar ${n + 1}`, slot: n } : { kind: 'nope', label: null };
+    const tgt = hotbarTargetOfNode(hot);
+    const n = tgt ? tgt.slot : Number(hot.dataset.slot);
+    const page = tgt ? tgt.page : 0;
+    const label = page > 0 ? `Bar ${page + 1} · ${n + 1}` : `Hotbar ${n + 1}`;
+    return hotbarTakesItem(item) ? { kind: 'hotbar', label, slot: n, page } : { kind: 'nope', label: null };
   }
   return over?.closest?.('.hb') ? { kind: 'none', label: '' } : null;
 }
 /** HB1: a release on a hotbar slot - the KIND goes on the bar and the
  *  item stays where it was; the repaint puts the key chip on its row. */
-function slotOnHotbar(item, slot) { hotbarDropItem(slot, item); render(); }
+function slotOnHotbar(item, slot, page) { hotbarDropItem(slot, item, page); render(); }
 /** THE ONE DOOR OUT. `commit` false is an abort - a cancel, a lost
  *  capture, Escape, the pane going away; nothing moves and nothing is
  *  said. */
@@ -1217,7 +1220,7 @@ function dragStop(commit) {
   // set INV1 wrote is still three.
   else if (want?.kind === 'offbody') dropOnBody(d.item);
   else if (want?.kind === 'reorder') reorderPack(d.item, want.item);
-  else if (want?.kind === 'hotbar') slotOnHotbar(d.item, want.slot);   // HB1: the kind on the bar, the item where it was
+  else if (want?.kind === 'hotbar') slotOnHotbar(d.item, want.slot, want.page);   // HB1: the kind on the bar, the item where it was
   else if (want?.kind === 'stow') stow(d.item);
 }
 /** AUDIT INV2 A1: A FINGER THAT MEANT TO SCROLL MUST NOT DROP THE ITEM.

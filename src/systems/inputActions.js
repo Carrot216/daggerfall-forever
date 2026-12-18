@@ -227,6 +227,8 @@ export const ACTIONS = Object.freeze([
   'BlockParry',
   // TACTICAL-PAUSE & UNIT-INSPECT: toggle tactical pause (unlock cursor, read tooltips, pick 3D units) & inspect target/Bestiary
   'TacticalPause', 'InspectTarget',
+  // MULTI-HB: switch active hotbar, cycle pages, and optional held modifier for secondary bar
+  'HotbarFlip', 'HotbarPrev', 'HotbarNext', 'HotbarModifier',
 ]);
 
 /** AUDIT SOC D3: THE PORT'S OWN ROWS, NAMED SO THE CLASSIC WINDOWS CAN YIELD THEM.
@@ -246,7 +248,8 @@ export const PORT_ACTIONS = Object.freeze(['SocialInteract', 'QuickUse1', 'Quick
   'BoatTimeScaleUp', 'BoatTimeScaleDown', 'BoatTimeScaleReset', 'TravelView', 'WalkMode', 'TogglePerspective', 'ActChoice', 'BoatSailUp', 'BoatSailDown', 'Professions',
   'LegacyFamily', 'ModeWheel', 'WeaponTechnique', 'Spyglass', 'SaddlePanel', 'ShipHold', 'ShotCycle', 'PartyPing', 'Decorate', 'SignatureTechnique', 'PvpFlag', 'HoldFreeMouse',
   'UndeadNexus', 'UndeadFollow', 'UndeadGuard', 'UndeadAttack', 'UndeadFeignDeath', 'UndeadRecall', 'UndeadDismiss', 'UndeadDetonate', 'BlockParry',
-  'TacticalPause', 'InspectTarget']);   // HOLD-FREE-MOUSE   // PARTY-PING: the party's ping   // the decorator, unbound   // SHOT-KINDS: the guns' load   // CARGO-ANYWHERE: the ship's hold   // SPYGLASS: the captain's glass   // TECH1: the weapon's technique   // LEGACY1: Project Legacy's family tree; MODE-WHEEL: the mode wheel   // KB1; TV1; PADWALK; VIEW-TOGGLE; PROF1   // QUICK-LOOT B4: the plaque's two, drawn in the enhanced pane under their own heading - the classic windows cannot draw them at all
+  'TacticalPause', 'InspectTarget',
+  'HotbarFlip', 'HotbarPrev', 'HotbarNext', 'HotbarModifier']);   // HOLD-FREE-MOUSE   // PARTY-PING: the party's ping   // the decorator, unbound   // SHOT-KINDS: the guns' load   // CARGO-ANYWHERE: the ship's hold   // SPYGLASS: the captain's glass   // TECH1: the weapon's technique   // LEGACY1: Project Legacy's family tree; MODE-WHEEL: the mode wheel   // KB1; TV1; PADWALK; VIEW-TOGGLE; PROF1   // QUICK-LOOT B4: the plaque's two, drawn in the enhanced pane under their own heading - the classic windows cannot draw them at all
 
 const ACTION_SET = new Set(ACTIONS);
 
@@ -434,8 +437,10 @@ export const DEFAULT_BINDINGS = Object.freeze([
   // DFU binds AutoRun to Mouse2 (InputManager.cs:995); AutoRun stays on F3.
   ['Mouse2', 'BlockParry'],
   ['F3', 'AutoRun'],
-  // PVP-KEY: the key the flag always had. A file that already spends Caps Lock keeps it, and the flag waits for a key.
-  ['CapsLock', 'PvpFlag'],
+  // MULTI-HB: CapsLock switches active hotbar offline (PvpFlag stays rebindable); Minus/Equal step pages.
+  ['CapsLock', 'HotbarFlip'],
+  ['Minus', 'HotbarPrev'],
+  ['Equal', 'HotbarNext'],
   ['Slash', 'TravelView'],
   // UNDEAD-COMMANDS: Numpad tactical keypad layout (Numpad 7: Recall, 8: Attack, 9: Feign Death/Ambush, 6: Nexus Modal)
   ['Numpad6', 'UndeadNexus'],
@@ -608,6 +613,10 @@ export const ACTION_GROUPS = Object.freeze([
     ['QuickOffHand', 'Off hand: light, douse or swap / hotbar slot 4'], ['QuickSwap', 'Swap weapon'],
     ['Hotbar5', 'Hotbar slot 5'], ['Hotbar6', 'Hotbar slot 6'], ['Hotbar7', 'Hotbar slot 7'], ['Hotbar8', 'Hotbar slot 8'],
     ['Hotbar9', 'Hotbar slot 9'], ['Hotbar10', 'Hotbar slot 10'],
+    ['HotbarFlip', t('input.action.hotbarFlip', 'Switch active hotbar')],
+    ['HotbarPrev', t('input.action.hotbarPrev', 'Previous hotbar page')],
+    ['HotbarNext', t('input.action.hotbarNext', 'Next hotbar page')],
+    ['HotbarModifier', t('input.action.hotbarModifier', 'Second hotbar modifier (hold + 1..0)')],
   ]),
   g('Mouse', [
     ['ActivateCursor', 'Free the mouse'], ['FreeMouse', 'Free the mouse (press again to look)'],
@@ -1220,6 +1229,16 @@ export function adoptBlockParryKey(store) {
   return true;
 }
 
+/** Migrate stock CapsLock (PvpFlag) onto HotbarFlip once offline unless the player unbound HotbarFlip or rebound CapsLock elsewhere. */
+export function adoptHotbarFlipKey(store) {
+  if (FORK_FLAGS.ENABLE_ONLINE_PLAY) return false;
+  if (getBinding(store, 'HotbarFlip', true) != null || store.removedPrimary.has('HotbarFlip')) return false;
+  if (store.primary.get('CapsLock') !== 'PvpFlag') return false;
+  clearBinding(store, 'PvpFlag', true);
+  setBinding(store, 'CapsLock', 'HotbarFlip', true);
+  return true;
+}
+
 /** SaveKeyBinds' KeyBindData_v1 (:871-930), minus the axis/joystick
  *  blocks the port has no engine for. Unknown actions seen at load
  *  are appended back (:899-916) so an older build never strips a
@@ -1585,6 +1604,7 @@ export function loadOrCreateBindings() {
       const report = migrateKeyBinds(store, from);   // KB1: runs the autofill inside it, between its steps
       resetDefaults(store, true);
       if (adoptBlockParryKey(store)) saveKeyBinds(store);   // ACTIVE-BLOCK: Mouse2 was PartyPing/AutoRun - BlockParry takes it, once
+      if (adoptHotbarFlipKey(store)) saveKeyBinds(store);   // MULTI-HB: CapsLock was offline PvpFlag - HotbarFlip takes it, once
       if (from < KEYBINDS_VERSION) {
         const said = [...report.moved, ...report.kept.map((k) => `${k.action} kept its key (${k.code} is ${k.holder}'s)`),
           ...report.lost.map((l) => `${l.action} has no key (${l.code} is ${l.holder}'s)`)];

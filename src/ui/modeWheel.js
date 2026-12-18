@@ -37,6 +37,9 @@ export const MODE_WHEEL_SPOKES = Object.freeze([
  *  is allowed to wander - so a flick back the other way changes the choice at once instead of unwinding a long arm. */
 export const MODE_WHEEL_DEAD_ZONE = 18;
 export const MODE_WHEEL_MAX_ARM = 60;
+/** MULTI-HB: brief visual reveal delay so quick Alt+1..0 hotbar chords never flash the wheel. */
+export const MODE_WHEEL_REVEAL_MS = 130;
+export const MODE_WHEEL_REVEAL_PX = 6;
 
 /** The spoke a flick of (dx, dy) points at - screen axes, +y down - or null inside the dead zone. Quadrants are
  *  centred on the spokes: up within 45 degrees is Talk, and so round. */
@@ -58,6 +61,8 @@ export function createModeWheel(doc = globalThis.document ?? null) {
   let x = 0,
     y = 0;
   let spoke = null;
+  let revealed = false;
+  let revealTimer = null;
   let root = null;
   let listening = false;
   const swallowUp = new Set(); // the buttons whose press confirmed a choice - their release is the wheel's too
@@ -145,8 +150,8 @@ export function createModeWheel(doc = globalThis.document ?? null) {
 
   function paint() {
     if (!root) return;
-    root.style.display = open ? 'block' : 'none';
-    if (!open) return;
+    root.style.display = open && revealed ? 'block' : 'none';
+    if (!open || !revealed) return;
     const now = getInteractionMode();
     for (const [mode, c] of cells) {
       const lit = mode === (spoke ?? now);
@@ -159,6 +164,11 @@ export function createModeWheel(doc = globalThis.document ?? null) {
   function close(choose) {
     if (!open) return;
     open = false;
+    revealed = false;
+    if (revealTimer != null) {
+      doc?.defaultView?.clearTimeout?.(revealTimer);
+      revealTimer = null;
+    }
     const chosen = spoke,
       to = pick;
     code = null;
@@ -180,6 +190,23 @@ export function createModeWheel(doc = globalThis.document ?? null) {
     spoke = null;
     listen();
     build();
+    if (revealTimer != null) {
+      doc?.defaultView?.clearTimeout?.(revealTimer);
+      revealTimer = null;
+    }
+    const setTimer = doc?.defaultView?.setTimeout;
+    if (root && typeof setTimer === 'function') {
+      revealed = false;
+      revealTimer = setTimer(() => {
+        revealTimer = null;
+        if (open && !revealed) {
+          revealed = true;
+          paint();
+        }
+      }, MODE_WHEEL_REVEAL_MS);
+    } else {
+      revealed = true;
+    }
     paint();
     return true;
   }
@@ -198,6 +225,14 @@ export function createModeWheel(doc = globalThis.document ?? null) {
     x += dx || 0;
     y += dy || 0;
     const r = Math.hypot(x, y);
+    if (!revealed && r >= MODE_WHEEL_REVEAL_PX) {
+      if (revealTimer != null) {
+        doc?.defaultView?.clearTimeout?.(revealTimer);
+        revealTimer = null;
+      }
+      revealed = true;
+      paint();
+    }
     if (r > MODE_WHEEL_MAX_ARM) {
       x *= MODE_WHEEL_MAX_ARM / r;
       y *= MODE_WHEEL_MAX_ARM / r;

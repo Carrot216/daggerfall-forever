@@ -224,7 +224,9 @@ export function clearQuickslot(slot) {
 export function clearQuickslots() {
   for (const s of QUICKSLOTS) state[s] = null;
   spellState = null;
-  hotbarSets.main.fill(null);
+  for (const page of hotbarPages) page.fill(null);
+  activeBarIndex = 0;
+  if (hotbar !== hotbarSets.pvp) hotbar = hotbarPages[0];
   hotbarRev++;
 } // HB1: the hotbar clears with them (a load, a new character)   // QS6: the spell slot is a slot too
 
@@ -1064,7 +1066,24 @@ export function quickslotSaveData() {
   out.hotbar = hotbarSets.main.map((e) => (e ? { ...e } : null)); // PVP-SET: the save keeps the normal set alone
   // PADPLUS1: the crossbar's six extra slots ride only when one is filled - a keyboard player's save is the ten it was
   if (out.hotbar.slice(HOTBAR_SIZE).every((e) => !e)) out.hotbar.length = HOTBAR_SIZE;
+  // MULTI-HB: extra bars (2..4) and active bar index ride only when non-empty / non-zero for 100% backwards compat
+  const extraPages = hotbarPages.slice(1);
+  if (extraPages.some((p) => p.some((e) => !!e))) {
+    out.hotbarPages = extraPages.map((p) => p.map((e) => (e ? { ...e } : null)));
+  }
+  if (activeBarIndex > 0) out.hotbarActive = activeBarIndex;
   return out;
+}
+
+function restoreBarEntry(e) {
+  if (!e || typeof e !== 'object' || typeof e.name !== 'string') return null;
+  if (e.type === 'spell' && Number.isFinite(e.index))
+    return { type: 'spell', index: e.index, name: e.name, ...iconOf(e) }; // UI2: and its icon
+  if (e.type === 'item' && typeof e.key === 'string' && HOTBAR_KINDS.includes(e.kind)) {
+    if (OLD_BOOK_KEY.test(e.key)) _oldBookKeys = true;
+    return { type: 'item', kind: e.kind, key: e.key, name: e.name };
+  }
+  return null;
 }
 
 export function restoreQuickslotSaveData(data) {
@@ -1080,14 +1099,22 @@ export function restoreQuickslotSaveData(data) {
   // bar clears, as the slots above do for a pre-QS save.
   if (Array.isArray(data.hotbar)) {
     data.hotbar.slice(0, HOTBAR_CAPACITY).forEach((e, i) => {
-      if (!e || typeof e !== 'object' || typeof e.name !== 'string') return;
-      if (e.type === 'spell' && Number.isFinite(e.index))
-        hotbarSets.main[i] = { type: 'spell', index: e.index, name: e.name, ...iconOf(e) }; // UI2: and its icon
-      else if (e.type === 'item' && typeof e.key === 'string' && HOTBAR_KINDS.includes(e.kind)) {
-        hotbarSets.main[i] = { type: 'item', kind: e.kind, key: e.key, name: e.name };
-        if (OLD_BOOK_KEY.test(e.key)) _oldBookKeys = true;
-      }
+      const restored = restoreBarEntry(e);
+      if (restored) hotbarPages[0][i] = restored;
     });
+  }
+  if (Array.isArray(data.hotbarPages)) {
+    data.hotbarPages.slice(0, HOTBAR_MAX_BARS - 1).forEach((pageArr, pIdx) => {
+      if (!Array.isArray(pageArr)) return;
+      pageArr.slice(0, HOTBAR_SIZE).forEach((e, i) => {
+        const restored = restoreBarEntry(e);
+        if (restored) hotbarPages[pIdx + 1][i] = restored;
+      });
+    });
+  }
+  if (Number.isInteger(data.hotbarActive) && data.hotbarActive >= 0 && data.hotbarActive < HOTBAR_MAX_BARS) {
+    activeBarIndex = data.hotbarActive;
+    if (hotbar !== hotbarSets.pvp) hotbar = hotbarPages[activeBarIndex];
   }
   hotbarRev++;
 }
@@ -1117,6 +1144,8 @@ export function restoreQuickslotSaveData(data) {
 // host edited.
 
 export const HOTBAR_SIZE = 10;
+/** MULTI-HB: up to 4 hotbars of 10 slots (bar 1 carries up to HOTBAR_CAPACITY=16 for the gamepad crossbar). */
+export const HOTBAR_MAX_BARS = 4;
 /** PADPLUS1: THE CROSSBAR'S SIXTEEN. The Enhanced Plus crossbar (ui/enhanced/enhancedHotbar.js, two sets of eight under LB
  *  and RB) is the same bar, grown: slots 1-10 are the keyboard's 1-0 and the crossbar's first ten, slots 11-16 are
  *  the crossbar's alone. One model, so a potion dragged on with the mouse is on the pad's bar too, and one save. */
@@ -1129,16 +1158,40 @@ const hotbarSets = Object.freeze({
   main: new Array(HOTBAR_CAPACITY).fill(null),
   pvp: new Array(HOTBAR_CAPACITY).fill(null),
 });
-let hotbar = hotbarSets.main;
+const hotbarPages = [
+  hotbarSets.main,
+  new Array(HOTBAR_SIZE).fill(null),
+  new Array(HOTBAR_SIZE).fill(null),
+  new Array(HOTBAR_SIZE).fill(null),
+];
+let activeBarIndex = 0;
+let hotbar = hotbarPages[0];
 let hotbarRev = 0; // bumped on every write, so a view can tell "changed" in one compare
 /** PVP-SET: the set in force, 'main' or 'pvp'. */
 export const hotbarSetName = () => (hotbar === hotbarSets.pvp ? 'pvp' : 'main');
 export function useHotbarSet(name) {
-  const want = name === 'pvp' ? hotbarSets.pvp : hotbarSets.main;
+  const want = name === 'pvp' ? hotbarSets.pvp : hotbarPages[activeBarIndex];
   if (want !== hotbar) {
     hotbar = want;
     hotbarRev++;
   }
+}
+/** MULTI-HB: active hotbar page index (0..HOTBAR_MAX_BARS-1). */
+export const activeHotbarPage = () => activeBarIndex;
+export function setActiveHotbarPage(page, maxBars = HOTBAR_MAX_BARS) {
+  const cap = Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(maxBars) || 1));
+  const next = Math.max(0, Math.min(cap - 1, Math.floor(page) || 0));
+  if (next !== activeBarIndex) {
+    activeBarIndex = next;
+    if (hotbar !== hotbarSets.pvp) hotbar = hotbarPages[activeBarIndex];
+    hotbarRev++;
+  }
+  return activeBarIndex;
+}
+export function cycleHotbarPage(dir = 1, maxBars = 2) {
+  const cap = Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(maxBars) || 1));
+  const step = dir < 0 ? -1 : 1;
+  return setActiveHotbarPage((activeBarIndex + step + cap) % cap, cap);
 }
 /** PVP-SET: a copy of a set's entries, and a whole set written back (a restore: no lock asked). */
 export const hotbarSetEntries = (name) =>
@@ -1290,38 +1343,53 @@ function settled(entry, pvp) {
   return null;
 }
 
-const assertHot = (i) => {
-  if (!Number.isInteger(i) || i < 0 || i >= HOTBAR_CAPACITY) throw new Error(`hotbar: no slot ${i}`);
+const assertPage = (page) => {
+  if (!Number.isInteger(page) || page < 0 || page >= HOTBAR_MAX_BARS) throw new Error(`hotbar: no page ${page}`);
+};
+const barArrayFor = (page) => {
+  if (hotbar === hotbarSets.pvp) return hotbarSets.pvp;
+  assertPage(page);
+  return hotbarPages[page];
+};
+const barCapFor = (page) => (hotbar === hotbarSets.pvp || page === 0 ? HOTBAR_CAPACITY : HOTBAR_SIZE);
+const assertHot = (i, page = activeBarIndex) => {
+  const cap = barCapFor(page);
+  if (!Number.isInteger(i) || i < 0 || i >= cap) throw new Error(`hotbar: no slot ${i}`);
 };
 
-/** A copy of slot i's entry, or null. */
-export const hotbarEntry = (i) => {
-  assertHot(i);
-  return hotbar[i] ? { ...hotbar[i] } : null;
+/** A copy of slot i's entry on `page` (or active bar), or null. */
+export const hotbarEntryAt = (page, i) => {
+  const arr = barArrayFor(page);
+  assertHot(i, page);
+  return arr[i] ? { ...arr[i] } : null;
 };
+export const hotbarEntry = (i) => hotbarEntryAt(activeBarIndex, i);
 export const hotbarRevision = () => hotbarRev;
 
-/** Put an entry on slot i. ONE KIND LIVES IN ONE SLOT, as the diamond's
- *  two consumables do: the same kind anywhere else on the bar is MOVED
- *  here, not copied - so a drag onto a new slot is a move, and the bar
- *  never shows one potion twice. */
-export function setHotbarSlot(i, entry) {
-  assertHot(i);
+/** Put an entry on slot i of `page`. ONE KIND LIVES IN ONE SLOT per bar:
+ *  duplicates of the same kind on that bar are moved, while other bars keep theirs. */
+export function setHotbarSlotAt(page, i, entry) {
+  const arr = barArrayFor(page);
+  assertHot(i, page);
   const kept = settled(entry, hotbar === hotbarSets.pvp); // PVP-SET: each set takes only its own kinds
   if (!kept || frozen()) return false; // PVP-SET: and the PvP set none in combat
-  for (let j = 0; j < HOTBAR_CAPACITY; j++) if (j !== i && sameEntry(hotbar[j], kept)) hotbar[j] = null;
-  hotbar[i] = kept;
+  const cap = arr.length;
+  for (let j = 0; j < cap; j++) if (j !== i && sameEntry(arr[j], kept)) arr[j] = null;
+  arr[i] = kept;
   hotbarRev++;
   return true;
 }
+export const setHotbarSlot = (i, entry) => setHotbarSlotAt(activeBarIndex, i, entry);
 
-export function clearHotbarSlot(i) {
-  assertHot(i);
-  if (hotbar[i] && !frozen()) {
-    hotbar[i] = null;
+export function clearHotbarSlotAt(page, i) {
+  const arr = barArrayFor(page);
+  assertHot(i, page);
+  if (arr[i] && !frozen()) {
+    arr[i] = null;
     hotbarRev++;
   }
 }
+export const clearHotbarSlot = (i) => clearHotbarSlotAt(activeBarIndex, i);
 export function clearHotbar() {
   if (frozen()) return;
   hotbar.fill(null);
@@ -1329,27 +1397,57 @@ export function clearHotbar() {
   _oldBookKeys = false;
 }
 
-/** Two slots trade places - the drag from one filled slot onto another. */
-export function swapHotbarSlots(a, b) {
-  assertHot(a);
-  assertHot(b);
-  if (a === b || frozen()) return;
-  [hotbar[a], hotbar[b]] = [hotbar[b], hotbar[a]];
+/** Two slots trade places (within one bar or across bars). Cross-bar moves enforce per-bar uniqueness. */
+export function swapHotbarSlotsAt(pageA, a, pageB, b) {
+  const arrA = barArrayFor(pageA);
+  const arrB = barArrayFor(pageB);
+  assertHot(a, pageA);
+  assertHot(b, pageB);
+  if ((pageA === pageB && a === b) || frozen()) return;
+  const entryA = arrA[a];
+  const entryB = arrB[b];
+  if (pageA !== pageB) {
+    if (entryA) for (let j = 0; j < arrB.length; j++) if (j !== b && sameEntry(arrB[j], entryA)) arrB[j] = null;
+    if (entryB) for (let j = 0; j < arrA.length; j++) if (j !== a && sameEntry(arrA[j], entryB)) arrA[j] = null;
+  }
+  arrA[a] = entryB;
+  arrB[b] = entryA;
   hotbarRev++;
 }
+export const swapHotbarSlots = (a, b) => swapHotbarSlotsAt(activeBarIndex, a, activeBarIndex, b);
 
-/** The slot this item's kind (or this spell) is on, or -1. */
+/** The slot this item's kind (or this spell) is on in the active bar, or -1. */
 export function hotbarSlotOf(thing, { spell = false } = {}) {
   const probe = spell ? hotbarEntryForSpell(thing) : hotbarEntryForItem(thing);
   if (!probe) return -1;
   return hotbar.findIndex((e) => sameEntry(e, probe));
 }
 
-/** The first empty slot among the first `size` (the keyboard bar's ten by default; the crossbar asks for sixteen). */
-export const firstFreeHotbarSlot = (size = HOTBAR_SIZE) => {
-  const i = hotbar.findIndex((e) => !e);
+/** MULTI-HB: find `{ page, slot }` across configured bars (checking active bar first), or null. */
+export function hotbarSlotLocationOf(thing, { spell = false, maxBars = HOTBAR_MAX_BARS } = {}) {
+  const probe = spell ? hotbarEntryForSpell(thing) : hotbarEntryForItem(thing);
+  if (!probe) return null;
+  if (hotbar === hotbarSets.pvp) {
+    const slot = hotbar.findIndex((e) => sameEntry(e, probe));
+    return slot >= 0 ? { page: 0, slot } : null;
+  }
+  const cap = Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(maxBars) || 1));
+  const order = [activeBarIndex];
+  for (let p = 0; p < cap; p++) if (p !== activeBarIndex) order.push(p);
+  for (const p of order) {
+    const slot = hotbarPages[p].findIndex((e) => sameEntry(e, probe));
+    if (slot >= 0) return { page: p, slot };
+  }
+  return null;
+}
+
+/** The first empty slot on `page` among the first `size`. */
+export const firstFreeHotbarSlotAt = (page, size = HOTBAR_SIZE) => {
+  const arr = barArrayFor(page);
+  const i = arr.findIndex((e) => !e);
   return i >= 0 && i < size ? i : -1;
 };
+export const firstFreeHotbarSlot = (size = HOTBAR_SIZE) => firstFreeHotbarSlotAt(activeBarIndex, size);
 
 /** THE VIEW: each slot resolved against the pack and the book, once.
  *
@@ -1367,44 +1465,25 @@ function rekeyOldBooks(entity) {
   const pack = packOf(entity);
   if (!pack.length) return;
   _oldBookKeys = false;
-  for (const e of hotbar) {
-    if (e?.type !== 'item' || !OLD_BOOK_KEY.test(e.key)) continue;
-    const it = pack.find(
-      (x) =>
-        x?.templateIndex === BOOK_TEMPLATE &&
-        itemLongName(x) === e.name &&
-        quickslotKey({ ...x, message: undefined }) === e.key,
-    );
-    if (it) {
-      e.key = quickslotKey(it);
-      hotbarRev++;
+  for (const page of hotbarPages) {
+    for (const e of page) {
+      if (e?.type !== 'item' || !OLD_BOOK_KEY.test(e.key)) continue;
+      const it = pack.find(
+        (x) =>
+          x?.templateIndex === BOOK_TEMPLATE &&
+          itemLongName(x) === e.name &&
+          quickslotKey({ ...x, message: undefined }) === e.key,
+      );
+      if (it) {
+        e.key = quickslotKey(it);
+        hotbarRev++;
+      }
     }
   }
 }
 
-export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY } = {}) {
-  if (_oldBookKeys) rekeyOldBooks(entity);
-  const pack = packOf(entity);
-  const book = bookOf(entity);
-  const lit = entity?.lightSource ?? null;
-  // AUDIT CONTRIB H4: ONE PASS over the pack. This ran every frame the bar is up and walked the whole pack once per
-  // filled item slot, keying every record each time (quickslotKey is uncached for an enchanted or affixed item, three
-  // JSON.stringify calls) - ten slots over a late-game pack was hundreds of keyings a frame. Each record is keyed
-  // once now, into the kinds the bar holds.
-  const want = new Set();
-  for (const e of hotbar) if (e?.type === 'item') want.add(e.key);
-  const byKey = new Map();
-  if (want.size) {
-    for (const it of pack) {
-      const k = quickslotKey(it);
-      if (!want.has(k)) continue;
-      let b = byKey.get(k);
-      if (!b) byKey.set(k, (b = { item: it, count: 0, held: null }));
-      b.count += Math.max(0, it.stackCount ?? 1);
-      if (!b.held && (isEquipped(it) || it === lit)) b.held = it;
-    }
-  }
-  return hotbar.slice(0, size).map((e, i) => {
+function resolveBarEntries(entries, { book, byKey, lit, readiedIndex, size }) {
+  return entries.slice(0, size).map((e, i) => {
     if (!e) return { slot: i, empty: true };
     if (e.type === 'kit')
       return {
@@ -1462,6 +1541,53 @@ export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY
   });
 }
 
+function scanPackForBars(entity, barLists) {
+  const pack = packOf(entity);
+  const want = new Set();
+  for (const entries of barLists) for (const e of entries) if (e?.type === 'item') want.add(e.key);
+  const byKey = new Map();
+  if (want.size) {
+    const lit = entity?.lightSource ?? null;
+    for (const it of pack) {
+      const k = quickslotKey(it);
+      if (!want.has(k)) continue;
+      let b = byKey.get(k);
+      if (!b) byKey.set(k, (b = { item: it, count: 0, held: null }));
+      b.count += Math.max(0, it.stackCount ?? 1);
+      if (!b.held && (isEquipped(it) || it === lit)) b.held = it;
+    }
+  }
+  return byKey;
+}
+
+/** MULTI-HB: single-pass pack scan resolving multiple visible pages at once (AUDIT CONTRIB H4). */
+export function hotbarViews(entity, pages, { readiedIndex = null, size = HOTBAR_SIZE } = {}) {
+  if (_oldBookKeys) rekeyOldBooks(entity);
+  const book = bookOf(entity);
+  const lit = entity?.lightSource ?? null;
+  const pageList = Array.isArray(pages) ? pages : [activeBarIndex];
+  const arrays = pageList.map((p) => barArrayFor(p));
+  const byKey = scanPackForBars(entity, arrays);
+  const out = new Map();
+  pageList.forEach((p, idx) => {
+    const cap = Math.min(size, arrays[idx].length);
+    out.set(p, resolveBarEntries(arrays[idx], { book, byKey, lit, readiedIndex, size: cap }));
+  });
+  return out;
+}
+
+export function hotbarViewAt(entity, page, { readiedIndex = null, size = HOTBAR_SIZE } = {}) {
+  return hotbarViews(entity, [page], { readiedIndex, size }).get(page) ?? [];
+}
+
+export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY } = {}) {
+  if (_oldBookKeys) rekeyOldBooks(entity);
+  const book = bookOf(entity);
+  const lit = entity?.lightSource ?? null;
+  const byKey = scanPackForBars(entity, [hotbar]);
+  return resolveBarEntries(hotbar, { book, byKey, lit, readiedIndex, size: Math.min(size, hotbar.length) });
+}
+
 /** UI2: which slots show their piece's wear - the kinds that wear in use (a weapon, a shield, a light), and of the worn
  *  pieces what the pack's tile shows a bar on (armour, and anything enchanted: its powers spend its condition). Never
  *  a gem, a book or a potion - a bar on everything is the noise the bar exists to cut. THUNDERLOCK-ART: and never
@@ -1493,9 +1619,14 @@ function withQuickslotOverride(slot, entry, fn) {
 
 /** Is slot i something a press can act on right now? The UI reads it to
  *  pick the flash (a strike, or a refusal) BEFORE the door speaks. */
-export function hotbarReady(entity, i) {
-  const v = hotbarView(entity)[i];
+export function hotbarReadyAt(entity, page, i) {
+  const arr = barArrayFor(page);
+  assertHot(i, page);
+  const v = hotbarViewAt(entity, page, { size: arr.length })[i];
   return !!v && !v.empty && !v.ghost;
+}
+export function hotbarReady(entity, i) {
+  return hotbarReadyAt(entity, activeBarIndex, i);
 }
 
 /**
@@ -1503,20 +1634,12 @@ export function hotbarReady(entity, i) {
  * drawHud already hands the enhanced HUD (quickUse, quickSwap,
  * quickOffHand, quickSpell) - and `say` its popup line for the two
  * things only the hotbar can say.
- *
- *   consumable  quickUse(1) with c1 pointed at the kind: drink or use it
- *   weapon      quickSwap() with swap pointed at the kind: equip it into
- *               the hand (the swap's own bump, pause and refusals)
- *   light       quickUse(1) with c1 pointed at the kind: the pack's own
- *               Use on that light - lit, or doused when it is the lit one
- *   spell       quickSpell() with the spell slot pointed at it, in CAST
- *               mode: ready it and fire it on the next frame with the
- *               live aim (a CasterOnly spell casts at the ready, as ever)
  */
-export function hotbarPress(i, { entity = null, doors = {}, say = null } = {}) {
-  assertHot(i);
+export function hotbarPressAt(page, i, { entity = null, doors = {}, say = null } = {}) {
+  const arr = barArrayFor(page);
+  assertHot(i, page);
   if (_oldBookKeys) rekeyOldBooks(entity);
-  const e = hotbar[i];
+  const e = arr[i];
   if (!e) {
     say?.(HOTBAR_TEXT.emptySlot);
     return { kind: 'empty' };
@@ -1551,7 +1674,8 @@ export function hotbarPress(i, { entity = null, doors = {}, say = null } = {}) {
     if (typeof doors.quickSwap !== 'function') return { kind: 'none' };
     return through('swap', { key: e.key, name: e.name }, () => doors.quickSwap(), 'equipped');
   }
-  const worn = e.kind === 'wear' ? hotbarView(entity)[i]?.item : null; // AUDIT RPT1026 F2: a piece worth wearing is cast once it is on
+  const slotView = hotbarViewAt(entity, page, { size: arr.length })[i];
+  const worn = e.kind === 'wear' ? slotView?.item : null; // AUDIT RPT1026 F2: a piece worth wearing is cast once it is on
   if (castsWhenUsed(worn) && (!wornForMore(worn) || isEquipped(worn)) && typeof doors.quickUse === 'function')
     return through('c1', { key: e.key, name: e.name }, () => doors.quickUse(1), 'used'); // RPT1026-PROGRESS: a slot saved before it, its piece's power used
   if (e.kind === 'shield' || e.kind === 'wear') return (_performed = hotbarWear(entity, e, say)); // UI2: any worn piece, the shield's way
@@ -1561,33 +1685,17 @@ export function hotbarPress(i, { entity = null, doors = {}, say = null } = {}) {
     if (typeof doors.quickUse !== 'function') return { kind: 'none' };
     return through('c1', { key: e.key, name: e.name }, () => doors.quickUse(1), 'used');
   }
-  // THE LIGHT THE SLOT NAMES. AUDIT CONTRIB H2: this went to the off hand's toggle, which lights whatever the MOD
-  // picks (the last light used, else a lantern, a torch, a candle) and douses whatever burns - so a Candle slot lit
-  // the Lantern, a Lantern slot put out a lit candle, and a slot whose light was gone lit another. It is the pack's
-  // own Use on THIS kind now (useItem's light arm, through the consumable door: the lit one of the kind doused,
-  // another of it lit in its place, a spent one refused), and a slot with none of its kind left refuses before any
-  // door. A hand holding a shield or a weapon is refused in words, as ever.
+  // THE LIGHT THE SLOT NAMES.
   if (typeof doors.quickUse !== 'function') return { kind: 'none' };
   const view = quickslotView(entity);
-  // BELT-WAIST: A LANTERN AT THE WAIST TAKES NO HAND (systems/playerTorch.js lanternAtWaist), so its slot neither waits on
-  // the off hand nor empties it - SHIELD1 took the shield off for any light, and the lantern lit at the hip beside an
-  // empty hand.
-  const atWaist = lanternAtWaist(hotbarView(entity)[i]?.item);
+  const atWaist = lanternAtWaist(slotView?.item);
   if (view.off.kind === 'weapon' && !atWaist) {
     say?.(HOTBAR_TEXT.offHandFull);
     return { kind: 'refused' };
   }
-  // SHIELD1: A TORCH SLOT TAKES THE SHIELD OFF FIRST ("torches in the hotbar that are supposed to swap out the
-  // shield"). The shield leaves the left hand; Handheld Torches' hand law runs on that equip change and may take its
-  // stowed light straight back up (handheldTorches.js applyHandLaw) - if that is this slot's kind, it is lit and the
-  // press is done (a toggle now would put it out again). Otherwise the pack's own Use lights it. A light that will
-  // not light puts the shield back.
   if (view.off.kind === 'shield' && !atWaist) {
     const shield = view.off.item;
-    // AUDIT MERGE-PLUS B2: A SLOT WITH NONE OF ITS LIGHT LEFT IS REFUSED BEFORE THE SHIELD MOVES. The shield came off, the
-    // light refused, the shield went back on - and the swap's pause stayed billed (three seconds without a swing,
-    // said by nothing), every time a torch burnt out under a raised shield.
-    if (hotbarView(entity)[i]?.ghost) {
+    if (slotView?.ghost) {
       say?.(HOTBAR_TEXT.lightGone(e.name));
       return { kind: 'refused', name: e.name };
     }
@@ -1603,11 +1711,15 @@ export function hotbarPress(i, { entity = null, doors = {}, say = null } = {}) {
     const r = through('c1', { key: e.key, name: e.name }, () => doors.quickUse(1), 'light');
     if (r.kind === 'refused' && !isEquipped(shield)) {
       oneEquipAct(() => equipItem(entity, shield));
-      if (entity) entity.equipCountdown = before; // AUDIT MERGE-PLUS B2: the shield is back where it was - nothing changed hands
+      if (entity) entity.equipCountdown = before;
     }
     return r;
   }
   return through('c1', { key: e.key, name: e.name }, () => doors.quickUse(1), 'light');
+}
+
+export function hotbarPress(i, opts = {}) {
+  return hotbarPressAt(activeBarIndex, i, opts);
 }
 
 /**

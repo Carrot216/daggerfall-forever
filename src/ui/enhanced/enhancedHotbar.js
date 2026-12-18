@@ -45,21 +45,29 @@ import { HOTBAR_SLOT_ACTIONS } from '../../systems/inputActions.js'; // KB1: the
 import { quickslotTag } from '../quickslotTags.js'; // KB1: a slot's chip names the key its action is bound to
 import {
   HOTBAR_SIZE,
+  HOTBAR_MAX_BARS,
   HOTBAR_TEXT,
   hotbarView,
+  hotbarViews,
+  hotbarViewAt,
   hotbarRevision,
-  hotbarPress,
-  hotbarReady,
+  hotbarPressAt,
+  hotbarReadyAt,
   hotbarEntryForItem,
   hotbarEntryForSpell,
-  setHotbarSlot,
-  clearHotbarSlot,
-  swapHotbarSlots,
-  hotbarEntry,
-  hotbarSlotOf,
-  firstFreeHotbarSlot,
+  setHotbarSlotAt,
+  clearHotbarSlotAt,
+  swapHotbarSlotsAt,
+  hotbarEntryAt,
+  hotbarSlotLocationOf,
+  firstFreeHotbarSlotAt,
+  activeHotbarPage,
+  setActiveHotbarPage,
+  cycleHotbarPage,
   hotbarKindOf,
 } from '../../systems/quickslots.js';
+import { modeWheel } from '../modeWheel.js';
+import { isTacticalPaused } from '../../player/tacticalPause.js';
 import { hotbarSetName } from '../../systems/quickslots.js'; // PVP-SET
 import { shownSpellName } from '../../systems/loot/loot.js'; // L10N3e: a spell's name as the book shows it
 import { modelIconUrl } from '../item/itemIconUrl.js';
@@ -102,6 +110,22 @@ export const hotbarGems = () => getPref(HOTBAR_PREF) === 'hotbar' && getPref(HOT
 export const DIAMOND_POS = Object.freeze(['top', 'bottom', 'left', 'right']);
 /** DIAMOND-HB: how many slots are shown and usable: 16 as a crossbar, 4 as the diamond, 10 as a row. */
 export const hotbarSize = () => (xbOn ? HOTBAR_CAPACITY : hotbarDiamond() ? DIAMOND_SIZE : HOTBAR_SIZE);
+/** MULTI-HB: live runtime readers for bar count (1..4), stacked layout, chord mode, and secondary bar page. */
+export const HOTBAR_BARS_PREF = 'hotbarBars';
+export const HOTBAR_LAYOUT_PREF = 'hotbarLayout';
+export const HOTBAR_CHORD_PREF = 'hotbarChord';
+export const hotbarCount = () => {
+  if (xbOn || hotbarDiamond() || secondOn()) return 1;
+  const n = Number(getPref(HOTBAR_BARS_PREF));
+  return Number.isFinite(n) ? Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(n))) : 2;
+};
+export const hotbarStacked = () => hotbarCount() >= 2 && getPref(HOTBAR_LAYOUT_PREF) !== 'paged';
+export const hotbarChordMode = () => getPref(HOTBAR_CHORD_PREF) ?? 'alt';
+export const secondaryHotbarPage = () => {
+  const n = hotbarCount();
+  if (n <= 1) return 0;
+  return (activeHotbarPage() + 1) % n;
+};
 
 /** How long the press caption stands over the bar. */
 const CAPTION_MS = 1100;
@@ -122,7 +146,13 @@ const entryName = (e) => (e?.type === 'spell' ? shownSpellName(e) : e?.name);
 
 let bar = null; // the one .hb node
 let hbTook = null; // AUDIT 27h B1: the press a socket stopped ({ node, button }), until the next press anywhere
-let slots = []; // per slot: { node, icon, glyph, count, key, wear, wearFill, pip }
+let slots = []; // bottom/primary row slots (16 for crossbar, 10 for row, 4 for diamond)
+let topSlots = []; // MULTI-HB: top row slots (10) when stacked layout is active
+let stage = null; // MULTI-HB: .hb-stage holding pager + rows
+let pager = null; // MULTI-HB: .hb-pager page buttons 1..4
+let pagerBtns = [];
+let topRow = null; // MULTI-HB: .hb-row-top
+let mainRow = null; // .hb-row
 let caption = null;
 let hint = null;
 let pvpBtn = null; // PVP-SET
@@ -139,18 +169,16 @@ let liveOpts = {};
 let liveEntity = null;
 let lastHidden = true;
 let lastPaused = true; // AUDIT CONTRIB H1: a window or the freed cursor - the keys are not the player's
-/** AUDIT FB1018f L2-5: ARE THE KEYS A WINDOW'S - asked at the press, of the host itself (ui/input.js hostPaused: the
- *  hooks the finger and the pad ask, so the three hands agree), and the HUD's last frame's word only on a page whose
- *  host handed none. That word is a frame old: a window opened by one key and a digit before the next frame gave the
- *  digit to the bar - slot 1's potion drunk behind the use-magic-item list - and a window no frame of the bar's host
- *  saw (the street's slot over ?world's dungeon arm) left the bar its keys under it. */
 const keysPaused = () => hostPaused() ?? lastPaused;
-let keysRev = -1; // KB1: the bindings revision the chips were named at
+let keysSig = ''; // KB1 + MULTI-HB: the bindings/layout signature the chips were named at
 let lastSig = null;
 let keysBound = false;
 let unbindTips = () => {};
 let captionTimer = null;
-const iconKeys = []; // per slot: the kind whose picture is drawn
+const iconKeys = []; // per slot (bottom row): the kind whose picture is drawn
+const topIconKeys = []; // per slot (top row): separate cache so icons never clobber each other
+let customModHeld = false;
+let customModCode = null;
 
 /** PADPLUS5: THE BAR TUCKS AWAY UNDER A WINDOW (Enhanced Plus). As a drop target it stood over the foot of every
  *  window the whole time one was open - the crossbar's two sets cover a good part of the pack. Under Plus it is
@@ -287,9 +315,10 @@ export function placeHotbarHand(i) {
   handPress = -1;
   let ok = true;
   if (h.kind === 'slot') {
-    if (i !== h.slot) {
-      swapHotbarSlots(h.slot, i);
-      strike(i, true);
+    const fromPage = h.page ?? activeHotbarPage();
+    if (i !== h.slot || fromPage !== activeHotbarPage()) {
+      swapHotbarSlotsAt(fromPage, h.slot, activeHotbarPage(), i);
+      strikeAt(activeHotbarPage(), i, true);
       showCaption(HOTBAR_TEXT.added(h.name, i + 1));
     }
   } else ok = h.kind === 'item' ? hotbarDropItem(i, h.item) : hotbarDropSpell(i, h.spell);
@@ -298,10 +327,10 @@ export function placeHotbarHand(i) {
   paint();
   return ok;
 }
-function takeHotbarHand(i) {
-  const e = hotbarEntry(i);
+function takeHotbarHand(i, page = activeHotbarPage()) {
+  const e = hotbarEntryAt(page, i);
   if (!e) return false;
-  hand = { kind: 'slot', slot: i, name: e.name };
+  hand = { kind: 'slot', page, slot: i, name: e.name };
   raiseSync();
   showCaption(PAD_ARRANGE_TEXT.picked(e.name));
   return true;
@@ -402,7 +431,7 @@ function buildCrossbar() {
 function layout(shape) {
   if (!bar) return;
   refit(); // UI2: a crossbar's slot is another size
-  const row = bar.querySelector('.hb-row');
+  const row = mainRow ?? bar.querySelector('.hb-row:not(.hb-row-top)');
   const on = shape === 'xb';
   if (on) {
     if (!xbWrap) buildCrossbar();
@@ -414,7 +443,7 @@ function layout(shape) {
       n.style.gridColumn = String(c);
       xbSets[set]._clusters[cl].append(n);
     }
-    if (xbWrap.parentNode !== bar) row.after(xbWrap);
+    if (xbWrap.parentNode !== bar) stage.after(xbWrap);
   } else {
     const shown = shape === 'quad' ? DIAMOND_SIZE : HOTBAR_SIZE;
     for (let i = 0; i < HOTBAR_CAPACITY; i++) {
@@ -491,6 +520,34 @@ const RANGE_WORD = ['Caster only', 'Touch', 'Target at range', 'Area around cast
 const rangeLabel = (rt) => (rt === 5 ? t('spell.target.chain', 'Chain') : (RANGE_WORD[rt] ?? ''));
 
 // ── BUILD ─────────────────────────────────────────────────────────
+function makeSlotNode(i, page = 0) {
+  const node = el('div', 'hb-slot hb-empty');
+  node.dataset.slot = String(i);
+  node.dataset.page = String(page);
+  const frame = el('i', 'hb-frame');
+  const face = el('div', 'hb-face');
+  const icon = el('img', 'hb-icon');
+  icon.alt = '';
+  icon.draggable = false;
+  const glyph = el('span', 'hb-glyph');
+  face.append(icon, glyph);
+  const key = el('span', 'hb-key', hotbarKeyOf(i) ?? '');
+  const count = el('span', 'hb-count');
+  const pip = el('span', 'hb-pip');
+  const wear = el('span', 'hb-wear');
+  const wearFill = el('i', 'hb-wearfill');
+  wear.append(wearFill);
+  const flash = el('i', 'hb-flash');
+  const badge = el('img', 'xb-badge'); // PADPLUS1: the crossbar's button glyph
+  badge.alt = '';
+  badge.draggable = false;
+  const cd = el('i', 'hb-cd'),
+    lock = el('i', 'hb-lock'); // PVP-SET: the cast clock's shade, the combat padlock
+  node.append(frame, face, cd, wear, count, pip, key, flash, badge, lock);
+  bindSlot(node, i);
+  return { node, face, icon, glyph, count, key, wear, wearFill, pip, badge, cd };
+}
+
 function build() {
   injectEnhancedStyle();
   injectEnhancedFonts();
@@ -500,37 +557,48 @@ function build() {
   bar.setAttribute('aria-label', 'Hotbar');
   caption = el('div', 'hb-caption');
   caption.setAttribute('aria-live', 'polite');
-  const row = el('div', 'hb-row');
+  stage = el('div', 'hb-stage');
+  pager = el('div', 'hb-pager');
+  pagerBtns = [];
+  for (let p = 0; p < HOTBAR_MAX_BARS; p++) {
+    const btn = el('button', 'hb-pgbtn', String(p + 1));
+    btn.type = 'button';
+    btn.dataset.page = String(p);
+    btn.title = t('hotbar.pageCaption', 'Hotbar {0}').replace('{0}', String(p + 1));
+    btn.addEventListener('mousedown', (e) => {
+      e.stopPropagation();
+    });
+    btn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setActiveHotbarPage(p, hotbarCount());
+      lastSig = null;
+      paint();
+    });
+    pager.append(btn);
+    pagerBtns.push(btn);
+  }
+  const rowsWrap = el('div', 'hb-rows');
+  topRow = el('div', 'hb-row hb-row-top');
+  mainRow = el('div', 'hb-row');
+  topSlots = [];
+  for (let i = 0; i < HOTBAR_SIZE; i++) {
+    const sl = makeSlotNode(i, 1);
+    topRow.append(sl.node);
+    topSlots.push(sl);
+    topIconKeys[i] = null;
+  }
   slots = [];
   for (let i = 0; i < HOTBAR_CAPACITY; i++) {
-    // PADPLUS1: sixteen nodes; the row shows ten, the crossbar all
-    const node = el('div', 'hb-slot hb-empty');
-    node.dataset.slot = String(i);
-    const frame = el('i', 'hb-frame');
-    const face = el('div', 'hb-face');
-    const icon = el('img', 'hb-icon');
-    icon.alt = '';
-    icon.draggable = false;
-    const glyph = el('span', 'hb-glyph');
-    face.append(icon, glyph);
-    const key = el('span', 'hb-key', hotbarKeyOf(i) ?? '');
-    const count = el('span', 'hb-count');
-    const pip = el('span', 'hb-pip');
-    const wear = el('span', 'hb-wear');
-    const wearFill = el('i', 'hb-wearfill');
-    wear.append(wearFill);
-    const flash = el('i', 'hb-flash');
-    const badge = el('img', 'xb-badge'); // PADPLUS1: the crossbar's button glyph
-    badge.alt = '';
-    badge.draggable = false;
-    const cd = el('i', 'hb-cd'),
-      lock = el('i', 'hb-lock'); // PVP-SET: the cast clock's shade, the combat padlock
-    node.append(frame, face, cd, wear, count, pip, key, flash, badge, lock);
-    bindSlot(node, i);
-    if (i < HOTBAR_SIZE) row.append(node);
-    slots.push({ node, face, icon, glyph, count, key, wear, wearFill, pip, badge, cd });
+    const sl = makeSlotNode(i, 0);
+    if (i < HOTBAR_SIZE) mainRow.append(sl.node);
+    slots.push(sl);
     iconKeys[i] = null;
   }
+  rowsWrap.append(topRow, mainRow);
+  stage.append(pager, rowsWrap);
   rowHold = el('div', 'xb-hold'); // DIAMOND-HB: holds the slot nodes the current layout does not show
   for (let i = HOTBAR_SIZE; i < HOTBAR_CAPACITY; i++) rowHold.append(slots[i].node);
   hint = el('div', 'hb-hint', HINT_DROP);
@@ -540,20 +608,21 @@ function build() {
     e.stopPropagation();
     openHotbarSecondSet();
   });
-  bar.append(caption, row, hint, pvpBtn);
+  bar.append(caption, stage, hint, pvpBtn);
   unbindTips();
   unbindTips = bindHudTips(bar, (target) => {
     if (!editable()) return null;
     const slotNode = target?.closest?.('.hb-slot');
     const idx = slotNode ? Number(slotNode.dataset?.slot) : -1;
-    if (!Number.isInteger(idx) || idx < 0) return null;
+    const page = slotNode && slotNode.dataset?.page != null ? Number(slotNode.dataset.page) : activeHotbarPage();
+    if (!Number.isInteger(idx) || idx < 0 || !Number.isInteger(page) || page < 0) return null;
     const ent = dropOwners.size ? (dropEntity ?? liveEntity) : liveEntity;
-    const v = hotbarView(ent, { readiedIndex: liveOpts.readied?.index ?? null, size: HOTBAR_CAPACITY })[idx];
+    const v = hotbarViewAt(ent, page, { readiedIndex: liveOpts.readied?.index ?? null, size: HOTBAR_CAPACITY })[idx];
     if (!v || v.empty) return null;
     const tip = hotbarSlotTip(v, ent);
     if (!tip) return null;
     slotNode.removeAttribute?.('title');
-    return { node: slotNode, tip, key: `hb:${idx}:${v.name}` };
+    return { node: slotNode, tip, key: `hb:${page}:${idx}:${v.name}` };
   });
 }
 
@@ -579,12 +648,26 @@ function clearHotbarHold() {
   heldHotbarSlot = -1;
   heldHotbarCode = null;
   heldHotbarMouseBtn = -1;
+  customModHeld = false;
+  customModCode = null;
+  bar?.classList.remove('hb-chord-live');
 }
 function onKeyUpHold(e) {
-  if (heldHotbarCode && e.code === heldHotbarCode) clearHotbarHold();
+  if (heldHotbarCode && e.code === heldHotbarCode) {
+    heldHotbarSlot = -1;
+    heldHotbarCode = null;
+  }
+  if (customModCode && e.code === customModCode) {
+    customModHeld = false;
+    customModCode = null;
+  }
+  syncChordHighlight(e);
 }
 function onMouseUpHold(e) {
-  if (heldHotbarMouseBtn >= 0 && e.button === heldHotbarMouseBtn) clearHotbarHold();
+  if (heldHotbarMouseBtn >= 0 && e.button === heldHotbarMouseBtn) {
+    heldHotbarSlot = -1;
+    heldHotbarMouseBtn = -1;
+  }
 }
 
 function bindKeys() {
@@ -673,6 +756,7 @@ function paint() {
     refit();
     lastSig = null;
     for (let k = 0; k < iconKeys.length; k++) iconKeys[k] = null; // slot size changed: redraw icons
+    for (let k = 0; k < topIconKeys.length; k++) topIconKeys[k] = null;
   }
   const editing = shown && !dropping && mouseMode();
   if (bar.classList.contains('editing') !== editing) {
@@ -698,44 +782,102 @@ function paint() {
             ? HINT_EDIT
             : HINT_DROP); // PAD-ARRANGE; PVP-SET: the menu's own
   if (hint && hint.textContent !== hintText) hint.textContent = hintText;
+
+  // MULTI-HB: row assignment, stacked mode, and pager state
+  const nBars = hotbarCount();
+  const curPage = Math.min(activeHotbarPage(), nBars - 1);
+  if (curPage !== activeHotbarPage()) setActiveHotbarPage(curPage, nBars);
+  const stacked = shape === 'row' && !pvp && nBars >= 2 && hotbarStacked();
+  const secPage = secondaryHotbarPage();
+  const botPage = pvp ? 0 : stacked && nBars === 2 ? 0 : curPage;
+  const topPage = stacked ? (nBars === 2 ? 1 : secPage) : -1;
+  const chordMode = hotbarChordMode();
+  bar.classList.toggle('hb-stacked', stacked);
+  bar.classList.toggle('hb-multibar', shape === 'row' && !pvp && nBars > 1);
+  if (topRow) {
+    topRow.style.display = topPage >= 0 ? '' : 'none';
+    topRow.classList.toggle('hb-row-active', topPage === curPage);
+    topRow.classList.toggle('hb-row-sec', topPage >= 0 && topPage !== curPage);
+  }
+  if (mainRow) {
+    mainRow.classList.toggle('hb-row-active', !stacked || botPage === curPage);
+    mainRow.classList.toggle('hb-row-sec', stacked && botPage !== curPage);
+  }
+  if (pager) {
+    pager.style.display = shape === 'row' && !pvp && nBars > 1 ? 'flex' : 'none';
+    pagerBtns.forEach((btn, idx) => {
+      btn.style.display = idx < nBars ? '' : 'none';
+      btn.classList.toggle('on', idx === curPage);
+      btn.classList.toggle('sec', stacked && idx !== curPage && (idx === topPage || idx === botPage));
+    });
+  }
+  for (let i = 0; i < slots.length; i++) slots[i].node.dataset.page = String(botPage);
+  for (let i = 0; i < topSlots.length; i++) topSlots[i].node.dataset.page = String(topPage >= 0 ? topPage : 1);
+
   if (!shown) return;
   const entity = dropping ? (dropEntity ?? liveEntity) : liveEntity;
   const readiedIndex = liveOpts.readied?.index ?? null;
-  const view = hotbarView(entity, { readiedIndex, size: HOTBAR_CAPACITY });
   const fit = slotFit(); // UI2: the box a slot's picture is fitted to - a change of it redraws the pictures
-  const marks = view.map((v) => (pvp ? slotMarks(v, entity) : null)); // PVP-SET
   const rev = bindings().rev;
-  if (rev !== keysRev) {
-    keysRev = rev;
+  const nextKeysSig = `${rev}|${curPage}|${botPage}|${topPage}|${chordMode}`;
+  if (nextKeysSig !== keysSig) {
+    keysSig = nextKeysSig;
+    const prefix = chordPrefix(chordMode);
     slots.forEach((sl, i) => {
-      const t = hotbarKeyOf(i) ?? '';
-      if (sl.key.textContent !== t) sl.key.textContent = t;
+      const k = hotbarKeyOf(i) ?? '';
+      const text = stacked && botPage !== curPage && i < HOTBAR_SIZE ? (prefix && k ? `${prefix}${k}` : k) : k;
+      if (sl.key.textContent !== text) sl.key.textContent = text;
     });
-  } // KB1: a rebind renames the chips
-  const spellPay = view.map((v) => {
+    topSlots.forEach((sl, i) => {
+      const k = hotbarKeyOf(i) ?? '';
+      const text = stacked && topPage !== curPage ? (prefix && k ? `${prefix}${k}` : k) : k;
+      if (sl.key.textContent !== text) sl.key.textContent = text;
+    });
+  }
+  const visiblePages = topPage >= 0 ? [botPage, topPage] : [botPage];
+  const rowSize = shape === 'xb' ? HOTBAR_CAPACITY : HOTBAR_SIZE;
+  const viewsMap = pvp
+    ? new Map([[0, hotbarView(entity, { readiedIndex, size: HOTBAR_CAPACITY })]])
+    : hotbarViews(entity, visiblePages, { readiedIndex, size: rowSize });
+  const botView = viewsMap.get(botPage) ?? [];
+  const topView = topPage >= 0 ? (viewsMap.get(topPage) ?? []) : [];
+
+  const payFor = (v) => {
     if (v.empty || v.type !== 'spell' || v.ghost || !v.spell || !entity) return null;
     const spRes = calculateCastCost(v.spell, entity);
     const spCost = spRes?.freeCast ? 0 : (Number.isFinite(spRes?.sp) ? spRes.sp : 0);
     const pay = resolveCastPayment(entity, v.spell, spCost, { free: !!spRes?.freeCast, isFreeCast: !!spRes?.freeCast });
     const hpOnly = pay.health > 0 && pay.magicka === 0;
     return { cost: hpOnly ? pay.health : pay.magicka, hp: hpOnly, ok: !!pay.ok };
-  });
-  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${view
-    .map((v, idx) => {
-      if (v.empty) return '-';
-      const sp = spellPay[idx];
-      return `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.mwIcon ?? ''}|${v.noIcon ? 'n' : ''}` +
+  };
+  const viewSig = (list, marksList, payList) =>
+    list
+      .map((v, idx) => {
+        if (v.empty) return '-';
+        const sp = payList[idx];
+        return `${v.name}|${v.count ?? ''}|${Number.isFinite(v.condition) ? Math.round(v.condition) : ''}|${v.ghost ? 1 : 0}|${v.active ? 1 : 0}|${v.item ? 1 : 0}|${v.icon ?? ''}|${v.mwIcon ?? ''}|${v.noIcon ? 'n' : ''}` +
           (sp ? `|${sp.cost}:${sp.hp ? 1 : 0}:${sp.ok ? 1 : 0}` : '') +
-          // AUDIT MERGE-PLUS C8: and the frame the slot wears (RARITY-UI's tier, SIGIL-UI's rune) - Loot Rarity switched,
-          // an item identified or a sigil grown in, and the slot kept its old colour until something else moved
-          `|${v.item && v.type !== 'spell' ? `${rarityAttr(v.item) ?? ''}${validSigil(v.item.sigil) ? '*' : ''}${setIdOf(v.item) ?? ''}` : ''}` + // SET5: and its set
-          // AUDIT FINAL F2: and the item's own dye - Blue Straps and Red Straps are one name, one kind
+          `|${v.item && v.type !== 'spell' ? `${rarityAttr(v.item) ?? ''}${validSigil(v.item.sigil) ? '*' : ''}${setIdOf(v.item) ?? ''}` : ''}` +
           `|${v.item && v.type !== 'spell' ? (itemDyeColor(v.item) ?? '') : ''}`;
-    })
-    .join('~')}|${marks.map(markSig).join('~')}`; // PVP-SET: and its marks
+      })
+      .join('~') + (marksList ? `|${marksList.map(markSig).join('~')}` : '');
+
+  const marks = botView.map((v) => (pvp ? slotMarks(v, entity) : null)); // PVP-SET
+  const botPay = botView.map(payFor);
+  const topPay = topView.map(payFor);
+  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${curPage}|${botPage}|${topPage}|${chordMode}|${viewSig(botView, marks, botPay)}||${viewSig(topView, null, topPay)}`;
   if (sig === lastSig) return;
   lastSig = sig;
-  view.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k], spellPay[k]));
+  botView.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k], botPay[k], iconKeys));
+  topView.forEach((v, k) => paintSlot(topSlots[v.slot], v, entity, null, topPay[k], topIconKeys));
+}
+
+function chordPrefix(mode) {
+  if (mode === 'alt') return 'A';
+  if (mode === 'shift') return 'S';
+  if (mode === 'ctrl') return 'C';
+  if (mode === 'custom') return '+';
+  return '';
 }
 
 /** PVP-SET: a slot's marks from the PvP set's module, or null. */
@@ -757,7 +899,7 @@ function paintMarks(s, m) {
   if (s.cd) s.cd.style.transform = `scaleY(${cd})`;
 }
 
-function paintSlot(s, v, entity, m = null, sp = null) {
+function paintSlot(s, v, entity, m = null, sp = null, keyCache = iconKeys) {
   const n = s.node;
   paintMarks(s, m); // PVP-SET
   // RARITY-UI / SIGIL-UI: the slot's frame wears its item's tier (the Plus sheet's [data-rarity] rules) and a sigil
@@ -779,7 +921,7 @@ function paintSlot(s, v, entity, m = null, sp = null) {
     ? `Slot ${v.slot + 1}`
     : `${v.name}${v.type === 'spell' && rangeLabel(v.rangeType) ? ` (${rangeLabel(v.rangeType)})` : ''}`;
   if (v.empty) {
-    iconFor(s, v.slot, null, entity);
+    iconFor(s, v.slot, null, entity, null, null, keyCache);
     s.glyph.textContent = '';
     s.count.textContent = '';
     s.count.classList.remove('hb-hpcost');
@@ -789,7 +931,7 @@ function paintSlot(s, v, entity, m = null, sp = null) {
   }
   if (v.type === 'kit') {
     // PVP-SET: its icon, its cost in the count's corner
-    const drew = iconFor(s, v.slot, null, entity, v.icon);
+    const drew = iconFor(s, v.slot, null, entity, v.icon, null, keyCache);
     s.glyph.textContent = drew ? '' : spellSigil(v.name);
     s.count.textContent = m?.cost != null ? String(m.cost) : '';
     s.count.classList.remove('hb-hpcost');
@@ -801,7 +943,7 @@ function paintSlot(s, v, entity, m = null, sp = null) {
     // UI2 (Mac: "The hotbar also is missing sprite icons like spells"): THE SPELL'S OWN ICON - ICON00I0's, the one its
     // record names (a spell gone from the book keeps the one it was slotted with) - its initials only while the sheet
     // loads and for a spell with no icon at all
-    const drew = iconFor(s, v.slot, null, entity, v.noIcon ? null : v.icon, v.noIcon ? null : (v.mwIcon ?? null)); // NO-ICON: none asked, none drawn
+    const drew = iconFor(s, v.slot, null, entity, v.noIcon ? null : v.icon, v.noIcon ? null : (v.mwIcon ?? null), keyCache); // NO-ICON: none asked, none drawn
     const sig = v.noIcon ? spellInitials(v.name) : spellSigil(v.name);
     s.glyph.textContent = drew ? '' : sig;
     s.glyph.dataset.len = String(sig.length);
@@ -812,7 +954,7 @@ function paintSlot(s, v, entity, m = null, sp = null) {
     n.classList.remove('hb-hasbar', 'hb-worn');
     return;
   }
-  const drew = iconFor(s, v.slot, v.item, entity);
+  const drew = iconFor(s, v.slot, v.item, entity, null, null, keyCache);
   s.glyph.textContent = drew ? '' : initialsOf(v.name);
   s.glyph.dataset.len = '2';
   s.count.textContent = v.count != null ? String(v.count) : '';
@@ -842,7 +984,7 @@ const initialsOf = (name) =>
  *  picture is up.
  *  UI2: every picture FITTED to the slot (ui/iconFit.js - the pack's own law), and a spell's ICON00I0 icon beside the
  *  items': `spellIcon` its index. The key carries the fit, so a new size draws them anew. */
-function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null) {
+function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null, keyCache = iconKeys) {
   const fit = slotFit(!item && spellIcon != null);
   // AUDIT FINAL F2 (UI2 x DYE-ICON): the picture's own name in the key - a garment's dye is its own and not its kind's
   // (Blue Straps and Red Straps are one quickslot key), and DYE-ICON dyes the cloth: the slot kept the first one's colour
@@ -853,10 +995,10 @@ function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null) {
       ? `spell:${spellIcon}:${mwIcon ?? ''}`
       : '';
   const key = kind ? `${kind}@${fit.box}x${fit.dpr}` : '';
-  if (iconKeys[i] === key) return !!s.icon.getAttribute('src');
-  iconKeys[i] = key;
+  if (keyCache[i] === key) return !!s.icon.getAttribute('src');
+  keyCache[i] = key;
   const again = () => {
-    iconKeys[i] = null;
+    keyCache[i] = null;
     lastSig = null;
     paint();
   };
@@ -936,13 +1078,13 @@ function slotPicture(img) {
  *  then the flash. A slot that cannot act is REFUSED in the flash as
  *  well as in words - a key that looks pressed and did nothing is the
  *  drawn door this UI does not draw. */
-export function pressHotbar(i) {
+export function pressHotbarAt(page, i) {
   noteFirstUse('quickslots'); // TUT1
   if (!bar) return;
   const entity = liveEntity;
-  const ok = hotbarReady(entity, i);
+  const ok = hotbarReadyAt(entity, page, i);
   let said = null;
-  const res = hotbarPress(i, {
+  const res = hotbarPressAt(page, i, {
     entity,
     doors: liveOpts,
     say: (l) => {
@@ -950,17 +1092,25 @@ export function pressHotbar(i) {
     },
   });
   const good = ok && res.kind !== 'none' && res.kind !== 'refused' && res.kind !== 'empty'; // AUDIT CONTRIB H3: the performer's own answer (hotbarPress)
-  strike(i, good);
-  const e = hotbarEntry(i);
+  strikeAt(page, i, good);
+  const e = hotbarEntryAt(page, i);
   showCaption(said ?? (e ? entryName(e) : HOTBAR_TEXT.emptySlot), !good);
   lastSig = null;
   paint();
 }
+export function pressHotbar(i) {
+  pressHotbarAt(activeHotbarPage(), i);
+}
 
-function strike(i, good) {
-  const s = slots[i];
-  if (!s) return;
-  const n = s.node;
+function slotNodeFor(page, i) {
+  if (slots[i] && Number(slots[i].node.dataset.page) === page) return slots[i].node;
+  if (topSlots[i] && Number(topSlots[i].node.dataset.page) === page) return topSlots[i].node;
+  return slots[i]?.node ?? null;
+}
+
+function strikeAt(page, i, good) {
+  const n = slotNodeFor(page, i);
+  if (!n) return;
   n.classList.remove('hb-strike', 'hb-deny');
   void n.offsetWidth; // restart the animation on a second press inside the first
   n.classList.add(good ? 'hb-strike' : 'hb-deny');
@@ -972,6 +1122,9 @@ function strike(i, good) {
   }
   clearTimeout(n._hbT);
   n._hbT = setTimeout(() => n.classList.remove('hb-strike', 'hb-deny'), 460);
+}
+function strike(i, good) {
+  strikeAt(activeHotbarPage(), i, good);
 }
 
 /** HOTBAR-LAG: the caption's fade - the sheet's own `hb-cap` keyframes (HOTBAR_CSS), played by the browser's animation
@@ -1035,11 +1188,56 @@ export function coverHotbar(on) {
 export function ensureHotbarSkin(doc) {
   injectHotbarStyle(doc);
 }
+function isChordPressed(e) {
+  const mode = hotbarChordMode();
+  if (mode === 'alt') return !!e.altKey && !e.ctrlKey && !e.metaKey;
+  if (mode === 'shift') return !!e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+  if (mode === 'ctrl') return !!e.ctrlKey && !e.altKey && !e.metaKey;
+  if (mode === 'custom') return customModHeld;
+  return false;
+}
+function syncChordHighlight(e) {
+  if (!bar) return;
+  const live =
+    hotbarMode() &&
+    hotbarCount() > 1 &&
+    !xbOn &&
+    !hotbarDiamond() &&
+    !secondOn() &&
+    !keysPaused() &&
+    !dropOwners.size &&
+    isChordPressed(e);
+  bar.classList.toggle('hb-chord-live', live);
+}
+function pageCaption(page) {
+  return t('hotbar.pageCaption', 'Hotbar {0}').replace('{0}', String(page + 1));
+}
 function onKey(e) {
   // AUDIT CONTRIB H1: gated on the GAME's pause, not the HUD's visibility - with the HUD toggled off the keys fell
   // through to the diamond the hotbar replaces (1 drank the diamond's potion), and 5-0 did nothing. AUDIT FB1018f
   // L2-5: the pause at this press, the host's (keysPaused) - never the last frame's while a host can answer
   if (!bar || !hotbarMode()) return;
+  const acts = eventActions(e);
+  if (acts.includes('HotbarModifier') && !e.repeat) {
+    customModHeld = true;
+    customModCode = e.code;
+  }
+  syncChordHighlight(e);
+  const nBars = hotbarCount();
+  if (nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && !keyHolds.size && !isTextEntryTarget(e.target)) {
+    const canPage = !keysPaused() || dropOwners.size > 0 || isTacticalPaused();
+    if (canPage && (acts.includes('HotbarFlip') || acts.includes('HotbarNext') || acts.includes('HotbarPrev'))) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      const dir = acts.includes('HotbarPrev') ? -1 : 1;
+      const next = cycleHotbarPage(dir, nBars);
+      showCaption(pageCaption(next));
+      lastSig = null;
+      paint();
+      return;
+    }
+  }
   if (dropOwners.size) {
     pickKey(e);
     return;
@@ -1047,20 +1245,18 @@ function onKey(e) {
   if (keysPaused()) return;
   if (keyHolds.size) return; // AUDIT POI E1: a surface that owns the keys is up
   if (e.metaKey || isTextEntryTarget(e.target)) return;
-  // KB1: THE SLOTS ARE REGISTRY ACTIONS. This read `Digit1`-`Digit0` off the event and stepped aside for any digit
-  // someone else held - a table of its own beside the controls pane's. The slot is whatever the key MEANS now: a
-  // player who moved slot 7 to a mouse button, or a pad's d-pad on slots 1-4, presses it; a digit bound to anything
-  // else is simply not a slot.
-  const i = slotOfActions(eventActions(e)); // AUDIT KB1: the event's own read - a listener writes no latch
+  // KB1: THE SLOTS ARE REGISTRY ACTIONS.
+  const i = slotOfActions(acts); // AUDIT KB1: the event's own read - a listener writes no latch
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB: only keys of shown slots (1-4 for the diamond)
-  // The hotbar owns the digit: no host ladder below may read it too
-  // (keys 1-4 are the diamond's by default, and the diamond is put away).
+  const chord = nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
+  const page = chord ? secondaryHotbarPage() : activeHotbarPage();
+  if (chord) modeWheel.cancel();
   e.preventDefault();
   e.stopImmediatePropagation();
   if (e.repeat) return; // a held key presses once, as the diamond's keys do (MAC-R2)
   heldHotbarSlot = i;
   heldHotbarCode = e.code;
-  pressHotbar(i);
+  pressHotbarAt(page, i);
 }
 
 /** AUDIT KB1 (the UI lens' fifth finding): A SLOT ON A MOUSE BUTTON PRESSES. The pane captures Mouse0-2 for any row
@@ -1123,10 +1319,12 @@ function pickKey(e) {
   if (i < 0 || i >= hotbarSize()) return;
   const pick = hotbarPickNow();
   if (!pick) return;
+  const chord = hotbarCount() > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
+  const page = chord ? secondaryHotbarPage() : activeHotbarPage();
   e.preventDefault();
   e.stopImmediatePropagation(); // the window does not also handle this key
   if (e.repeat) return;
-  const ok = pick.kind === 'spell' ? hotbarDropSpell(i, pick.spell) : hotbarDropItem(i, pick.item);
+  const ok = pick.kind === 'spell' ? hotbarDropSpell(i, pick.spell, page) : hotbarDropItem(i, pick.item, page);
   if (ok)
     for (const p of pickers.values()) {
       try {
@@ -1169,11 +1367,24 @@ export function setHotbarDropMode(owner, on, entity = null) {
 /** Is the bar up to be dropped on? The pack asks before it offers the verb. */
 export const hotbarAcceptsDrops = () => !!bar && hotbarMode() && dropOwners.size > 0;
 
+/** The target `{ page, slot, node }` under a point, or null. */
+export function hotbarTargetAt(x, y) {
+  if (!editable()) return null;
+  const n = document.elementFromPoint?.(x, y)?.closest?.('.hb-slot');
+  if (!n || !bar.contains(n)) return null;
+  const slot = Number(n.dataset.slot);
+  const page = n.dataset.page != null ? Number(n.dataset.page) : activeHotbarPage();
+  return Number.isInteger(slot) && slot >= 0 && Number.isInteger(page) && page >= 0 ? { page, slot, node: n } : null;
+}
+export function hotbarTargetOfNode(n) {
+  if (!n || !bar || !bar.contains(n)) return null;
+  const slot = Number(n.dataset.slot);
+  const page = n.dataset.page != null ? Number(n.dataset.page) : activeHotbarPage();
+  return Number.isInteger(slot) && slot >= 0 && Number.isInteger(page) && page >= 0 ? { page, slot } : null;
+}
 /** The slot under a point, or -1 - the pack's own drag hit-tests with it. */
 export function hotbarSlotAt(x, y) {
-  if (!editable()) return -1;
-  const n = document.elementFromPoint?.(x, y)?.closest?.('.hb-slot');
-  return n && bar.contains(n) ? Number(n.dataset.slot) : -1;
+  return hotbarTargetAt(x, y)?.slot ?? -1;
 }
 export function hotbarSlotNode(target) {
   if (!hotbarAcceptsDrops()) return null;
@@ -1184,10 +1395,10 @@ export function hotbarSlotNode(target) {
 /** PVP-SET: a toolkit spell from the PvP menu onto slot i (the PvP set alone takes one). */
 export function hotbarDropKit(i, kit, name = '') {
   if (refuseLocked()) return false;
-  if (!setHotbarSlot(i, { type: 'kit', kit, name })) return false;
+  if (!setHotbarSlotAt(0, i, { type: 'kit', kit, name })) return false;
   lastSig = null;
   paint();
-  strike(i, true);
+  strikeAt(0, i, true);
   showCaption(HOTBAR_TEXT.added(name, i + 1));
   return true;
 }
@@ -1195,27 +1406,27 @@ export function hotbarDropKit(i, kit, name = '') {
 /** Can this item go on the bar at all? */
 export const hotbarTakesItem = (item) => !!hotbarKindOf(item);
 
-export function hotbarDropItem(i, item) {
+export function hotbarDropItem(i, item, page = activeHotbarPage()) {
   if (refuseLocked()) return false; // PVP-SET: the PvP set is fixed in combat
   const e = hotbarEntryForItem(item);
-  if (!e || !setHotbarSlot(i, e)) return false;
+  if (!e || !setHotbarSlotAt(page, i, e)) return false;
   lastSig = null;
   paint();
-  strike(i, true);
+  strikeAt(page, i, true);
   showCaption(HOTBAR_TEXT.added(e.name, i + 1));
   return true;
 }
-export function hotbarDropSpell(i, sp) {
+export function hotbarDropSpell(i, sp, page = activeHotbarPage()) {
   if (refuseLocked()) return false; // PVP-SET
   const e = hotbarEntryForSpell(sp);
-  if (e && secondOn() && !setHotbarSlot(i, e)) {
+  if (e && secondOn() && !setHotbarSlotAt(page, i, e)) {
     showCaption(second.bookLine?.() ?? '', true);
     return false;
   } // PVP-SET: no book spell in the PvP set
-  if (!e || !setHotbarSlot(i, e)) return false;
+  if (!e || !setHotbarSlotAt(page, i, e)) return false;
   lastSig = null;
   paint();
-  strike(i, true);
+  strikeAt(page, i, true);
   showCaption(HOTBAR_TEXT.added(entryName(e), i + 1));
   return true;
 }
@@ -1223,17 +1434,30 @@ export function hotbarDropSpell(i, sp) {
 /** The click path beside the drag, for a player who would rather press
  *  a button: on the bar already comes OFF, else it goes on the first
  *  free slot. Answers a line for the window to show. */
-/** DIAMOND-HB: the slot this item kind (or spell) is on, or -1 if it is not on a shown slot (the diamond shows only
- *  four, so something on slot 7 has no key there). */
+/** DIAMOND-HB: the slot this item kind (or spell) is on, or -1 if it is not on a shown slot. */
 export function hotbarShownSlotOf(thing, opts = {}) {
-  const at = hotbarSlotOf(thing, opts);
-  return at >= 0 && at < hotbarSize() ? at : -1;
+  const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
+  if (!loc) return -1;
+  if (loc.page !== activeHotbarPage()) return -1;
+  return loc.slot >= 0 && loc.slot < hotbarSize() ? loc.slot : -1;
+}
+
+function findFreeAcrossBars(size) {
+  const n = hotbarCount();
+  const cur = activeHotbarPage();
+  const order = [cur];
+  for (let p = 0; p < n; p++) if (p !== cur) order.push(p);
+  for (const p of order) {
+    const free = firstFreeHotbarSlotAt(p, size);
+    if (free >= 0) return { page: p, slot: free };
+  }
+  return null;
 }
 
 export function toggleHotbarItem(item) {
   const at = hotbarShownSlotOf(item);
   if (at >= 0) {
-    clearHotbarSlot(at);
+    clearHotbarSlotAt(activeHotbarPage(), at);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(hotbarEntryForItem(item)?.name ?? 'It');
@@ -1247,15 +1471,15 @@ export function toggleHotbarItem(item) {
     paint();
     return PAD_ARRANGE_TEXT.choose(e.name);
   }
-  const free = firstFreeHotbarSlot(hotbarSize()); // DIAMOND-HB: the diamond's four
-  if (free < 0) return HOTBAR_TEXT.full;
-  if (!hotbarDropItem(free, item)) return lockLine() ?? HOTBAR_TEXT.full; // PVP-SET
-  return HOTBAR_TEXT.added(hotbarEntryForItem(item)?.name ?? 'It', free + 1);
+  const target = findFreeAcrossBars(hotbarSize()); // DIAMOND-HB: the diamond's four
+  if (!target) return HOTBAR_TEXT.full;
+  if (!hotbarDropItem(target.slot, item, target.page)) return lockLine() ?? HOTBAR_TEXT.full; // PVP-SET
+  return HOTBAR_TEXT.added(hotbarEntryForItem(item)?.name ?? 'It', target.slot + 1);
 }
 export function toggleHotbarSpell(sp) {
   const at = hotbarShownSlotOf(sp, { spell: true });
   if (at >= 0) {
-    clearHotbarSlot(at);
+    clearHotbarSlotAt(activeHotbarPage(), at);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(shownSpellName(sp) ?? 'It');
@@ -1268,10 +1492,10 @@ export function toggleHotbarSpell(sp) {
     paint();
     return PAD_ARRANGE_TEXT.choose(entryName(e));
   } // L10N3e: its name as the book shows it
-  const free = firstFreeHotbarSlot(hotbarSize()); // DIAMOND-HB
-  if (free < 0) return HOTBAR_TEXT.full;
-  if (!hotbarDropSpell(free, sp)) return lockLine() ?? second?.bookLine?.() ?? HOTBAR_TEXT.full; // PVP-SET: the PvP set takes no book spell
-  return HOTBAR_TEXT.added(shownSpellName(sp) ?? 'It', free + 1);
+  const target = findFreeAcrossBars(hotbarSize()); // DIAMOND-HB
+  if (!target) return HOTBAR_TEXT.full;
+  if (!hotbarDropSpell(target.slot, sp, target.page)) return lockLine() ?? second?.bookLine?.() ?? HOTBAR_TEXT.full; // PVP-SET: the PvP set takes no book spell
+  return HOTBAR_TEXT.added(shownSpellName(sp) ?? 'It', target.slot + 1);
 }
 /** KB1: the key a slot answers to, as its chip names it - the slot's registry action through the diamond's own tag
  *  law (ui/quickslotTags.js), so a rebound slot says so and an unbound one says nothing. */
@@ -1373,16 +1597,27 @@ function track(x, y) {
   hbDrag.ghost.style.left = `${x}px`;
   hbDrag.ghost.style.top = `${y - lift}px`;
   for (const s of slots) s.node.classList.remove('dragover');
-  const i = hotbarSlotAt(x, y);
+  for (const s of topSlots) s.node.classList.remove('dragover');
+  const tgt = hotbarTargetAt(x, y);
   const verb = hbDrag.ghost.querySelector('.hb-ghostverb');
   let text = '';
-  if (i >= 0) {
-    slots[i].node.classList.add('dragover');
-    text = hbDrag.payload.kind === 'slot' ? (i === hbDrag.payload.slot ? '' : `Move to ${i + 1}`) : `Hotbar ${i + 1}`;
+  if (tgt) {
+    tgt.node.classList.add('dragover');
+    const samePlace =
+      hbDrag.payload.kind === 'slot' &&
+      tgt.slot === hbDrag.payload.slot &&
+      tgt.page === (hbDrag.payload.page ?? activeHotbarPage());
+    const barTag = tgt.page > 0 ? `Bar ${tgt.page + 1} · ` : '';
+    text =
+      hbDrag.payload.kind === 'slot'
+        ? samePlace
+          ? ''
+          : `Move to ${barTag}${tgt.slot + 1}`
+        : `${barTag || 'Hotbar '}${tgt.slot + 1}`;
   } else if (hbDrag.payload.kind === 'slot') text = 'Clear';
   verb.textContent = text;
   verb.classList.toggle('on', !!text);
-  hbDrag.ghost.classList.toggle('clearing', i < 0 && hbDrag.payload.kind === 'slot');
+  hbDrag.ghost.classList.toggle('clearing', !tgt && hbDrag.payload.kind === 'slot');
 }
 
 function onMove(e) {
@@ -1421,43 +1656,43 @@ function dragEnd(commit) {
   clearTimeout(d.hold);
   d.ghost?.remove();
   for (const s of slots) s.node.classList.remove('dragover');
+  for (const s of topSlots) s.node.classList.remove('dragover');
   window.removeEventListener('pointermove', onMove, true);
   window.removeEventListener('pointerup', onUp, true);
   window.removeEventListener('pointercancel', onCancel, true);
   window.removeEventListener('touchmove', onTouchHold, { capture: true });
   window.removeEventListener('dragstart', onNativeDrag, true);
-  // PADPLUS8: HIT-TEST THE RELEASE BEFORE THE BAR GOES DOWN. Dropping 'dragging' puts the tucked bar back to
-  // pointer-events: none at once, and elementFromPoint never answers a node that takes no pointer - so the drop
-  // looked through the bar at the window under it and every spell (and slot move) landed nowhere.
-  const dropAt = d.moved && commit ? hotbarSlotAt(d.x, d.y) : -1;
+  // PADPLUS8: HIT-TEST THE RELEASE BEFORE THE BAR GOES DOWN.
+  const dropTgt = d.moved && commit ? hotbarTargetAt(d.x, d.y) : null;
   raiseSync(); // PADPLUS5: down again, unless something else holds it up (PAD-ARRANGE)
   if (!d.moved) {
     // HB1c: a click in mouse mode that never became a drag is a PRESS.
-    if (commit && d.payload.tapPress) pressHotbar(d.payload.slot);
-    else if (commit && d.payload.tapPick) takeHotbarHand(d.payload.slot); // PAD-ARRANGE: the pad's A takes it in hand
+    const fromPage = d.payload.page ?? activeHotbarPage();
+    if (commit && d.payload.tapPress) pressHotbarAt(fromPage, d.payload.slot);
+    else if (commit && d.payload.tapPick) takeHotbarHand(d.payload.slot, fromPage); // PAD-ARRANGE: the pad's A takes it in hand
     return;
   }
   hbDragged = true; // the click the release raises is not a pick
   if (!commit) return;
-  const i = dropAt;
   if (d.payload.kind === 'spell') {
-    if (i >= 0) hotbarDropSpell(i, d.payload.spell);
+    if (dropTgt) hotbarDropSpell(dropTgt.slot, d.payload.spell, dropTgt.page);
     return;
   }
   if (d.payload.kind === 'kit') {
-    if (i >= 0) hotbarDropKit(i, d.payload.kit, d.payload.name);
+    if (dropTgt) hotbarDropKit(dropTgt.slot, d.payload.kit, d.payload.name);
     return;
   } // PVP-SET: a row of the PvP menu
   if (d.payload.kind === 'slot') {
     if (refuseLocked()) return; // PVP-SET
     const from = d.payload.slot;
-    if (i < 0) {
-      const name = entryName(hotbarEntry(from));
-      clearHotbarSlot(from);
+    const fromPage = d.payload.page ?? activeHotbarPage();
+    if (!dropTgt) {
+      const name = entryName(hotbarEntryAt(fromPage, from));
+      clearHotbarSlotAt(fromPage, from);
       if (name) showCaption(HOTBAR_TEXT.removed(name));
-    } else if (i !== from) {
-      swapHotbarSlots(from, i);
-      strike(i, true);
+    } else if (dropTgt.slot !== from || dropTgt.page !== fromPage) {
+      swapHotbarSlotsAt(fromPage, from, dropTgt.page, dropTgt.slot);
+      strikeAt(dropTgt.page, dropTgt.slot, true);
     }
     lastSig = null;
     paint();
@@ -1469,7 +1704,9 @@ function dragEnd(commit) {
  *  digit row. A mouse in play never reaches it: the bar is
  *  pointer-transparent there, as the whole HUD is. */
 function bindSlot(node, i) {
+  const pageOf = () => (node.dataset.page != null ? Number(node.dataset.page) : activeHotbarPage());
   node.addEventListener('pointerdown', (e) => {
+    const page = pageOf();
     if (editable()) {
       if (hand && (e.button ?? 0) === 0) {
         e.preventDefault();
@@ -1485,16 +1722,17 @@ function bindSlot(node, i) {
         second?.changed?.();
         return;
       } // PVP-SET: the picked row put down
-      if (!hotbarEntry(i)) return;
-      const s = slots[i];
+      if (!hotbarEntryAt(page, i)) return;
+      const iconEl = node.querySelector('.hb-icon');
+      const glyphEl = node.querySelector('.hb-glyph');
       e.preventDefault(); // no text selection, no focus theft - the press is the bar's
       beginHotbarDrag(
         e,
-        { kind: 'slot', slot: i, tapPress: mouseMode(), tapPick: !mouseMode() && padInHand() },
+        { kind: 'slot', page, slot: i, tapPress: mouseMode(), tapPick: !mouseMode() && padInHand() },
         {
-          sigil: s.glyph.textContent || null,
-          iconSrc: s.icon.getAttribute('src'),
-          icon: slotPicture(s.icon), // UI2: the slot's own fitted picture, lifted
+          sigil: glyphEl?.textContent || null,
+          iconSrc: iconEl?.getAttribute('src'),
+          icon: slotPicture(iconEl), // UI2: the slot's own fitted picture, lifted
           element: ELEMENT_CLASS.findIndex((c) => node.classList.contains(`el-${c}`)),
         },
       );
@@ -1503,15 +1741,8 @@ function bindSlot(node, i) {
     const finger = e.pointerType === 'touch' || e.pointerType === 'pen';
     if (!finger) return;
     e.preventDefault();
-    pressHotbar(i);
+    pressHotbarAt(page, i);
   });
-  // HB1c: THE PRESS IS THE BAR'S. Every host swings from a WINDOW
-  // `mousedown` listener, so a click on a socket in mouse mode (and the
-  // right-click that clears one) would also have swung the weapon.
-  // AUDIT 27h B1: ...and so is THAT press's release, and only that one. Any release over a socket was swallowed, so a
-  // press begun on the world and let go over the bar never reached the host: the button stayed down in it - the look
-  // frozen under a held right button, a held swing swinging on. `hbTook` is the press a socket stopped (onMouse, the
-  // window's capture, clears it at every press first).
   node.addEventListener('mousedown', (e) => {
     if (!editable()) return;
     hbTook = { node, button: e.button };
@@ -1520,8 +1751,6 @@ function bindSlot(node, i) {
   node.addEventListener('mouseup', (e) => {
     if (hbTook?.node === node && hbTook.button === e.button) e.stopPropagation();
   });
-  // PAD-ARRANGE: the press that began on this slot with something in hand puts it down here, on its click - the bar still
-  // raised under the cursor, so the release and its click are the slot's and never the window's beneath it
   node.addEventListener('click', (e) => {
     if (!hand || handPress !== i) return;
     e.stopPropagation?.();
@@ -1530,10 +1759,11 @@ function bindSlot(node, i) {
   node.addEventListener('contextmenu', (e) => {
     if (!editable()) return;
     e.preventDefault();
-    const name = entryName(hotbarEntry(i));
+    const page = pageOf();
+    const name = entryName(hotbarEntryAt(page, i));
     if (!name || refuseLocked()) return; // PVP-SET: fixed in combat
-    clearHotbarSlot(i);
-    if (hand?.kind === 'slot' && hand.slot === i) {
+    clearHotbarSlotAt(page, i);
+    if (hand?.kind === 'slot' && hand.slot === i && (hand.page ?? activeHotbarPage()) === page) {
       hand = null;
       handPress = -1;
       raiseSync();
@@ -1695,6 +1925,27 @@ export const HOTBAR_CSS = `
    NO PANEL. The ten sockets stand on the world by themselves, each with
    its own shadow so it reads over snow and grass alike. */
 .hb-row { display: flex; gap: var(--hb-gap); padding: 0; background: none; border: 0; box-shadow: none; }
+/* MULTI-HB: stage, stacked rows, active/secondary focus, and compact page switcher */
+.hb-stage { display: flex; align-items: flex-end; gap: 6px; }
+.hb.xb .hb-stage { display: none; }
+.hb-rows { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.hb.hb-stacked { --hb-cell: 44px; --hb-gap: 4px; }
+.hb.hb-stacked.hb-gemrow { --hb-cell: 56px; --hb-gap: 2px; }
+.hb-row-sec { opacity: 0.85; transition: opacity 90ms ease-out; }
+.hb.dropping .hb-row-sec, .hb.editing .hb-row-sec { opacity: 0.96; }
+.hb.hb-chord-live .hb-row-sec { opacity: 1; }
+.hb.hb-chord-live .hb-row-sec .hb-slot:not(.hb-empty) .hb-frame { border-color: rgba(232,195,116,0.85); }
+.hb.hb-multibar .hb-row-active .hb-slot.hb-empty .hb-frame { border-color: rgba(192,138,62,0.34); }
+.hb.hb-multibar .hb-row-active .hb-slot:not(.hb-empty) .hb-frame { border-color: rgba(192,138,62,0.72); }
+.hb-pager { display: none; flex-direction: column-reverse; gap: 3px; align-self: stretch; justify-content: center; }
+.hb-pgbtn { width: 18px; height: 18px; padding: 0; font: inherit; font-size: 11px; line-height: 1; color: #a89f88;
+  background: rgba(10,12,17,0.82); border: 1px solid rgba(125,116,96,0.45); cursor: pointer; pointer-events: none;
+  text-shadow: 1px 1px 0 #000; }
+.hb.dropping .hb-pgbtn, .hb.editing .hb-pgbtn { pointer-events: auto; }
+@media (pointer: coarse) { .hb.on .hb-pgbtn { pointer-events: auto; } }
+.hb-pgbtn.sec { border-color: rgba(192,138,62,0.5); color: #d8cfae; }
+.hb-pgbtn.on { border-color: var(--brass, #c08a3e); background: rgba(192,138,62,0.28); color: #fff3d0; }
+.hb.hb-quad .hb-pager, .hb.xb .hb-pager { display: none !important; }
 .hb-slot { position: relative; box-sizing: border-box; width: var(--hb-cell); height: var(--hb-cell); flex: 0 0 auto;
   margin: 0; padding: 0; border: 0;
   background: rgba(10,12,17,0.78);
