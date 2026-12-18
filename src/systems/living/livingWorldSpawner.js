@@ -26,7 +26,19 @@ import { drawSeen } from '../../scenes/decor/decorRoom.js';
 import { GLOBAL_SCALE } from '../../player/activate.js';
 import { equipAdventurerEntity } from './adventurerGear.js';
 import { getActiveRoadIntelBuff } from './travelDirector.js';
-import { rollBossTraits } from '../bossTraits.js';
+import {
+  rollBossTraits,
+  mobTraitChance,
+  bossTraitsOf,
+  bossTraitMask,
+  bossTraitsOfMask,
+  bossTraitsMost,
+  bossWardShare,
+  giveBossTraits,
+  markBossWrath,
+} from '../bossTraits.js';
+import { championIndex } from '../champions.js';
+import { copyEffectEntry } from '../save/save.js';
 import { capitalIndexOfId } from '../../world/capitalLane.js';
 import {
   LivingTamrielConfig,
@@ -104,7 +116,7 @@ import {
   completeRegionalCrisisContract,
 } from './crisisPresenter.js';
 import { goldStack, isGoldPieces, addItem } from '../inventory.js';
-import { equipItem, equipTableOf, EQUIP_SLOTS } from '../equip.js';
+import { equipItem, equipTableOf, fillEquipTable, EQUIP_SLOTS } from '../equip.js';
 import {
   createWeapon,
   armorOfMaterial,
@@ -197,7 +209,6 @@ import {
   selectUndeadToCrumble,
 } from './undeadHorde.js';
 import { LIVING_WORDS } from './livingWords.js';
-import { mobTraitChance } from '../bossTraits.js';
 import {
   composeBanditCampSubordinates,
   composeCheckpointGuards,
@@ -346,6 +357,36 @@ export const CLASS_TO_MOBILE_TYPE = Object.freeze({
   Merchant: MOBILE_TYPES.Bard,
   CityWatch: MOBILE_TYPES.Knight_CityWatch,
 });
+
+export const LIVING_SITE_SAVE_VERSION = 1;
+
+function cloneJsonSafe(value, seen = new WeakSet()) {
+  if (value === null || value === undefined) return value;
+  const t = typeof value;
+  if (t === 'boolean' || t === 'string') return value;
+  if (t === 'number') return Number.isFinite(value) ? value : null;
+  if (t !== 'object') return undefined;
+  if (seen.has(value)) return undefined;
+  seen.add(value);
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    const out = [];
+    const len = /** @type {any} */ (value).length ?? 0;
+    for (let i = 0; i < len; i++) {
+      const v = cloneJsonSafe(/** @type {any} */ (value)[i], seen);
+      out.push(v === undefined ? null : v);
+    }
+    seen.delete(value);
+    return out;
+  }
+  const out = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v === 'function' || v === undefined || typeof v === 'symbol') continue;
+    const cv = cloneJsonSafe(v, seen);
+    if (cv !== undefined) out[k] = cv;
+  }
+  seen.delete(value);
+  return out;
+}
 
 export const LIVING_SITE_KINDS = Object.freeze({
   CHECKPOINT: 'CHECKPOINT',
@@ -5222,45 +5263,10 @@ export function createLivingSceneHost(deps) {
     }
   }
 
-  function standSite(blueprint) {
-    if (!blueprint) return null;
-    releaseSite();
-    for (const m of blueprint.meshes) ensureModel(m.modelId);
-    for (const fl of blueprint.flats) ensureFlat(fl.archive, fl.record);
-
-    const site = {
-      kind: blueprint.kind,
-      blueprint,
-      foes: /** @type {any[]} */ ([]),
-      batches: /** @type {any[]} */ ([]),
-      _batchesDirty: true,
-      _colliderCount: 0,
-      navalSquadron: null,
-      skirmishStance: blueprint.meta?.skirmishStance ?? null,
-      _lastSyncedPlayerStance: blueprint.meta?.warDesc?.playerStance ?? null,
-      interacted: false,
-      hordeReserve: Array.isArray(blueprint.meta?.hordeReserve) ? [...blueprint.meta.hordeReserve] : [],
-      hordeWaveBatchSize: blueprint.meta?.hordeWaveBatchSize ?? 6,
-      hordeWaveTimerS: UNDEAD_HORDE_WAVE_INTERVAL_S,
-      hordeMinWaveGapS: 0,
-      necromancerFoe: null,
-      necromancerDeathHandled: false,
-      hordeCleared: false,
-      pendingOutcome: /** @type {any} */ (null),
-      navalResolved: false,
-    };
-    stood = site;
-
-    const siteCampId = `lt_${blueprint.kind}_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
-    site.campId = siteCampId;
-
-    syncSiteColliders(site);
-
-    if (blueprint.kind === LIVING_SITE_KINDS.NAVAL_SQUADRON && deps.spawnNavalSquadron) {
-      site.navalSquadron = deps.spawnNavalSquadron(blueprint.meta?.squadron);
-    }
-
-    const spawnActorForSite = (a, allowCenterFallback = false) => {
+  function makeSpawnActorForSite(site) {
+    const blueprint = site.blueprint;
+    const siteCampId = site.campId;
+    return (a, allowCenterFallback = false) => {
       const actorCampId = a.factionSide ? `${siteCampId}_${a.factionSide}` : siteCampId;
       a.campId = actorCampId;
 
@@ -5353,6 +5359,7 @@ export function createLivingSceneHost(deps) {
           }
           rec.campId = a.campId;
           rec.livingSiteKind = blueprint.kind;
+          rec.factionSide = a.factionSide ?? null;
           rec.allied = Boolean(a.allied);
           rec.shipmate = Boolean(a.allied);
           rec.isHordeMinion = Boolean(a.isHordeMinion);
@@ -5512,7 +5519,48 @@ export function createLivingSceneHost(deps) {
         })
         .catch(() => {});
     };
+  }
 
+  function standSite(blueprint) {
+    if (!blueprint) return null;
+    releaseSite();
+    for (const m of blueprint.meshes) ensureModel(m.modelId);
+    for (const fl of blueprint.flats) ensureFlat(fl.archive, fl.record);
+
+    const site = {
+      kind: blueprint.kind,
+      blueprint,
+      foes: /** @type {any[]} */ ([]),
+      batches: /** @type {any[]} */ ([]),
+      _batchesDirty: true,
+      _colliderCount: 0,
+      _pendingSpawns: 0,
+      navalSquadron: null,
+      skirmishStance: blueprint.meta?.skirmishStance ?? null,
+      _lastSyncedPlayerStance: blueprint.meta?.warDesc?.playerStance ?? null,
+      interacted: false,
+      hordeReserve: Array.isArray(blueprint.meta?.hordeReserve) ? [...blueprint.meta.hordeReserve] : [],
+      hordeWaveBatchSize: blueprint.meta?.hordeWaveBatchSize ?? 6,
+      hordeWaveTimerS: UNDEAD_HORDE_WAVE_INTERVAL_S,
+      hordeMinWaveGapS: 0,
+      necromancerFoe: null,
+      necromancerDeathHandled: false,
+      hordeCleared: false,
+      pendingOutcome: /** @type {any} */ (null),
+      navalResolved: false,
+    };
+    stood = site;
+
+    const siteCampId = `lt_${blueprint.kind}_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+    site.campId = siteCampId;
+
+    syncSiteColliders(site);
+
+    if (blueprint.kind === LIVING_SITE_KINDS.NAVAL_SQUADRON && deps.spawnNavalSquadron) {
+      site.navalSquadron = deps.spawnNavalSquadron(blueprint.meta?.squadron);
+    }
+
+    const spawnActorForSite = makeSpawnActorForSite(site);
     site._spawnActor = spawnActorForSite;
     for (const a of blueprint.actors) {
       spawnActorForSite(a, Boolean(a.isHordeMinion));
@@ -6094,6 +6142,7 @@ export function createLivingSceneHost(deps) {
           releaseSite();
           return;
         }
+        if ((stood._pendingSpawns || 0) > 0) return;
         if (stood.kind === LIVING_SITE_KINDS.NAVAL_SQUADRON && stood.blueprint.meta) {
           const curProj = Number(stood.blueprint.meta.activeProjectiles || 0);
           if (canFireProjectile(curProj)) {
@@ -6780,6 +6829,10 @@ export function createLivingSceneHost(deps) {
         p[2] += offset[2];
       };
       move(stood.blueprint.center);
+      const lc = stood.blueprint.meta?.leaderCenter;
+      if (lc && typeof lc.length === 'number' && lc.length >= 3 && Number.isFinite(lc[0]) && Number.isFinite(lc[1]) && Number.isFinite(lc[2])) {
+        move(lc);
+      }
       for (const m of stood.blueprint.meshes) move(m.feet);
       for (const fl of stood.blueprint.flats) move(fl.feet);
       syncSiteColliders(stood);
@@ -7006,6 +7059,445 @@ export function createLivingSceneHost(deps) {
       companionId = null;
       companionSpawning = false;
       companionDisplayName = 'Adventurer';
+    },
+
+    /**
+     * Snapshots the currently active Living Tamriel site in native world coordinates.
+     * Returns null when no active, unresolved ground site exists (O(1) save footprint).
+     * @param {{ toNative?: (pos: number[] | Float32Array) => { x: number, z: number }, groundFrameY?: (nx: number, nz: number, y: number) => number, pixel?: { x: number, y: number } | null }} [opts]
+     */
+    snapshotActiveSite({ toNative = null, groundFrameY = null, pixel = null } = {}) {
+      if (!stood || !stood.blueprint) return null;
+      if (stood.kind === LIVING_SITE_KINDS.NAVAL_SQUADRON) return null;
+      if (
+        stood.orderRestored ||
+        stood.hordeCleared ||
+        stood.campCleared ||
+        stood.holdupCleared ||
+        stood.nemesisDefeated ||
+        stood.navalResolved
+      ) {
+        return null;
+      }
+
+      const packPos = (pos) => {
+        if (!pos || typeof pos.length !== 'number' || pos.length < 3) return null;
+        if (!Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(pos[2])) return null;
+        if (typeof toNative === 'function') {
+          const wc = toNative(pos);
+          const nx = wc?.x;
+          const nz = wc?.z;
+          if (!Number.isFinite(nx) || !Number.isFinite(nz)) return null;
+          const ny = typeof groundFrameY === 'function' ? groundFrameY(nx, nz, pos[1]) : pos[1];
+          if (!Number.isFinite(ny)) return null;
+          return { nativeX: nx, y: ny, nativeZ: nz };
+        }
+        return { nativeX: pos[0], y: pos[1], nativeZ: pos[2] };
+      };
+
+      const center = packPos(stood.blueprint.center);
+      if (!center) return null;
+
+      const meshes = [];
+      for (const m of stood.blueprint.meshes ?? []) {
+        const p = packPos(m?.feet);
+        if (!p || !Number.isFinite(m?.modelId)) continue;
+        meshes.push({
+          modelId: m.modelId,
+          ...p,
+          yawDeg: Number.isFinite(m.yawDeg) ? m.yawDeg : 0,
+          ...(m.destructible ? { destructible: true } : {}),
+        });
+      }
+
+      const flats = [];
+      for (const fl of stood.blueprint.flats ?? []) {
+        const p = packPos(fl?.feet);
+        if (!p || !Number.isFinite(fl?.archive) || !Number.isFinite(fl?.record)) continue;
+        flats.push({
+          archive: fl.archive,
+          record: fl.record,
+          ...p,
+          lightRadius: Number.isFinite(fl.lightRadius) ? fl.lightRadius : 0,
+          ...(fl.destructible ? { destructible: true } : {}),
+        });
+      }
+
+      const meta = cloneJsonSafe(stood.blueprint.meta ?? {}) || {};
+      const packedLeaderCenter = packPos(stood.blueprint.meta?.leaderCenter);
+      if (packedLeaderCenter) {
+        meta.leaderCenterNative = packedLeaderCenter;
+      }
+      delete meta.leaderCenter;
+
+      const hordeReserve = Array.isArray(stood.hordeReserve)
+        ? stood.hordeReserve.filter((mt) => Number.isInteger(mt))
+        : [];
+
+      const actors = [];
+      for (const f of stood.foes ?? []) {
+        if (!f || f.dead || !deps.inPool(f) || f === companionFoe) continue;
+        const p = packPos(f.ai?.feet ?? f.feet);
+        if (!p || !Number.isFinite(f.mobileType)) continue;
+        const entity = f.entity;
+        const health = Number.isFinite(entity?.health)
+          ? entity.health
+          : (Number.isFinite(entity?.currentHealth) ? entity.currentHealth : null);
+        const maxHealth = Number.isFinite(entity?.maxHealth) ? entity.maxHealth : null;
+        const traits = bossTraitsOf(entity);
+        actors.push({
+          mobileType: f.mobileType,
+          gender: f.gender,
+          ...p,
+          yaw: Number.isFinite(f.ai?.yaw) ? f.ai.yaw : 0,
+          name: entity?.name ?? null,
+          level: Number.isFinite(entity?.level) ? entity.level : (Number.isFinite(f.opts?.level) ? f.opts.level : null),
+          health,
+          maxHealth,
+          magicka: Number.isFinite(entity?.magicka) ? entity.magicka : null,
+          fatigue: Number.isFinite(entity?.fatigue) ? entity.fatigue : null,
+          items: (entity?.items ?? []).map((it) => ({ ...it })),
+          activeEffects: (entity?.activeEffects ?? []).map(copyEffectEntry),
+          hostile: Boolean(f.ai?.isHostile),
+          encountered: Boolean(f.ai?.hasEncounteredPlayer || f.ai?.detected),
+          team: entity?.team ?? null,
+          mobileTeam: entity?.mobileTeam ?? null,
+          eliteFoe: Boolean(entity?.eliteFoe),
+          ...(traits.length
+            ? {
+                traits: bossTraitMask(entity.bossTraits),
+                ...(entity?.bossWard ? { ward: bossWardShare(entity) } : {}),
+                ...(entity?.bossWrath ? { wrath: true } : {}),
+              }
+            : {}),
+          champion: entity?.champion ?? null,
+          wabbajackActive: Boolean(entity?.wabbajackActive),
+          specialTransformationCompleted: Boolean(f.mobile?.specialTransformationCompleted),
+          livingRole: f.livingRole ?? null,
+          factionSide: f.factionSide ?? null,
+          allied: Boolean(f.allied),
+          suppressInfighting: Boolean(entity?.suppressInfighting),
+          skirmishLeader: Boolean(entity?.skirmishLeader),
+          skirmishNeutralToPlayer: Boolean(entity?.skirmishNeutralToPlayer),
+          skirmishForceInfighting: Boolean(entity?.skirmishForceInfighting),
+          isHordeMinion: Boolean(f.isHordeMinion),
+          isHordeNecromancer: Boolean(f.isHordeNecromancer),
+          lootDropped: Boolean(f.lootDropped),
+          _suppressLoot: Boolean(f._suppressLoot),
+          surrenderedSpar: Boolean(f._surrenderedSpar),
+          advDialog: f._advDialog ? cloneJsonSafe(f._advDialog) : null,
+        });
+      }
+
+      if (actors.length === 0 && hordeReserve.length === 0) return null;
+
+      return {
+        version: LIVING_SITE_SAVE_VERSION,
+        kind: stood.kind,
+        pixel: pixel && Number.isFinite(pixel.x) && Number.isFinite(pixel.y)
+          ? { x: pixel.x, y: pixel.y }
+          : null,
+        regionIndex: Number.isFinite(stood.blueprint.meta?.regionIndex)
+          ? stood.blueprint.meta.regionIndex
+          : (deps.regionIndex?.() ?? 0),
+        center,
+        meshes,
+        flats,
+        meta,
+        state: {
+          interacted: Boolean(stood.interacted),
+          hostile: Boolean(stood.hostile),
+          skirmishStance: stood.skirmishStance ?? null,
+          _lastSyncedPlayerStance: stood._lastSyncedPlayerStance ?? null,
+          necromancerDeathHandled: Boolean(stood.necromancerDeathHandled),
+          hordeReserve,
+          hordeWaveBatchSize: Number.isFinite(stood.hordeWaveBatchSize) ? stood.hordeWaveBatchSize : 6,
+          hordeWaveTimerS: Number.isFinite(stood.hordeWaveTimerS) ? stood.hordeWaveTimerS : UNDEAD_HORDE_WAVE_INTERVAL_S,
+          hordeMinWaveGapS: Number.isFinite(stood.hordeMinWaveGapS) ? stood.hordeMinWaveGapS : 0,
+          pendingOutcome: stood.pendingOutcome ? cloneJsonSafe(stood.pendingOutcome) : null,
+        },
+        actors,
+      };
+    },
+
+    /**
+     * Restores a previously snapshotted active Living Tamriel site into the current exterior scene.
+     * Failsafe: rejects mismatched pixels, out-of-range sites (> SITE_KEEP_DISTANCE_M), or malformed payloads.
+     * @param {any} saved
+     * @param {{ fromNative?: (nx: number, nz: number) => number[], restandY?: (nx: number, nz: number, y: number) => number, pixel?: { x: number, y: number } | null }} [opts]
+     */
+    restoreActiveSite(saved, { fromNative = null, restandY = null, pixel = null } = {}) {
+      releaseSite();
+      if (!saved || typeof saved !== 'object' || saved.version !== LIVING_SITE_SAVE_VERSION) return null;
+      if (!Object.values(LIVING_SITE_KINDS).includes(saved.kind)) return null;
+      if (saved.kind === LIVING_SITE_KINDS.NAVAL_SQUADRON) return null;
+      if (
+        saved.pixel &&
+        pixel &&
+        Number.isFinite(saved.pixel.x) &&
+        Number.isFinite(saved.pixel.y) &&
+        Number.isFinite(pixel.x) &&
+        Number.isFinite(pixel.y) &&
+        (saved.pixel.x !== pixel.x || saved.pixel.y !== pixel.y)
+      ) {
+        return null;
+      }
+
+      const unpackPos = (p, fallbackY = 0) => {
+        if (!p || typeof p !== 'object') return null;
+        if (!Number.isFinite(p.nativeX) || !Number.isFinite(p.nativeZ)) return null;
+        const coords = typeof fromNative === 'function' ? fromNative(p.nativeX, p.nativeZ) : [p.nativeX, p.nativeZ];
+        const lx = coords?.[0];
+        const lz = coords?.[1];
+        if (!Number.isFinite(lx) || !Number.isFinite(lz)) return null;
+        const ly = Number.isFinite(p.y)
+          ? (typeof restandY === 'function' ? restandY(p.nativeX, p.nativeZ, p.y) : p.y)
+          : snapPropToGround(deps.heightAt, lx, lz, 0.02, fallbackY);
+        if (!Number.isFinite(ly)) return null;
+        return [lx, ly, lz];
+      };
+
+      const center = unpackPos(saved.center);
+      if (!center) return null;
+
+      const pf = deps.feet?.();
+      if (pf && typeof pf.length === 'number' && pf.length >= 3 && Number.isFinite(pf[0]) && Number.isFinite(pf[2])) {
+        if (Math.hypot(pf[0] - center[0], pf[2] - center[2]) > SITE_KEEP_DISTANCE_M) {
+          return null;
+        }
+      }
+
+      const meshes = [];
+      for (const m of saved.meshes ?? []) {
+        const feet = unpackPos(m, center[1]);
+        if (!feet || !Number.isFinite(m?.modelId)) continue;
+        ensureModel(m.modelId);
+        meshes.push({
+          modelId: m.modelId,
+          feet,
+          yawDeg: Number.isFinite(m.yawDeg) ? m.yawDeg : 0,
+          ...(m.destructible ? { destructible: true } : {}),
+        });
+      }
+
+      const flats = [];
+      for (const fl of saved.flats ?? []) {
+        const feet = unpackPos(fl, center[1]);
+        if (!feet || !Number.isFinite(fl?.archive) || !Number.isFinite(fl?.record)) continue;
+        ensureFlat(fl.archive, fl.record);
+        flats.push({
+          archive: fl.archive,
+          record: fl.record,
+          feet,
+          lightRadius: Number.isFinite(fl.lightRadius) ? fl.lightRadius : 0,
+          ...(fl.destructible ? { destructible: true } : {}),
+        });
+      }
+
+      const meta = cloneJsonSafe(saved.meta ?? {}) || {};
+      meta.kind = saved.kind;
+      meta.regionIndex = Number.isFinite(saved.regionIndex) ? saved.regionIndex : (deps.regionIndex?.() ?? 0);
+      if (meta.leaderCenterNative) {
+        const lc = unpackPos(meta.leaderCenterNative, center[1]);
+        if (lc) meta.leaderCenter = lc;
+        delete meta.leaderCenterNative;
+      }
+
+      const st = saved.state && typeof saved.state === 'object' ? saved.state : {};
+      const hordeReserve = Array.isArray(st.hordeReserve)
+        ? st.hordeReserve.filter((mt) => Number.isInteger(mt))
+        : [];
+
+      const validActors = [];
+      for (const sa of saved.actors ?? []) {
+        if (!sa || !Number.isFinite(sa.mobileType)) continue;
+        const actorFeet = unpackPos(sa, center[1]);
+        if (!actorFeet) continue;
+        validActors.push({ sa, actorFeet });
+      }
+      if (validActors.length === 0 && hordeReserve.length === 0) return null;
+
+      const blueprint = {
+        kind: saved.kind,
+        center,
+        meshes,
+        flats,
+        actors: [],
+        meta,
+        rng,
+      };
+
+      const site = {
+        kind: saved.kind,
+        blueprint,
+        foes: /** @type {any[]} */ ([]),
+        batches: /** @type {any[]} */ ([]),
+        _batchesDirty: true,
+        _colliderCount: 0,
+        _pendingSpawns: 0,
+        navalSquadron: null,
+        hostile: Boolean(st.hostile),
+        skirmishStance: st.skirmishStance ?? null,
+        _lastSyncedPlayerStance: st._lastSyncedPlayerStance ?? null,
+        interacted: Boolean(st.interacted),
+        hordeReserve,
+        hordeWaveBatchSize: Number.isFinite(st.hordeWaveBatchSize) ? st.hordeWaveBatchSize : 6,
+        hordeWaveTimerS: Number.isFinite(st.hordeWaveTimerS) ? st.hordeWaveTimerS : UNDEAD_HORDE_WAVE_INTERVAL_S,
+        hordeMinWaveGapS: Number.isFinite(st.hordeMinWaveGapS) ? st.hordeMinWaveGapS : 0,
+        necromancerFoe: null,
+        necromancerDeathHandled: Boolean(st.necromancerDeathHandled),
+        hordeCleared: false,
+        pendingOutcome: st.pendingOutcome ? cloneJsonSafe(st.pendingOutcome) : null,
+        navalResolved: false,
+      };
+      stood = site;
+
+      const siteCampId = `lt_${saved.kind}_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
+      site.campId = siteCampId;
+      site._spawnActor = makeSpawnActorForSite(site);
+      syncSiteColliders(site);
+
+      for (const { sa, actorFeet } of validActors) {
+        const actorCampId = sa.factionSide ? `${siteCampId}_${sa.factionSide}` : siteCampId;
+        site._pendingSpawns += 1;
+        let spawnSettled = false;
+        const settleSpawn = () => {
+          if (!spawnSettled) {
+            spawnSettled = true;
+            site._pendingSpawns = Math.max(0, (site._pendingSpawns || 0) - 1);
+          }
+        };
+        Promise.resolve(
+          deps.spawn(sa.mobileType, actorFeet, {
+            yaw: Number.isFinite(sa.yaw) ? sa.yaw : 0,
+            level: Number.isFinite(sa.level) ? sa.level : undefined,
+            gender: sa.gender,
+            allied: Boolean(sa.allied),
+            team: sa.team ?? undefined,
+            feetGiven: true,
+            loose: true,
+            transient: true,
+            managed: true,
+            allowThreatScaling: false,
+            allowEliteRoll: false,
+            allowChampionRoll: false,
+            eliteFoe: Boolean(sa.eliteFoe),
+            champion: sa.champion ? championIndex(sa.champion) : null,
+          }),
+        )
+          .then((rec) => {
+            settleSpawn();
+            if (!rec) return;
+            if (stood !== site) {
+              if (deps.inPool(rec)) deps.remove(rec);
+              return;
+            }
+            rec.campId = actorCampId;
+            rec.livingSiteKind = saved.kind;
+            rec.livingRole = sa.livingRole ?? null;
+            rec.factionSide = sa.factionSide ?? null;
+            rec.allied = Boolean(sa.allied);
+            rec.shipmate = Boolean(sa.allied);
+            rec.isHordeMinion = Boolean(sa.isHordeMinion);
+            rec.isHordeNecromancer = Boolean(sa.isHordeNecromancer);
+            if (sa.isHordeNecromancer) {
+              site.necromancerFoe = rec;
+            }
+            rec.lootDropped = Boolean(sa.lootDropped);
+            rec._suppressLoot = Boolean(sa._suppressLoot);
+            if (sa.surrenderedSpar) rec._surrenderedSpar = true;
+            if (sa.advDialog && typeof sa.advDialog === 'object') {
+              const dlg = cloneJsonSafe(sa.advDialog);
+              if (meta.adv && !dlg.adv) dlg.adv = meta.adv;
+              rec._advDialog = dlg;
+            }
+            if ((sa.livingRole === 'wandering_adventurer' || sa.livingRole === 'rival_adventurer') && meta.adv) {
+              rec._advRecord = meta.adv;
+            }
+            if (sa.livingRole === 'nemesis_leader' && meta.nemesis) {
+              rec._nemesisRecord = meta.nemesis;
+            }
+
+            if (rec.entity) {
+              if (sa.name != null) rec.entity.name = sa.name;
+              rec.entity.campId = actorCampId;
+              if (sa.skirmishLeader) rec.entity.skirmishLeader = true;
+              if (sa.team != null) rec.entity.team = sa.team;
+              if (sa.mobileTeam != null) rec.entity.mobileTeam = sa.mobileTeam;
+              if (sa.suppressInfighting) rec.entity.suppressInfighting = true;
+              if (sa.skirmishNeutralToPlayer) rec.entity.skirmishNeutralToPlayer = true;
+              if (sa.skirmishForceInfighting) rec.entity.skirmishForceInfighting = true;
+              if (Number.isFinite(sa.maxHealth)) rec.entity.maxHealth = sa.maxHealth;
+              if (Number.isFinite(sa.health)) {
+                const clampedHp = Number.isFinite(rec.entity.maxHealth)
+                  ? Math.min(sa.health, rec.entity.maxHealth)
+                  : sa.health;
+                rec.entity.health = clampedHp;
+                if ('currentHealth' in rec.entity) rec.entity.currentHealth = clampedHp;
+              }
+              if (Number.isFinite(sa.magicka)) rec.entity.magicka = sa.magicka;
+              if (Number.isFinite(sa.fatigue)) rec.entity.fatigue = sa.fatigue;
+              if (Array.isArray(sa.items)) {
+                delete rec.entity.lootCap;
+                rec.entity.items = sa.items.map((it) => ({ ...it }));
+                fillEquipTable(equipTableOf(rec.entity), rec.entity.items);
+              }
+              if (Array.isArray(sa.activeEffects)) {
+                rec.entity.activeEffects = sa.activeEffects.map((a) => ({ ...a }));
+              }
+              if (Number.isInteger(sa.traits) && rec.entity.eliteFoe) {
+                rec.entity.bossTraits = undefined;
+                rec.entity.bossWard = undefined;
+                rec.entity.bossWardShown = Number.isInteger(sa.ward) ? sa.ward / 100 : undefined;
+                giveBossTraits(rec.entity, bossTraitsOfMask(sa.traits, bossTraitsMost(false, false)));
+                if (sa.wrath === true) markBossWrath(rec.entity);
+                rec.entity.bossWardShown = undefined;
+              }
+              if (sa.wabbajackActive != null) rec.entity.wabbajackActive = Boolean(sa.wabbajackActive);
+            }
+            if (sa.specialTransformationCompleted && rec.mobile?.setSpecialTransformationCompleted) {
+              rec.mobile.setSpecialTransformationCompleted();
+            }
+            if (rec.ai) {
+              if (Number.isFinite(sa.yaw)) rec.ai.yaw = sa.yaw;
+              rec.ai.isHostile = Boolean(sa.hostile);
+              rec.ai.hasEncounteredPlayer = Boolean(sa.encountered);
+              rec.ai.detected = Boolean(sa.encountered);
+              if (
+                rec.ai.isHostile &&
+                saved.kind !== LIVING_SITE_KINDS.URBAN_SKIRMISH &&
+                saved.kind !== LIVING_SITE_KINDS.WAR_SKIRMISH
+              ) {
+                rec.ai.target = deps.playerEntity();
+              }
+            }
+
+            site.foes.push(rec);
+            if (
+              site._pendingSpawns === 0 &&
+              stood === site &&
+              (saved.kind === LIVING_SITE_KINDS.URBAN_SKIRMISH ||
+                saved.kind === LIVING_SITE_KINDS.WAR_SKIRMISH ||
+                saved.kind === LIVING_SITE_KINDS.UNDEAD_HORDE)
+            ) {
+              retargetSkirmishFoes(site);
+            }
+          })
+          .catch(() => {
+            settleSpawn();
+            if (
+              site._pendingSpawns === 0 &&
+              stood === site &&
+              (saved.kind === LIVING_SITE_KINDS.URBAN_SKIRMISH ||
+                saved.kind === LIVING_SITE_KINDS.WAR_SKIRMISH ||
+                saved.kind === LIVING_SITE_KINDS.UNDEAD_HORDE)
+            ) {
+              retargetSkirmishFoes(site);
+            }
+          });
+      }
+
+      return site;
     },
   };
 }
