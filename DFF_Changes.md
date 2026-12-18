@@ -132,7 +132,8 @@
   - **Granular Morrowind Toggles:** Split DFO's unified switch into independent controls for First-Person Player (`2D`/`3D`), Third-Person Player (`2D`/`3D`), Inventory Player Figure (`Follow Third Person`/`Always 3D`/`Always Paperdoll`), Morrowind Item Icons, Morrowind Foes (`Off`/`Near`/`All`), and Morrowind NPCs.
   - **Third-Person Paperdoll & Cape Sync:** Added `Paperdoll` option to Profile/Look (draws cropped live character-sheet paperdoll in 3rd person on foot) and synced the cape visibility toggle to the 2D inventory paperdoll.
   - **Smooth 2D Weapon Animation & Widget Polish:** Clean-room 2D weapon smoothing (`Subtle`/`Normal`/`Full`), motion blur (`Off`/`Subtle`/`Strong`), dynamic screen-edge extension (`extendEdges.js`), Weapon Widget `DoubleScaleTextures`/`Inertia` idle cut-edge fixes, Diverse Weapons preset enabled by default, and 5 `w_` filename alias fixes.
-- **Key Modules:** `src/systems/features.js`, `src/ui/settings/settingsMap.js`, `src/ui/skinCard.js`, `src/ui/paperDoll.js`, `src/combat/weapon/smoothWeaponAnim.js`, `src/combat/weapon/extendEdges.js`, `src/combat/weapon/weaponWidget.js`, `src/combat/weapon/diverseWeaponsAssets.js`.
+  - **Third-Person 3D Character Orbit Camera:** Hybrid `TogglePerspective` (tap = 1P/3P, hold `>= 200ms` in 3P = orbit) plus dedicated `CameraOrbit` keybind (`AltRight` by default) to freely orbit `360°` around the 3D hero while moving or fighting, with obstacle spherecast clearance, shoulder-offset centering, reticle/plaque suppression, and smooth ease-back on release across all four scene hosts.
+- **Key Modules:** `src/systems/features.js`, `src/ui/settings/settingsMap.js`, `src/ui/skinCard.js`, `src/ui/paperDoll.js`, `src/combat/weapon/smoothWeaponAnim.js`, `src/combat/weapon/extendEdges.js`, `src/combat/weapon/weaponWidget.js`, `src/combat/weapon/diverseWeaponsAssets.js`, `src/player/mwCamera.js`, `src/player/mwView.js`.
 
 ---
 

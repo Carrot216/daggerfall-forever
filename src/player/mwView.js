@@ -33,6 +33,7 @@
 // the eye out of an invisible head.
 
 import { mwCamera, MW_UNITS_PER_METER, FOCAL_HEIGHT, PITCH_LIMIT, MAX_DISTANCE } from './mwCamera.js';
+import { setCameraOrbiting } from './orbitFlag.js';
 import { fpArm } from '../combat/fpArm.js';
 import { playerFp3dOn, playerTp3dOn } from '../characters/npcBodies.js';
 import { eotbCamera } from './eyeOfTheBeholder/eotbCamera.js';
@@ -256,6 +257,102 @@ export function spireShaftLook(out, yaw, pitch) {
 }
 /** The bias laid now (radians; tests). */
 export const spireShaftBias = () => _shaftBias;
+
+/** CAMERA-ORBIT: hold time (s) before TogglePerspective enters orbit, and ease-back time (s) on release. */
+export const ORBIT_HOLD_S = 0.2;
+export const ORBIT_RETURN_S = 0.22;
+const ORBIT_RETURN_RATE = 16;
+
+let orbitHeld = false;
+let orbitYaw = 0;
+let orbitPitch = 0;
+let orbitCenter = 0;
+let orbitBasePitch = 0;
+let toggleDown = false;
+let toggleHoldS = 0;
+let toggleUsedOrbit = false;
+
+const wrapPi = (a) => {
+  let x = (a + Math.PI) % (Math.PI * 2);
+  if (x < 0) x += Math.PI * 2;
+  return x - Math.PI;
+};
+
+const mwOrbitEligible = () => mwCanThirdPerson() && !eotbLane() && mwCamera.thirdPerson() && !heldThird && !heldFirst && !onDragon;
+const syncOrbitFlag = () => setCameraOrbiting(mwViewOrbiting());
+
+/** Reset all third-person orbit state and hybrid TogglePerspective latch immediately. */
+export function mwViewResetOrbit() {
+  orbitHeld = false;
+  orbitYaw = 0;
+  orbitPitch = 0;
+  orbitCenter = 0;
+  toggleDown = false;
+  toggleHoldS = 0;
+  toggleUsedOrbit = false;
+  syncOrbitFlag();
+}
+
+/**
+ * Step the hybrid TogglePerspective (tap = 1P/3P, hold >= ORBIT_HOLD_S in 3P = orbit)
+ * and dedicated CameraOrbit hold state once per frame before mwViewFrame.
+ * @returns {boolean} whether orbit is actively held this frame
+ */
+export function mwViewStepOrbitInput({ toggleHeld = false, orbitKeyHeld = false, blocked = false, dt = 0 } = {}) {
+  if (blocked) {
+    orbitHeld = false;
+    toggleDown = false;
+    toggleHoldS = 0;
+    toggleUsedOrbit = false;
+    syncOrbitFlag();
+    return false;
+  }
+  const canOrbit = mwOrbitEligible();
+  const stepDt = Math.max(0, Number(dt) || 0);
+  if (toggleHeld) {
+    if (!toggleDown) {
+      toggleDown = true;
+      toggleHoldS = 0;
+      if (!canOrbit) {
+        mwViewTogglePerspective();
+        toggleUsedOrbit = true;
+      } else {
+        toggleUsedOrbit = false;
+      }
+    } else {
+      toggleHoldS += stepDt;
+      if (canOrbit && toggleHoldS >= ORBIT_HOLD_S) toggleUsedOrbit = true;
+    }
+  } else if (toggleDown) {
+    const shouldToggle = !toggleUsedOrbit;
+    toggleDown = false;
+    toggleHoldS = 0;
+    toggleUsedOrbit = false;
+    if (shouldToggle) mwViewTogglePerspective();
+  }
+  orbitHeld = canOrbit && (!!orbitKeyHeld || (toggleDown && toggleUsedOrbit));
+  syncOrbitFlag();
+  return orbitHeld;
+}
+
+/** Whether third-person orbit is currently held by the player. */
+export const mwViewOrbitHeld = () => orbitHeld && mwOrbitEligible();
+
+/** Whether the camera is currently orbiting or easing back to behind the hero. */
+export const mwViewOrbiting = () =>
+  mwOrbitEligible() && (orbitHeld || Math.abs(orbitYaw) > 1e-6 || Math.abs(orbitPitch) > 1e-6 || orbitCenter > 1e-6);
+
+/** Apply mouse look deltas to the third-person orbit instead of turning the hero. */
+export function mwViewOrbitDelta(dyaw, dpitch) {
+  if (!mwViewOrbitHeld()) return false;
+  if (Number.isFinite(dyaw)) orbitYaw = wrapPi(orbitYaw + dyaw);
+  if (Number.isFinite(dpitch)) {
+    const clamped = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, orbitBasePitch + orbitPitch + dpitch));
+    orbitPitch = clamped - orbitBasePitch;
+  }
+  syncOrbitFlag();
+  return true;
+}
 /**
  * CSA-J: TWO MODS, ONE BOAT. Eye of the Beholder's ModCompatibilityChecking looks for Come Sail Away by its GUID and
  * hands its OnUpdateSailing to the mod's receiver; the camera then targets the boat and the sprite faces its heading.
@@ -422,7 +519,7 @@ export function mwViewFrame({
   }
   const wasThird = mwCamera.thirdPerson();
   if (pendingClicks) {
-    mwCamera.wheel(pendingClicks, { ready: fpArm.upperBodyReady() });
+    mwCamera.wheel(pendingClicks, { ready: fpArm.upperBodyReady(), allowFirstPerson: !orbitHeld });
     pendingClicks = 0;
   }
   // MW-D34: the focal height rides the actor's race HEIGHT (adjustScale's
@@ -465,9 +562,45 @@ export function mwViewFrame({
   // the hips over a standing body's (player/seatPose.js SEAT_PELVIS_HEIGHT, at the race's height)
   if (saddled && ownSaddle)
     feet = [feet[0], feet[1] + Math.max(0, ownSaddle.seat[1] - feet[1] - SEAT_PELVIS_HEIGHT * heightScale), feet[2]];
+  orbitBasePitch = pitch;
+  const eligible = mwOrbitEligible() && !eyeOverride;
+  if (!eligible) {
+    orbitHeld = false;
+    orbitYaw = 0;
+    orbitPitch = 0;
+    orbitCenter = 0;
+  } else {
+    const stepDt = Math.max(0, Number(state.dt) || 0);
+    if (orbitHeld) {
+      orbitCenter = stepDt > 0 ? Math.min(1, orbitCenter + stepDt / ORBIT_RETURN_S) : 1;
+    } else if (orbitYaw !== 0 || orbitPitch !== 0 || orbitCenter > 0) {
+      if (stepDt > 0) {
+        const decay = Math.exp(-stepDt * ORBIT_RETURN_RATE);
+        orbitYaw = wrapPi(orbitYaw) * decay;
+        orbitPitch *= decay;
+        orbitCenter *= decay;
+        if (Math.abs(orbitYaw) < 1e-3) orbitYaw = 0;
+        if (Math.abs(orbitPitch) < 1e-3) orbitPitch = 0;
+        if (orbitCenter < 1e-3) orbitCenter = 0;
+      }
+    }
+  }
+  mwCamera.setOrbit(eligible ? orbitYaw : 0, eligible ? orbitPitch : 0, eligible ? orbitCenter : 0);
+  syncOrbitFlag();
   const eye = mwCamera.eye({ fpEye, feet, yaw, pitch, heightScale, raycast, spherecast, pivotFloor }); // MAC-A: the obstacle guards are castSphere's, where the host has one; BENCH-CAM: the pivot over my wagon's roof
   spireCameraFrame(eye, mwCamera.baseDistance() / MW_UNITS_PER_METER, state.dt ?? 0); // EG-ZH: in the Spire, eased back out
-  spireShaftLook(eye, yaw, pitch); // EG-ZN: the camera's own forward, for the host's view
+  const orbitVisual = eligible && (Math.abs(orbitYaw) > 1e-6 || Math.abs(orbitPitch) > 1e-6 || orbitCenter > 1e-6);
+  if (orbitVisual && eye.thirdPerson) {
+    const viewYaw = yaw + orbitYaw;
+    const viewPitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, pitch + orbitPitch));
+    const cp = Math.cos(viewPitch);
+    eye.look = [Math.sin(viewYaw) * cp, Math.sin(viewPitch), Math.cos(viewYaw) * cp];
+    eye.viewYaw = viewYaw;
+    eye.viewPitch = viewPitch;
+    eye.orbiting = true;
+  } else {
+    spireShaftLook(eye, yaw, pitch); // EG-ZN: the camera's own forward, for the host's view
+  }
   return eyeOverride ? { ...eye, eye: eyeOverride, ownEye: eye.eye } : eye; // TV1: the travel view's eye, the rig's frame run all the same
 }
 
@@ -513,6 +646,7 @@ export function mwViewPendingClicks() {
  * where the player left the camera. Answers whether the view moved.
  */
 export function mwViewFirstPerson() {
+  mwViewResetOrbit();
   if (heldFirst) heldFirst.changed = false; // AUDIT CAPTAIN'S SEA S8: the head wanted for itself (MAP-POV) - the glass hands nothing back
   if (eotbLane()) {
     if (!eotbCamera.thirdPerson()) return false;
@@ -561,6 +695,7 @@ export function mwViewCanTogglePerspective() {
 let heldThird = null; // null, or { lane: 'eotb'|'mw'|null, changed: boolean }
 export function mwViewHoldThird(on) {
   if (on) {
+    mwViewResetOrbit();
     if (heldThird) return heldThird.lane != null;
     // AUDIT CAPTAIN'S SEA S8: the glass's hold handed back first - the view reads the body the player stood in, never the
     // head the glass borrowed (its release a frame later was refused under this hold, and the view's put the head back)
@@ -600,6 +735,7 @@ export function mwViewHoldThird(on) {
 let heldFirst = null; // null, or { changed: boolean, lane: 'eotb'|'mw' } - whether the hold took the body INTO the head, and whose
 export function mwViewHoldFirst(on) {
   if (on) {
+    mwViewResetOrbit();
     if (heldFirst) return true;
     if (heldThird) return false;
     const lane = eotbLane() ? 'eotb' : 'mw';
@@ -640,6 +776,7 @@ export function mwViewSaveCamera() {
 /** The Morrowind lane's own door into the head (MAP-POV's, and RIDE-POV's): the restore door, the rig moved with
  *  it, the zoom distance kept. Answers whether the view moved. */
 function mwIntoHead() {
+  mwViewResetOrbit();
   if (!mwCamera.thirdPerson()) return false;
   mwCamera.restore({ firstPerson: true, baseDistance: mwCamera.baseDistance() });
   fpArm.setViewMode('first');
@@ -801,6 +938,7 @@ export function mwViewTransition(kind) {
  *  EOTB sprite perspective survives save and load; otherwise `StartInThirdPerson`
  *  decides the POV. */
 export function mwViewLoadPose(pose, inside = false) {
+  mwViewResetOrbit();
   heldFirst = null; // AUDIT CAPTAIN'S SEA S8: a load decides the view - the glass hands nothing back over it
   if (pose) {
     mwCamera.restore(pose);
@@ -825,6 +963,7 @@ export function mwViewLoadPose(pose, inside = false) {
  *  door - the same shape as the load's. `inside` is
  *  PlayerEnterExit.IsPlayerInside. */
 export function mwViewNewGame(inside = false) {
+  mwViewResetOrbit();
   heldFirst = null; // AUDIT CAPTAIN'S SEA S8: a new game's view its own
   eotbCamera.onNewGame(inside);
 }

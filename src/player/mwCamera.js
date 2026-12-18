@@ -206,6 +206,9 @@ export function createMwCamera() {
   let shoulder = 'off',
     shoulderState = null,
     noThirdLast = true;
+  let storedOrbitYaw = 0;
+  let storedOrbitPitch = 0;
+  let storedOrbitCenter = 0;
   const focalShift = createFocalOffset();
 
   function setFirstPerson(next, ready) {
@@ -230,7 +233,7 @@ export function createMwCamera() {
    * preview, no standing preview, no noModeControl/noZoom tags). delta
    * is in MW units, +toward the actor.
    */
-  function zoom(delta, ready) {
+  function zoom(delta, ready, allowFirstPerson = true) {
     if (!firstPerson) {
       const obstacleDelta = preferredDistance() - cameraDistance;
       // #3: past the reference's far end, at a helm, a notch is a ratio - out from the far end, or in down to it (and
@@ -249,8 +252,8 @@ export function createMwCamera() {
       }
       if (delta > 0 && baseDistance === MIN_DISTANCE) {
         // camera.lua:147-150 - already at the closest ring: the next
-        // click steps INTO the head.
-        setFirstPerson(true, ready);
+        // click steps INTO the head (unless locked in 3P orbit).
+        if (allowFirstPerson) setFirstPerson(true, ready);
       } else if (delta > 0 || obstacleDelta < -delta) {
         // camera.lua:151-153 - zooming subtracts the obstacle debt too,
         // so a wall-pinned camera zooms from where it actually IS; and
@@ -288,9 +291,9 @@ export function createMwCamera() {
      *  WHEEL_STEP units (actionbindings.lua:106). `ready` gates the
      *  FP boundary crossing (camera.cpp:225-232); zoom distance inside
      *  third person never needs it. */
-    wheel(clicks, { ready = true } = {}) {
+    wheel(clicks, { ready = true, allowFirstPerson = true } = {}) {
       if (!clicks) return;
-      zoom(clicks * WHEEL_STEP, ready);
+      zoom(clicks * WHEEL_STEP, ready, allowFirstPerson);
     },
 
     /** MW-SHOULDER: the player's side ('off', 'right', 'left'; anything else is off). A change is updateSettings'
@@ -301,6 +304,11 @@ export function createMwCamera() {
         shoulder = next;
         noThirdLast = true;
       }
+    },
+    setOrbit(yaw = 0, pitch = 0, center = 0) {
+      storedOrbitYaw = Number.isFinite(yaw) ? yaw : 0;
+      storedOrbitPitch = Number.isFinite(pitch) ? pitch : 0;
+      storedOrbitCenter = Number.isFinite(center) ? clamp(center, 0, 1) : 0;
     },
     shoulder: () => shoulder,
     shoulderState: () => shoulderState,
@@ -438,11 +446,26 @@ export function createMwCamera() {
      * new seam; a host that hands only `raycast` keeps the old line
      * (the headless pins, and any caller written before this).
      */
-    eye({ fpEye, feet, yaw, pitch, heightScale = 1, raycast = null, spherecast = null, pivotFloor = null }) {
+    eye({
+      fpEye,
+      feet,
+      yaw,
+      pitch,
+      heightScale = 1,
+      raycast = null,
+      spherecast = null,
+      pivotFloor = null,
+      orbitYaw = storedOrbitYaw,
+      orbitPitch = storedOrbitPitch,
+      orbitCenter = storedOrbitCenter,
+    }) {
       if (firstPerson) {
         cameraDistance = 0; // camera.cpp:165-169
         return { eye: fpEye, thirdPerson: false, distance: 0, focal: null };
       }
+      const oYaw = Number.isFinite(orbitYaw) ? orbitYaw : 0;
+      const oPitch = Number.isFinite(orbitPitch) ? orbitPitch : 0;
+      const oCenter = Number.isFinite(orbitCenter) ? clamp(orbitCenter, 0, 1) : 0;
       const u = 1 / MW_UNITS_PER_METER;
       // BENCH-CAM (2026-10-10): on a wagon's bench the focal stands at least at the host's `pivotFloor` (over the wagon's
       // roof) - over the caravan's room by 12 cm it stood, and any look up cast the camera into it and back to the
@@ -457,7 +480,9 @@ export function createMwCamera() {
       // full: a sphere swept from the actor's line to the offset focal point (the +10 ceiling term added to its run,
       // camera.cpp:180), the focal point left where it touches. With no offset - the option off, the vanilla camera -
       // the clause is the one below, as it always was.
-      const fo = focalShift.current();
+      const rawFo = focalShift.current();
+      const foScale = 1 - oCenter;
+      const fo = foScale === 1 ? rawFo : [rawFo[0] * foScale, rawFo[1] * foScale];
       const shoulderOn = cast && (fo[0] !== 0 || fo[1] !== 0);
       if (fo[0] !== 0 || fo[1] !== 0) {
         focal[0] += Math.cos(yaw) * fo[0] * u;
@@ -486,8 +511,10 @@ export function createMwCamera() {
           focal[1] = Math.max(focal[1] - guard, Math.min(focal[1], ceilingY - guard));
         }
       }
-      const cp = Math.cos(pitch);
-      const fwd = [Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp];
+      const viewYaw = yaw + oYaw;
+      const viewPitch = oPitch !== 0 ? clamp(pitch + oPitch, -PITCH_LIMIT, PITCH_LIMIT) : pitch;
+      const cp = Math.cos(viewPitch);
+      const fwd = [Math.sin(viewYaw) * cp, Math.sin(viewPitch), Math.cos(viewYaw) * cp];
       let dist = preferredDistance() * u;
       if (cast) {
         // camera.cpp:200-206 - pull in to the obstacle, keeping

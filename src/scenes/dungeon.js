@@ -54,7 +54,7 @@ import { lookAt, perspective, mirrorProjectionX, identity, UP_Y } from '../world
 const BATCH_IDENTITY = identity();   // PERF5: the merged level is in world space already
 import { climbRigInput } from '../player/climb/climbPose.js';   // CLIMB6: the body's limbs on the climb
 import { PlayerMotor, TELEPORT_FREEZE_S, motionBagOf, afloatMessageStep, CANNOT_FLOAT_HUD_SECONDS } from '../player/motor.js';   // A6: DaggerfallAction.Teleport's physics settle; WW2: the one motion bag; DW-D: the dungeon arm's afloat line
-import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
+import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewStepOrbitInput, mwViewOrbitDelta } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
 import { PITCH_LIMIT } from '../player/mwCamera.js';   // MW-D30: camera.cpp:323-331's own clamp
 import { jumpSpeedMultiplier, isEnhancedJumping } from '../systems/skills.js';   // AUDIT 64 F2: CheckAirControl's IsEnhancedJumping disjunct
 import { pickFoe,   // TI1: the lock-on pick
@@ -377,7 +377,7 @@ export async function bootDungeon(canvas, renderer, params, status) {
       keys.add(e.code);
       noteKeyDown(keyEdge, e.code, e.repeat);   // MWCROUCH: the press event, buffered for the frame that reads it
     }
-    if (e.code === 'AltLeft') e.preventDefault();
+    if (e.code === 'AltLeft' || e.key === 'Alt' || e.key === 'AltGraph') e.preventDefault();
     // R1: the four modes switch here too - DFU's currentMode is global
     // and the standalone dungeon has no townTalk to carry the keydown.
     // AUDIT 58 (talk lane), both halves of the law this copy was
@@ -428,7 +428,7 @@ export async function bootDungeon(canvas, renderer, params, status) {
   addEventListener('keyup', (e) => {
     keys.delete(e.code);
     noteKeyUp(keyEdge, e.code);
-    if (e.code === 'AltLeft') e.preventDefault();
+    if (e.code === 'AltLeft' || e.key === 'Alt' || e.key === 'AltGraph') e.preventDefault();
     const hadOverlay = !!ctx.uiOverlayActive;
     routeKeyUp(e, ctx);
     if (hadOverlay && !ctx.uiOverlayActive) requestLook(canvas);
@@ -585,7 +585,9 @@ export async function bootDungeon(canvas, renderer, params, status) {
   const inputHooks = {   // GP1: one hooks object for the finger AND the pad   // mobile: stick synthesizes WASD; the right half is classified (TI1)
     padAction: (act) => (bestiaryHost.handlePadAction(act) ? true : (MODE_ACTIONS[act] ? pickMode(MODE_ACTIONS[act]) : false)),   // MODE-WHEEL: PAD-BINDS' door for an action on no key - the four mode actions ship unbound, so the pad's NextMode lands here
     look: (dx, dy) => {
-      lookFilter.add(dx * lookScale(), -dy * lookScale() * lookInvert());   // AUDIT 28 W7: through the look filter (HANDEDNESS, mat4's law)
+      const _ldx = dx * lookScale();
+      const _ldy = -dy * lookScale() * lookInvert();
+      if (!mwViewOrbitDelta(_ldx, _ldy)) lookFilter.add(_ldx, _ldy);   // AUDIT 28 W7: through the look filter (HANDEDNESS, mat4's law)
     },
     // TI1: the swipe is the RMB drag - the context's own entry, with
     // its cast gate and sheathed check inside (dungeonContext.js
@@ -645,7 +647,9 @@ export async function bootDungeon(canvas, renderer, params, status) {
     // camera - PlayerMouseLook.ApplyLook (:126); the frame pays it out
     // at MouseLookSmoothingFactor. HANDEDNESS (mat4's law): mouse-right
     // turns toward +x = screen-right; the pitch clamp is the filter's.
-    lookFilter.add(e.movementX * lookScale(), -e.movementY * lookScale() * lookInvert());
+    const _ldx = e.movementX * lookScale();
+    const _ldy = -e.movementY * lookScale() * lookInvert();
+    if (!mwViewOrbitDelta(_ldx, _ldy)) lookFilter.add(_ldx, _ldy);
   });
 
   status(`${dungeonName} - ${ctx.blockCount} blocks, ${ctx.drawList.length} draws`);
@@ -1265,15 +1269,23 @@ export async function bootDungeon(canvas, renderer, params, status) {
     const proj = mirrorProjectionX(perspective(fieldOfView() + climbFeel.fovRad(), largeHudWorldAspect(canvas.clientWidth, canvas.clientHeight), 0.05, 800));   // HANDEDNESS (mat4's law)   // CLIMB4: a leap's kick
     // MW-D25: the walk camera rides the Morrowind machine; the free-fly
     // scout keeps its own eye (it has no player body to orbit).
+    mwViewStepOrbitInput({
+      toggleHeld: held(keys, 'TogglePerspective'),
+      orbitKeyHeld: held(keys, 'CameraOrbit'),
+      blocked: !walkMode || !!ctx.uiOverlayActive || modeWheel.isOpen(),
+      dt,
+    });
     const mwv = walkMode
       ? mwViewFrame({ fpEye: cam.pos, feet: player.feetAt(), yaw: cam.yaw, pitch: cam.pitch,
           dt, riding: !!player.riding,   // AUDIT-EOTB F3/F4: the host's own clock, and the one state only it has
           raycast: (o, d, m) => ctx.collider.raycast(o, d, m),
           spherecast: (o, r, d, m) => { const h = ctx.collider.sphereCast(o, r, d, m).dist; return Number.isFinite(h) ? h : null; } })   // MAC-A: castSphere's seam beside the ray - the camera's two obstacle guards are sphere casts (camera.cpp:186, :200)
       : { eye: cam.pos, thirdPerson: false };
-    const target = [mwv.eye[0] + fwd[0], mwv.eye[1] + fwd[1], mwv.eye[2] + fwd[2]];
+    const _viewFwd = mwv.look ?? fwd;
+    const target = [mwv.eye[0] + _viewFwd[0], mwv.eye[1] + _viewFwd[1], mwv.eye[2] + _viewFwd[2]];
+    const aimTarget = [mwv.eye[0] + fwd[0], mwv.eye[1] + fwd[1], mwv.eye[2] + fwd[2]];
     const view = betterAmbience.view(lookAt(mwv.eye, target, [0, 1, 0]));   // BA1: the shaker sits between the follower and the camera
-    const aimView = view.slice();   // AUDIT CLIMB-ARC F10: the view the player aims with, before the climb's feel
+    const aimView = mwv.look ? betterAmbience.view(lookAt(mwv.eye, aimTarget, [0, 1, 0])) : view.slice();   // AUDIT CLIMB-ARC F10: the view the player aims with, before the climb's feel
     climbFeel.view(view, walkMode && !mwv.thirdPerson);   // CLIMB4: the climb's pitch, roll and eye - first person, never the fly-cam
     _lastProj = proj; _lastView = view;   // TI1: the tap ray unprojects through the frame the finger saw
     if (touch) {   // TI1: the lock-on dot over the foe's chest, hidden behind the camera
@@ -1307,11 +1319,12 @@ export async function bootDungeon(canvas, renderer, params, status) {
     renderer.everyLightCasts();   // LA-SHADOW3: the level is drawn whole below - every torch keeps a shadow map (worldModes.js's dungeon arm)
     renderer.setWorldViewport(worldViewportRect(canvas.clientWidth, canvas.clientHeight));   // E5: ViewportChanger.Update, every frame
     renderer.beginFrame(proj, view, INTERIOR_LIGHT_DIR, WORLD_FRAME);   // AUDIT-EL F5: a WORLD frame - the lane replays its records for this one
-    if (walkMode) mwViewDrawBody(canvas, { proj, view, eye: mwv.eye, feet: player.bodyFeetAt(), yaw: player.bodyYawFor(cam.yaw), viewYaw: cam.yaw });   // MW-D24; DISC18: the body at the capsule's own feet, not the camera's smoothed ones
+    if (walkMode) mwViewDrawBody(canvas, { proj, view, eye: mwv.eye, feet: player.bodyFeetAt(), yaw: player.bodyYawFor(cam.yaw), viewYaw: mwv.viewYaw ?? cam.yaw });   // MW-D24; DISC18: the body at the capsule's own feet, not the camera's smoothed ones
     if (ctx.staticBatch) renderer.drawMesh(ctx.staticBatch, BATCH_IDENTITY, null);   // PERF5: the level's static models, one call per texture (keys resolved in the merge)
     for (const d of ctx.drawList) if (!d._batched) renderer.drawMesh(d.mesh, d.matrix, d.texRemap ?? ctx.texRemap);   // AUDIT PRE-MERGE 1003 W4: a climate-free model's own table
     for (const d of ctx.dynamicDraws) renderer.drawMesh(d.gpu, d.object.matrix, ctx.texRemap);
-    const camRight = new Float32Array([Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)]);
+    const _bbYaw = mwv.viewYaw ?? cam.yaw;
+    const camRight = new Float32Array([Math.cos(_bbYaw), 0, -Math.sin(_bbYaw)]);
     ctx.flatAnims.tick(dt);   // FA1: whoever draws the flats runs their clock
     // (the blood pool's clock runs inside ctx.drawFoes now - both dungeon
     // hosts call it, so neither can forget it; 2026-08-27)
