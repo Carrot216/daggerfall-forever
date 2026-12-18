@@ -137,7 +137,7 @@ export const crosshairCentreY = (canvasHeight, largeHudHeight = 0) =>
   (canvasHeight - largeHudHeight) / 2;
 
 export function drawCrosshairAndModeIcon(renderer, canvas, font,
-  { cursorActive = false, scale = 1, border = 10, barWidth = 4, showModeIcon = true,
+  { cursorActive = false, reticleHidden = false, scale = 1, border = 10, barWidth = 4, showModeIcon = true,
     largeHudHeight = 0 } = {}) {
   // Draw (:62-66) - the cursor's activity hides the crosshair
   // outright, before anything else is considered.
@@ -146,7 +146,7 @@ export function drawCrosshairAndModeIcon(renderer, canvas, font,
   const asCrosshair = iconReplacesCrosshair(style);
   const mode = getInteractionMode();
 
-  if (crosshairEnabled()) {
+  if (!reticleHidden && crosshairEnabled()) {
     const cx = canvas.width / 2, cy = crosshairCentreY(canvas.height, largeHudHeight);
     if (asCrosshair && mode !== 'grab') {
       // the icon IS the crosshair (:76-91); Grab alone keeps the plain

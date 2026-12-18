@@ -27,6 +27,7 @@ import { drawLootBanners } from '../lootBanner.js';   // LOOT-BANNER: what arriv
 import { noteHeldLooks } from '../../systems/appearances.js';   // APPEARANCES: the pack's looks collected, on the same one call
 import { drawEventBoard } from '../eventBoard.js';   // EVENTS1: the shared events a player can still reach, and their news, on the same one call
 import { drawCrosshairAndModeIcon, crosshairCentreY } from './hudCrosshair.js';   // U38; AUDIT RETRO1 G5: the reticle's row, for the loot panel beside it
+import { isCameraOrbiting } from '../../player/orbitFlag.js';
 import { playerDamageFlash } from '../damageFlash.js';   // AUDIT 24 (wave 39): ShowPlayerDamage rides the one HUD call
 import { drawCombatHitmarker, drawDirectionalDamage, drawLowHealthVignette } from '../../combat/combatFeel.js';
 import { drawBlockHud, drawParryIcons } from '../../combat/activeBlock.js';
@@ -735,6 +736,7 @@ export function drawHud(renderer, canvas, art, vitals, heading01, dt = 0,
   // pack on EVERY skin (the four hosts hand drawHud the player entity as `vitals`), so a piece found on the classic skin
   // is not announced when the player switches to Enhanced Plus; only Plus draws a banner
   drawLootBanners({ entity: vitals, hidden: cursorActive || !hudRenderEnabled(), dt });
+  const hideReticle = !!reticleHidden || isCameraOrbiting();
   if (isEnhanced() && typeof document !== 'undefined') {
     drawLevelNotices({ hidden: cursorActive || !hudRenderEnabled() });
     drawEnhancedHud(vitals, heading01, dt, {
@@ -742,7 +744,7 @@ export function drawHud(renderer, canvas, art, vitals, heading01, dt = 0,
       // it stays painted unless told otherwise - so a hidden HUD must
       // reach its hide door rather than be skipped by an early return.
       hidden: (cursorActive && !tacticalPaused) || !hudRenderEnabled(),
-      reticleHidden,   // AUDIT DEEP T1-9: the travel view's - no crosshair on a camera 450 m up, the vitals kept
+      reticleHidden: hideReticle,   // AUDIT DEEP T1-9: the travel view's - no crosshair on a camera 450 m up, the vitals kept
       paused: !!cursorActive,   // AUDIT CONTRIB H1: the hotbar's keys follow the game's pause, not the HUD's visibility
       tacticalPaused: !!tacticalPaused,
       onInspectTarget: onInspectTarget ?? null,
@@ -839,7 +841,7 @@ export function drawHud(renderer, canvas, art, vitals, heading01, dt = 0,
     // below the point the camera is actually pointing at. Undocked the
     // bar is "just an overlay" and the middle is still the middle.
     drawCrosshairAndModeIcon(renderer, canvas, font,
-      { cursorActive, scale: s2, border: HUD_BORDER, barWidth: HUD_NATIVE_BAR_WIDTH, showModeIcon: false,
+      { cursorActive, reticleHidden: hideReticle, scale: s2, border: HUD_BORDER, barWidth: HUD_NATIVE_BAR_WIDTH, showModeIcon: false,
         largeHudHeight: dockedLargeHudHeight(lastLargeHudBar) });
     drawCombatHitmarker(renderer, canvas, { cursorActive, largeHudHeight: dockedLargeHudHeight(lastLargeHudBar), scale: s2 });
     drawBlockHud(renderer, canvas, { entity: vitals, cursorActive, largeHudHeight: dockedLargeHudHeight(lastLargeHudBar), scale: s2 });
@@ -941,7 +943,7 @@ export function drawHud(renderer, canvas, art, vitals, heading01, dt = 0,
   // consequence (see hudEscortFaces.js's header).
   drawEscortFaces(renderer, canvas);
   drawCrosshairAndModeIcon(renderer, canvas, font,
-    { cursorActive, scale: s, border: HUD_BORDER, barWidth: HUD_NATIVE_BAR_WIDTH });
+    { cursorActive, reticleHidden: hideReticle, scale: s, border: HUD_BORDER, barWidth: HUD_NATIVE_BAR_WIDTH });
   drawCombatHitmarker(renderer, canvas, { cursorActive, scale: s });
   drawBlockHud(renderer, canvas, { entity: vitals, cursorActive, scale: s });
   drawTacticalConsumeHud(renderer, canvas, { cursorActive, scale: s });

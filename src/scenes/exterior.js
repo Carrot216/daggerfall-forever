@@ -75,7 +75,7 @@ import { composeContents } from '../systems/worldHover.js';   // WORLD-HOVER: th
 import { mobilePersonName, lootPileName } from '../systems/worldTooltips.js';   // WORLD-HOVER H2: MobilePersonNPC.NameNPC (.cs:299-302); M5: a dropped pile's word (.cs:534-548), outdoors too
 import { wagonHoverName } from '../player/eyeOfTheBeholder/eotbWagon.js';   // WORLD-HOVER M6: the cart's word, beside its producer
 import { waterSourceHoverName } from '../systems/survival/items.js';   // WORLD-HOVER M6: a water source's word, beside its producer
-import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewAttachWagon, mwViewDrawWagon, mwViewWagonTargets, setEotbCartYields, mwViewWagonActivate, mwViewFirstPerson } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
+import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewAttachWagon, mwViewDrawWagon, mwViewWagonTargets, setEotbCartYields, mwViewWagonActivate, mwViewFirstPerson, mwViewStepOrbitInput, mwViewOrbitDelta } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
 import { mwViewAttachHorse, mwViewSaddle, mwViewHorseRig } from '../player/mwView.js';   // COATS3D: the 3D horse under the Morrowind body - its rig, the saddle the body sits
 import { PITCH_LIMIT } from '../player/mwCamera.js';   // MW-D30: camera.cpp:323-331's own clamp
 import { getStaticDoors } from '../world/staticDoors.js';
@@ -3681,7 +3681,7 @@ export async function bootExterior(canvas, renderer, params, status) {
       if (!upBefore && windowUp()) break;
     }
     if (spent) return;
-    if (e.code === 'AltLeft') e.preventDefault();
+    if (e.code === 'AltLeft' || e.key === 'Alt' || e.key === 'AltGraph') e.preventDefault();
     // DFU parity: mouselook is the resting state - any gameplay
     // keypress re-engages a dropped lock (no click-to-look mode).
     if (!gamePaused() && document.pointerLockElement !== canvas) requestLook(canvas);
@@ -3850,7 +3850,7 @@ export async function bootExterior(canvas, renderer, params, status) {
   // anything; DFU's buttons hear both edges (Button.cs:79-92) and the
   // travel popup's EXIT is the deferral that needs the release.
   letGoOnBlur(keys, latch.edge);   // KEYS-BLUR: a key held as the page lost focus is let go
-  addEventListener('keyup', (e) => { keys.delete(e.code); noteKeyUp(latch.edge, e.code); if (e.code === 'Escape') backButtonHeld = false; if (e.code === 'AltLeft') e.preventDefault(); townTalk.keyup(e); modes?.keyup?.(e); });   // ROAD-E E1: the up seam reaches BOTH slots this host feeds - the outer overlay and the mode machine's
+  addEventListener('keyup', (e) => { keys.delete(e.code); noteKeyUp(latch.edge, e.code); if (e.code === 'Escape') backButtonHeld = false; if (e.code === 'AltLeft' || e.key === 'Alt' || e.key === 'AltGraph') e.preventDefault(); townTalk.keyup(e); modes?.keyup?.(e); });   // ROAD-E E1: the up seam reaches BOTH slots this host feeds - the outer overlay and the mode machine's
   // U45: Actions.ActivateCursor (Enter) frees the mouse during play
   // and takes it back - PlayerMouseLook.cursorActive, which had been
   // bound since I1 with no consumer at all. Without it the large HUD
@@ -3980,7 +3980,9 @@ export async function bootExterior(canvas, renderer, params, status) {
     // camera - PlayerMouseLook.ApplyLook (:126); the frame pays it out
     // at MouseLookSmoothingFactor. HANDEDNESS (mat4's law): mouse-right
     // turns toward +x = screen-right; the pitch clamp is the filter's.
-    lookFilter.add(e.movementX * lookScale(), -e.movementY * lookScale() * lookInvert());
+    const _ldx = e.movementX * lookScale();
+    const _ldy = -e.movementY * lookScale() * lookInvert();
+    if (!mwViewOrbitDelta(_ldx, _ldy)) lookFilter.add(_ldx, _ldy);
   });
   // U41: `!townTalk.overlayActive` is the dungeon host's own gate
   // (dungeon.js:"MWCROUCH: the frame's", "a right-click on a window is the window's...
@@ -4004,7 +4006,9 @@ export async function bootExterior(canvas, renderer, params, status) {
   addEventListener('mouseup', (e) => { const wasSwing = (swingDownBtn >= 0 && e.button === swingDownBtn) || isSwingButton(e.button); if (wasSwing) { swingDownBtn = -1; rightHeld = false; } const mc = mouseCode(e.button); if (mc) { keys.delete(mc); noteKeyUp(latch.edge, mc); } if (wasSwing && walkMode && modeNow() === 'exterior') weaponRig.attackInput(0, 0, false); });   // the RELEASE is never gated - a window opened mid-swing must still let go
   const inputHooks = {   // GP1: one hooks object for the finger AND the pad   // mobile: stick synthesizes WASD; the right half is classified (TI1)
     look: (dx, dy) => {
-      lookFilter.add(dx * lookScale(), -dy * lookScale() * lookInvert());   // AUDIT 28 W7: through the look filter (HANDEDNESS, mat4's law)
+      const _ldx = dx * lookScale();
+      const _ldy = -dy * lookScale() * lookInvert();
+      if (!mwViewOrbitDelta(_ldx, _ldy)) lookFilter.add(_ldx, _ldy);   // AUDIT 28 W7: through the look filter (HANDEDNESS, mat4's law)
     },
     // TI1: the swipe is the RMB drag - the mousemove arm above, on a
     // finger: this host's rig on the street, the modal rig through
@@ -5472,6 +5476,12 @@ export async function bootExterior(canvas, renderer, params, status) {
     noteLocalPlayer(walkMode ? player.pos : cam.pos, [Math.sin(cam.yaw), 0, Math.cos(cam.yaw)], playerEntity?.reflexes);   // TACT2: where I stand and face - AUDIT TACT D2: before the building's and the dungeon's frames too
     tickTactics(foeFrameDt(gamePaused() || _questBoxHoldsFoes() || (_mode() === 'dungeon' && !!modes?.dungeonCtx?.uiOverlayActive) ? 0 : dt * combatSimScale()));   // AUDIT TACT D10/A3: the brain's clock is the foes' own step; AUDIT TELL H1: a dungeon's window holds its foes, and their wind-ups with them
     if (_mode() !== _torchesMode) { droppedTorches.destroyAll(); weaponRig.silenceTorch();   /* DISC6: the street's rig leaves (or retakes) the frame - its torch loop falls silent, and the rig that ticks starts its own */ if (_torchesMode === 'exterior') lefay.destroyAll();   /* LEFAY1: its collider down, never carried in */ _torchesMode = _mode(); }   // HT1
+    mwViewStepOrbitInput({
+      toggleHeld: held(keys, 'TogglePerspective'),
+      orbitKeyHeld: held(keys, 'CameraOrbit'),
+      blocked: !walkMode || gamePaused() || (modes?.overlayHeld ?? false) || modeWheel.isOpen() || (tpMode && !!rig),
+      dt,
+    });
     if (modes.frame(dt, now)) {
       if (!skyInside) { skyInside = true; sky.setInside(true); }   // DS1: InteriorTransitionEvent
       // WM4c: inside a building or a dungeon the exterior parent is
@@ -5961,11 +5971,12 @@ export async function bootExterior(canvas, renderer, params, status) {
           raycast: (o, d, m) => Math.min(collider.raycast(o, d, m), hcc.cameraHit(o, d, m)),   // WAGONS3: my driven wagon's body a wall to the camera on its bench
           spherecast: (o, r, d, m) => { const h = Math.min(collider.sphereCast(o, r, d, m).dist, hcc.cameraHit(o, d, m, r)); return Number.isFinite(h) ? h : null; } })   // MAC-A: castSphere's seam beside the ray - the camera's two obstacle guards are sphere casts (camera.cpp:186, :200)
       : { eye: cam.pos, thirdPerson: false };
+    const _viewFwd = mwv.look ?? fwd;
     const target = shotMode && !walkMode && !_shotPosed
       ? [extentX * 0.46, 6, extentZ * 0.5]
       : riding
         ? [cam.pos[0] + fwd[0], cam.pos[1] + fwd[1], cam.pos[2] + fwd[2]]
-        : [mwv.eye[0] + fwd[0], mwv.eye[1] + fwd[1], mwv.eye[2] + fwd[2]];   // MW-D25: ahead of the machine's eye
+        : [mwv.eye[0] + _viewFwd[0], mwv.eye[1] + _viewFwd[1], mwv.eye[2] + _viewFwd[2]];   // MW-D25: ahead of the machine's eye
     const eye = shotMode && !walkMode && !_shotPosed
       ? [extentX * 0.565, 11, extentZ * 0.72]
       : riding
@@ -6148,7 +6159,7 @@ export async function bootExterior(canvas, renderer, params, status) {
     renderer.beginFrame(proj, view, sunDirection(minute), WORLD_FRAME);   // AUDIT-EL F5: a WORLD frame - the lane replays its records for this one
     renderer.setWet(wetGround.tick({ minutes: playerTicker.classicMinutes, shown: fx.shown, intensity: fx.intensity, snow: fx.snow, tsec: now / 1000 }));   // after beginFrame, which dries it
     renderer.setCloudShadow(sky?.cloudShadow ?? null);   // VC4: the frame's deck, for the body and everything before the terrain
-    mwViewDrawBody(canvas, { proj, view, eye, feet: player.bodyFeetAt(), yaw: player.bodyYawFor(cam.yaw), viewYaw: cam.yaw });   // MW-D24; DISC18: the body at the capsule's own feet, not the camera's smoothed ones
+    mwViewDrawBody(canvas, { proj, view, eye, feet: player.bodyFeetAt(), yaw: player.bodyYawFor(cam.yaw), viewYaw: mwv.viewYaw ?? cam.yaw });   // MW-D24; DISC18: the body at the capsule's own feet, not the camera's smoothed ones
     hcc.draw3d(canvas, { eye, proj, view });   // COATS3D: Horse Cart and Cargo's horses, 3D on the Morrowind lane
     mwViewDrawWagon(renderer, texRemap, streetCull);   // EOTB-IL: the cart, when the transport is the cart; PERF-WAGON: by the street's view test
     camps.draw(renderer, texRemap, streetCull);   // SURV3: the tents; PERF-WAGON: by the street's view test
@@ -6242,7 +6253,8 @@ export async function bootExterior(canvas, renderer, params, status) {
     }
     // Classic Daggerfall billboards rotate about Y only: right from the view,
     // up stays world-Y.
-    const camRight = new Float32Array([Math.cos(cam.yaw), 0, -Math.sin(cam.yaw)]);
+    const _bbYaw = mwv.viewYaw ?? cam.yaw;
+    const camRight = new Float32Array([Math.cos(_bbYaw), 0, -Math.sin(_bbYaw)]);
     if (shotMode) {
       const dx = target[0] - eye[0];
       const dz = target[2] - eye[2];
