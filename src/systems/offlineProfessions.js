@@ -13,7 +13,7 @@ import { characterIdOf } from './characterId.js';
 import { registerModSaveData } from './modSaveData.js';
 import { createProfBook } from '../net/profBook.js';
 import { createLocalProfDoor } from './professions/localProfDoor.js';
-import { rankOfXp } from '../net/professionLaw.js';
+import { rankOfXp, trackOf } from '../net/professionLaw.js';
 
 export const OFFLINE_PROFESSIONS_VENDOR = 'professions';
 export const OFFLINE_PROF_STORAGE_PREFIX = 'prof1.offline.';
@@ -39,6 +39,7 @@ export function createNewRecord() {
     stores: {},
     carried: {},
     made: { crafts: [], works: [], brews: [] },
+    brewCounts: {},
     harvestedNodes: { day: 0, keys: [] },
     hunt: { hides: 0, high: 0 },
     hauls: 0,
@@ -60,6 +61,8 @@ export function sanitizeRecord(data) {
       works: Array.isArray(data.made?.works) ? data.made.works : [],
       brews: Array.isArray(data.made?.brews) ? data.made.brews : [],
     },
+    brewCounts:
+      data.brewCounts && typeof data.brewCounts === 'object' ? { ...data.brewCounts } : {},
     harvestedNodes: {
       day: Number.isSafeInteger(data.harvestedNodes?.day) ? data.harvestedNodes.day : 0,
       keys: Array.isArray(data.harvestedNodes?.keys) ? data.harvestedNodes.keys : [],
@@ -154,6 +157,37 @@ export function grantOfflineHerbalismXp(amount) {
   return t.rank;
 }
 
+export function grantOfflineTrackXp(profession, amount) {
+  if (!isOfflineProfessionsActive() || !(amount > 0) || !profession) return 0;
+  const prof = trackOf(profession);
+  if (!prof) return 0;
+  if (!_activeRecord) _activeRecord = loadOfflineRecord(_activeCharId);
+  const rec = _activeRecord;
+  rec.tracks ??= {};
+  const t = (rec.tracks[prof] ??= { profession: prof, xp: 0, rank: 0, specs: { 50: null, 100: null } });
+  t.xp = Math.max(0, (t.xp | 0) + Math.round(amount));
+  t.rank = rankOfXp(t.xp);
+  if (_activeCharId) saveOfflineRecord(_activeCharId, rec);
+  _activeProfBook?.refresh?.({ force: true })?.catch(() => {});
+  return t.rank;
+}
+
+export function creditOfflineStore(material, qty, origin = 'bought') {
+  if (!material || typeof material !== 'string') return { ok: false, error: 'bad-material' };
+  const n = Math.trunc(Number(qty) || 0);
+  if (n < 1) return { ok: false, error: 'bad-qty' };
+  if (!_activeRecord) _activeRecord = loadOfflineRecord(_activeCharId);
+  const rec = _activeRecord;
+  rec.stores ??= {};
+  const s = rec.stores[material] ?? { material, own: 0, bought: 0 };
+  s[origin] = (s[origin] | 0) + n;
+  rec.stores[material] = s;
+  if (_activeCharId) saveOfflineRecord(_activeCharId, rec);
+  _activeProfBook?.applyStore?.(s);
+  _activeProfBook?.refresh?.({ force: true })?.catch?.(() => {});
+  return { ok: true, data: { store: s } };
+}
+
 /**
  * Set an offline profession track rank directly (`0..100`) for QA/console testing.
  * @param {'provisioning'|'herbalism'} trackKey
@@ -171,6 +205,21 @@ export function setOfflineProfessionRank(trackKey, rank) {
   if (_activeCharId) saveOfflineRecord(_activeCharId, rec);
   _activeProfBook?.refresh?.({ force: true })?.catch(() => {});
   return r;
+}
+
+/**
+ * Record brewed bottle counts for offline crafting writs (classic or Skyrim Alchemy).
+ * @param {string} potionId
+ * @param {number} [count]
+ */
+export function recordOfflineBrewCount(potionId, count = 1) {
+  if (!potionId || typeof potionId !== 'string') return 0;
+  const n = Math.max(1, Math.trunc(Number(count) || 1));
+  if (!_activeRecord) _activeRecord = loadOfflineRecord(_activeCharId);
+  _activeRecord.brewCounts ??= {};
+  _activeRecord.brewCounts[potionId] = Math.max(0, (_activeRecord.brewCounts[potionId] | 0) + n);
+  if (_activeCharId) saveOfflineRecord(_activeCharId, _activeRecord);
+  return _activeRecord.brewCounts[potionId];
 }
 
 /**
@@ -221,6 +270,8 @@ export function createOfflineProfBook({
   });
 
   _activeProfBook = book;
+  // Eagerly hydrate state so profBook.state.open is true before the player opens a Notice Board.
+  book.refresh?.({ force: true })?.catch?.(() => {});
   return book;
 }
 
@@ -238,6 +289,7 @@ registerModSaveData(OFFLINE_PROFESSIONS_VENDOR, {
     if (_activeCharId) {
       saveOfflineRecord(_activeCharId, _activeRecord);
     }
+    _activeProfBook?.forgetWrits?.();
     _activeProfBook?.refresh?.({ force: true })?.catch(() => {});
   },
   newGame: () => {
@@ -247,6 +299,7 @@ registerModSaveData(OFFLINE_PROFESSIONS_VENDOR, {
     if (_activeCharId) {
       saveOfflineRecord(_activeCharId, _activeRecord);
     }
+    _activeProfBook?.forgetWrits?.();
     _activeProfBook?.refresh?.({ force: true })?.catch(() => {});
   },
 });

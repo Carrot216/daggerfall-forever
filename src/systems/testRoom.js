@@ -146,7 +146,7 @@ export const TEST_SEA_SANDBOX = Object.freeze({
   get blurb() {
     return t(
       'menu.test.seaSandboxBlurb',
-      'Level 15 captain directly at the helm of an armed Galleon in open Iliac Bay with full crew, 10,000 gold, Treasure Charts, and console tools (type: sea help).',
+      'Level 15 captain directly at the helm of an armed Small Ship in open Iliac Bay with full crew, 10,000 gold, Treasure Charts, and console tools (type: sea help).',
     );
   },
 });

@@ -402,6 +402,7 @@ export function createBountyHost(deps) {
     festivalBountyPaid();   // WITCH1: a Witches' Festival find (nothing while it is not live)
     passBountyPaid();   // STOREFRONT: a Battle Pass find (nothing while no season is open)
     hunt.cleared(id, Number.isInteger(region) ? region : null);   // HUNTERS-MARK: reported to the hunt's ledger, kept until answered
+    deps.onBountyPaid?.({ id, region: Number.isInteger(region) ? region : null, posting });
     repaint();
     return true;
   }

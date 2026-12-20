@@ -498,16 +498,27 @@ export function createHarbourOffice(deps) {
       })),
     ],
     /** The Captain page's charts (with live distance and coordinates for Show on map). */
-    pageCharts: (playerPixel = null) =>
+    pageCharts: (playerPixel = null, { sitePos = null, playerFeet = null } = {}) =>
       L.charts().map((c) => {
         let distanceText = '';
         if (playerPixel && Number.isFinite(playerPixel.x) && Number.isFinite(playerPixel.y) && Number.isFinite(c.px) && Number.isFinite(c.py)) {
           const dx = c.px - playerPixel.x;
           const dy = c.py - playerPixel.y;
           const d = Math.hypot(dx, dy);
-          distanceText = d < 1
-            ? t('naval.charts.here', 'In these waters')
-            : t('naval.charts.liveDist', '{dist} {dir} of you', { dist: leaguesWords(d), dir: compassWords(dx, dy) });
+          if (d < 1) {
+            const sp = sitePos?.(c.id);
+            if (sp && playerFeet && Number.isFinite(sp[0]) && Number.isFinite(playerFeet[0])) {
+              const dxM = sp[0] - playerFeet[0];
+              const dzM = sp[2] - playerFeet[2];
+              const distM = Math.round(Math.hypot(dxM, dzM));
+              const dir = compassWords(dxM, -dzM);
+              distanceText = `~${distM} m ${dir} (${t('naval.charts.here', 'In these waters')})`;
+            } else {
+              distanceText = t('naval.charts.here', 'In these waters');
+            }
+          } else {
+            distanceText = t('naval.charts.liveDist', '{dist} {dir} of you', { dist: leaguesWords(d), dir: compassWords(dx, dy) });
+          }
         }
         return {
           id: c.id,

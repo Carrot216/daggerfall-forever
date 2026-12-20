@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { siteFor, leaguesWords } from '../../../src/systems/naval/harbourBoard.js';
 import { chartSite } from '../../../src/systems/naval/treasureCharts.js';
 import { createCaptainLedger } from '../../../src/systems/naval/captainLedger.js';
@@ -51,7 +52,7 @@ test('seaSitesToMapMarks + readSeaSiteMarksIn work in Iliac Bay and outer Tamrie
   assert.equal(markGroup('seasite'), null, 'Overworld filters never hide sea sites');
 });
 
-test('navalShots: anchored flotsam resists wind drift and FLOTSAM_REACH_SITE = 10m triggers pickup', () => {
+test('navalShots: anchored flotsam resists wind drift and FLOTSAM_REACH_SITE = 20m triggers pickup', () => {
   const picked = [];
   const box = { c: [0, 0, 0], ax: [1, 0, 0], ay: [0, 1, 0], az: [0, 0, 1], h: [1, 1, 1] };
   const sf = createShotField({
@@ -61,13 +62,13 @@ test('navalShots: anchored flotsam resists wind drift and FLOTSAM_REACH_SITE = 1
     onEvent: (e) => { if (e.type === 'pickup') picked.push(e); },
     wind: () => [10, 0, 0],
   });
-  sf.dropFlotsam({ id: 'site1', pos: [0, 0, 9.5], lot: 'site:chart:1', anchored: true, reach: FLOTSAM_REACH_SITE, siteKind: 'cache', label: 'Treasure Cache' });
-  sf.dropFlotsam({ id: 'reg1', pos: [0, 0, 9.5], lot: 1, anchored: false });
+  sf.dropFlotsam({ id: 'site1', pos: [0, 0, 18.5], lot: 'site:chart:1', anchored: true, reach: FLOTSAM_REACH_SITE, siteKind: 'cache', label: 'Treasure Cache' });
+  sf.dropFlotsam({ id: 'reg1', pos: [0, 0, 18.5], lot: 1, anchored: false });
   assert.equal(FLOTSAM_REACH, 3);
-  assert.equal(FLOTSAM_REACH_SITE, 10);
+  assert.equal(FLOTSAM_REACH_SITE, 20);
   assert.ok(FLOAT_DRIFT > 0);
   sf.step(1, []);
-  assert.equal(picked.length, 1, 'only 10m site cache picked up at 9.5m');
+  assert.equal(picked.length, 1, 'only 20m site cache picked up at 18.5m');
   assert.equal(picked[0].id, 'site1');
   const reg = sf.floater('reg1');
   assert.ok(reg && reg.pos[0] > 0.5, 'regular flotsam drifted with wind');
@@ -84,6 +85,7 @@ test('navalHost: dropSiteNow spawns nearby anchored cache, emits Lookout bearing
   assert.ok(h.log.say.some((s) => /Lookout:.*m/.test(s)), 'Lookout callout emitted with distance');
   const ships = h.host.compassShips();
   assert.ok(ships.some((m) => m.kind === 'cache'), 'compassShips includes cache marker');
+  assert.deepEqual(h.host.siteWorldPos('chart:77'), pos, 'siteWorldPos returns live 3D floater position');
   const f = h.host._shots.floaters().find((x) => x.siteKind === 'cache');
   assert.ok(f && f.anchored === true);
 });
@@ -99,4 +101,37 @@ test('TEST_SEA_SANDBOX preset resolves cleanly while TEST_SEA remains unchanged'
   assert.equal(res.level, 15);
   assert.equal(entity.goldPieces, 10000);
   assert.equal(entity.items.length, 2);
+});
+
+test('dropSiteNow does not spawn duplicate floaters for an already-floating site', async () => {
+  const h = await sea({ hull: 2 });
+  const site = { id: 'chart:88', kind: 'cache', px: 100, py: 100, seed: 88, n: 1 };
+  const first = h.host.dropSiteNow(site);
+  const second = h.host.dropSiteNow(site);
+  assert.ok(first && second);
+  assert.deepEqual(second, first, 'second call returns existing cache position');
+  const matching = h.host._shots.floaters().filter((x) => x.kind === 'flotsam' && x.siteKind === 'cache');
+  assert.equal(matching.length, 1, 'no duplicate floater created');
+});
+
+test('audit fixes: hatchSpot world pos, sea shipyard layup, plunder close cleanup, dual-layer beacon', () => {
+  const worldSrc = readFileSync(new URL('../../../src/scenes/world.js', import.meta.url), 'utf8');
+  assert.match(worldSrc, /hatchSpot:\s*\(boat\)\s*=>\s*\{[\s\S]*?boat\.GameObject\?\.position\s*\?\?\s*boat\.Position/);
+  assert.doesNotMatch(worldSrc, /hatchSpot:\s*\(boat\)\s*=>\s*\{[\s\S]*?localPosition/);
+  assert.match(worldSrc, /if\s*\(reason !== 'hold'\)\s*\{\s*naval\?\.cancelAim\?\.\(\);\s*lowerGlass\(\);\s*resetActiveBlock\(\);\s*\}/);
+  assert.match(worldSrc, /if\s*\(sub === 'shipyard' \|\| sub === 'yard'\)[\s\S]*?LayUpBoat\?\.\(b\)[\s\S]*?setShipPort\(b\.uid/);
+
+  const renderSrc = readFileSync(new URL('../../../src/render/navalRender.js', import.meta.url), 'utf8');
+  assert.match(renderSrc, /const beamQuads = siteBeams\.length \* 3;/);
+  assert.match(renderSrc, /if \(siteBeams\.length\)[\s\S]*?run\('alpha', 'sheet', start\);[\s\S]*?lay\(add, 'add'\);[\s\S]*?if \(siteBeams\.length\)[\s\S]*?run\('add', 'sheet', start\);/);
+});
+
+test('Show on map queues focusPixel before first layout and guards gotoPlace !== true', () => {
+  const worldSrc = readFileSync(new URL('../../../src/scenes/world.js', import.meta.url), 'utf8');
+  assert.match(worldSrc, /if \(gotoPlace && gotoPlace !== true\) _travelGoto = gotoPlace;/);
+
+  const heldMapSrc = readFileSync(new URL('../../../src/ui/heldMap.js', import.meta.url), 'utf8');
+  assert.match(heldMapSrc, /this\._pendingFocus = null;/);
+  assert.match(heldMapSrc, /focusPixel\(px, py, scale = FOCUS_SCALE\)[\s\S]*?this\._openedOnPlace = true;[\s\S]*?this\._findMeFirst = false;[\s\S]*?this\._pendingFocus = \{ px, py, scale \};/);
+  assert.match(heldMapSrc, /_applyFocusPixel\(px, py, scale = FOCUS_SCALE\)[\s\S]*?viewCentredOn\(px \+ 0\.5, py \+ 0\.5, sc, lim\)/);
 });

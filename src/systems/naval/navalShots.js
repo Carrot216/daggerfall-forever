@@ -52,7 +52,7 @@ export const BARREL_ARM = 1.6;
  *  longer as a fight now lasts - a two-ship fight's first cask still afloat when the second strikes. */
 export const FLOTSAM_LIFE = Math.round(150 * SHIP_TOUGHNESS);
 export const FLOTSAM_REACH = 3;
-export const FLOTSAM_REACH_SITE = 10;
+export const FLOTSAM_REACH_SITE = 20;
 /** How far a swept ball is tested for the ground, at most - a flight over open sea never asks. */
 const GROUND_STEP = 4;
 

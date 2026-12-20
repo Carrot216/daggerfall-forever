@@ -50,11 +50,13 @@ export function hallOfRecordsTokens(seat, rows, zero = null, armsOf = null, chap
     for (const line of c.lines) out.push(text(line), nl(), nl());
   }
   const roll = hallOfRecordsRoll(rows, seat, armsOf); // HERALDRY-SHOWN
-  if (roll.length) {
+  const offArms = !roll.length && Array.isArray(chapterBook?.offlineArms) ? chapterBook.offlineArms : [];
+  const armsLines = roll.length ? roll : offArms;
+  if (armsLines.length) {
     out.push({ formatting: RSC.JustifyCenter }, text(HALL_OF_RECORDS_ROLL), nl(), nl(), {
       formatting: RSC.JustifyLeft,
     });
-    for (const line of roll) out.push(text(line), nl(), nl());
+    for (const line of armsLines) out.push(text(line), nl(), nl());
   }
   // CHAP4d (Chapters-Arc 6): AND THE REGION'S CHAPTERS - every change of a guild chapter's seats in the seat's region, the
   // Chronicle the seats' own Hall keeps beside theirs (`chapterBook` the service's { rows, zero }; none offline)
@@ -73,6 +75,9 @@ export const hallOfRecordsChaptersTitle = (/** @type {any} */ seat) =>
 /** CHAP4d: the chapters' Chronicle in words (npcChapterLaw.js chapterChronicleLine), its rows' own order - a row it has
  *  no words for left out. */
 export function hallOfRecordsChapterLines(/** @type {any} */ chapters) {
+  if (Array.isArray(chapters?.offlineLines) && chapters.offlineLines.length) {
+    return [...chapters.offlineLines];
+  }
   if (!Array.isArray(chapters?.rows)) return [];
   return chapters.rows.map((/** @type {any} */ r) => chapterChronicleLine(r, chapters.zero ?? null)).filter(Boolean);
 }

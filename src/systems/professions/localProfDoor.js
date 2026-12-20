@@ -76,6 +76,17 @@ import {
   potentAble,
   DISTILLER,
 } from '../../net/alchemyLaw.js';
+import { craftProductOf } from '../../net/craftWritLaw.js';
+import { HALL_WRIT_REP } from '../../net/npcChapterLaw.js';
+import {
+  isOfflineChaptersActive,
+  offlineGameDay,
+  offlineRegionWritTable,
+  recordOfflineWritFill,
+  isOfflineWritFilled,
+  offlineWritFilledCount,
+  playerGuildFactions,
+} from '../offlineChapters.js';
 
 /** Generate 16-hex-digit provenance ID. */
 function mintProvenance() {
@@ -268,6 +279,7 @@ export function createLocalProfDoor(playerEntity, deps) {
   const { getRecord, saveRecord, maps, nowMinutes = () => 0, saveSoon } = deps;
 
   const currentDay = () => Math.floor(nowMinutes() / 1440);
+  let lastWritRegion = 0;
 
   return {
     account: () => 'offline',
@@ -729,6 +741,9 @@ export function createLocalProfDoor(playerEntity, deps) {
       const count = brewCount(t.rank ?? 0, specs[50] ?? null, p);
       const pChance = potentAble(p) ? potentChance(t.rank ?? 0, { distiller: specs[50] === DISTILLER }) : 0;
       const potent = pChance > 0 && Math.random() * 100 < pChance ? potentPct(specs[100] ?? null) : 0;
+      rec.brewCounts ??= {};
+      rec.brewCounts[potion] = Math.max(0, (rec.brewCounts[potion] | 0) + count);
+      saveRecord(rec);
       return {
         ok: true,
         data: {
@@ -835,6 +850,7 @@ export function createLocalProfDoor(playerEntity, deps) {
         data: {
           material,
           qty,
+          store: s,
           stores: [s],
         },
       };
@@ -870,15 +886,149 @@ export function createLocalProfDoor(playerEntity, deps) {
     },
 
     async writs(character, region) {
-      return { ok: true, data: { writs: [] } };
+      if (!isOfflineChaptersActive()) return { ok: true, data: { writs: [] } };
+      if (Number.isInteger(region) && region >= 0 && region <= 70) lastWritRegion = region;
+      const rec = getRecord();
+      const wm = nowMinutes();
+      const gameDay = offlineGameDay(wm);
+      const table = offlineRegionWritTable(region, gameDay, {
+        maps,
+        playerEntity,
+        tracks: rec.tracks ?? {},
+        nowSec: Math.floor(Date.now() / 1000),
+        worldMinutes: wm,
+      });
+      // Annotate potion crafting writs with locally tracked brew counts so CraftWritHost shows "made".
+      const brewCounts = rec.brewCounts ?? {};
+      if (table.crafts?.writs?.length) {
+        table.crafts.writs = table.crafts.writs.map((cw) => {
+          if (cw.kind !== 'potion') return cw;
+          const p = craftProductOf(cw.product);
+          return { ...cw, brewed: Math.max(0, brewCounts[p?.id ?? ''] | 0) };
+        });
+      }
+      return { ok: true, data: table };
     },
 
     async deliver(character, id, rid) {
-      return { ok: false, error: 'no-writ' };
+      if (!isOfflineChaptersActive()) return { ok: false, error: 'no-writ' };
+      const rec = getRecord();
+      const wm = nowMinutes();
+      const gameDay = offlineGameDay(wm);
+      // Parse region from id (`c:day:region:slot`, `h:day:region:faction:slot`, `m:day:region:faction:charId`)
+      const parts = String(id ?? '').split(':');
+      const region = Number(parts[2]);
+      if (!Number.isInteger(region) || region < 0 || region > 70) return { ok: false, error: 'writ-gone' };
+      const table = offlineRegionWritTable(region, gameDay, {
+        maps,
+        playerEntity,
+        tracks: rec.tracks ?? {},
+        nowSec: Math.floor(Date.now() / 1000),
+        worldMinutes: wm,
+      });
+      const writ = table.writs.find((w) => w.id === id);
+      if (!writ) return { ok: false, error: 'writ-gone' };
+      if (isOfflineWritFilled(gameDay, id, false)) return { ok: false, error: 'writ-filled' };
+      if (offlineWritFilledCount(gameDay, false) >= table.today.max) return { ok: false, error: 'writ-cap' };
+      if (!storeHas(rec, writ.material, writ.qty)) return { ok: false, error: 'prof-materials' };
+
+      deductFromStore(rec, writ.material, writ.qty);
+      const updatedStore = rec.stores[writ.material] ?? { material: writ.material, own: 0, bought: 0 };
+      const mat = materialOf(writ.material, () => null);
+      const fam = mat?.family ?? '';
+      const rawProf = fam === 'wood' ? 'logging' : (fam === 'ore' || fam === 'metal' || fam === 'stone') ? 'mining' : 'herbalism';
+      const prof = trackOf(rawProf);
+      const gainedXp = Math.max(1, writ.pay * 2);
+      const updatedTrack = addXp(rec, prof, gainedXp);
+
+      const memberSet = new Set(playerGuildFactions(playerEntity));
+      const fill = recordOfflineWritFill({
+        gameDay,
+        worldMinutes: wm,
+        writId: id,
+        isCraft: false,
+        faction: writ.faction,
+        region,
+        kind: writ.kind,
+        isMember: writ.faction != null && memberSet.has(writ.faction),
+      });
+
+      saveRecord(rec);
+      saveSoon?.changed?.();
+      return {
+        ok: true,
+        data: {
+          store: updatedStore,
+          track: updatedTrack,
+          today: fill.today,
+          writ,
+          pay: writ.pay,
+          xp: gainedXp,
+          renown: { credited: writ.renown },
+          merit: fill.meritEarned,
+          repFaction: fill.repFaction,
+          repDelta: fill.repDelta,
+          offline: true,
+        },
+      };
     },
 
     async craftWrit(character, id, rid, realm, pieces = null) {
-      return { ok: false, error: 'no-writ' };
+      if (!isOfflineChaptersActive()) return { ok: false, error: 'no-writ' };
+      const rec = getRecord();
+      const wm = nowMinutes();
+      const gameDay = offlineGameDay(wm);
+      const table = offlineRegionWritTable(lastWritRegion, gameDay, {
+        maps,
+        playerEntity,
+        tracks: rec.tracks ?? {},
+        nowSec: Math.floor(Date.now() / 1000),
+        worldMinutes: wm,
+      });
+      const cw = table.crafts?.writs?.find((w) => w.id === id);
+      if (!cw) return { ok: false, error: 'craft-writ-gone' };
+      if (isOfflineWritFilled(gameDay, id, true)) return { ok: false, error: 'craft-writ-filled' };
+      if (offlineWritFilledCount(gameDay, true) >= table.crafts.today.max) return { ok: false, error: 'craft-writ-cap' };
+
+      if (cw.kind === 'potion') {
+        const p = craftProductOf(cw.product);
+        const pid = p?.id ?? '';
+        rec.brewCounts ??= {};
+        const brewed = Math.max(0, rec.brewCounts[pid] | 0);
+        if (!pid || brewed < cw.qty) return { ok: false, error: 'craft-writ-brews' };
+        rec.brewCounts[pid] = brewed - cw.qty;
+      } else {
+        if (!Array.isArray(pieces) || pieces.length !== cw.qty) return { ok: false, error: 'craft-pieces' };
+      }
+
+      const updatedTrack = addXp(rec, cw.track, cw.xp);
+      const fill = recordOfflineWritFill({
+        gameDay,
+        worldMinutes: wm,
+        writId: id,
+        isCraft: true,
+        faction: cw.faction,
+        region: lastWritRegion,
+        kind: 'craft',
+        isMember: false,
+      });
+
+      saveRecord(rec);
+      saveSoon?.changed?.();
+      return {
+        ok: true,
+        data: {
+          track: updatedTrack,
+          today: fill.today,
+          writ: cw,
+          pay: cw.pay,
+          xp: cw.xp,
+          renown: { credited: cw.renown },
+          repFaction: cw.faction,
+          repDelta: HALL_WRIT_REP,
+          offline: true,
+        },
+      };
     },
 
     async motherlodes(character) {

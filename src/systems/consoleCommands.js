@@ -363,11 +363,37 @@ import { survivalOf, heartyMeal, DRINK_CATEGORIES, DRINK_BUFF_MINUTES, activeDri
 import { createSurvivalItem, TEMPLATE } from './survival/items.js';
 import { rollOfflinePreApotheosisSpoils, mintOfflineGun, noteRelicFind } from './offlineRelicLoot.js';
 import { createInfiniteArrow, INFINITE_ARROW_TEMPLATE } from './infiniteArrow.js';
+import {
+  isOfflineChaptersActive,
+  offlineGameDay,
+  offlineCurrentTurnedWeek,
+  offlineSeasonOfWeek,
+  OFFLINE_WEEKS_PER_SEASON,
+  ensureRegionChapterRecords,
+  forceOfflineChapterTurning,
+  setOfflineChapterStrength,
+  setOfflineChapterEvent,
+  setOfflineChapterShut,
+  getOfflineChapterHistory,
+  getOfflineMeritRow,
+  recordOfflineDuty,
+  setOfflineChapterSeat,
+  setOfflineChapterFocus,
+  setOfflineChapterPatron,
+  setOfflineChapterHeraldry,
+  getOfflineChapterHeraldry,
+  claimOfflineChapterStipend,
+  buyOfflineSupplierStockSync,
+  setOfflineChapterMerit,
+  offlineRegionCommissions,
+  getOfflineMyChaptersOverview,
+} from './offlineChapters.js';
+import { hallPosterName, chapterBandOf } from '../net/npcChapterLaw.js';
 import { createMortarAndPestle } from './mortarAndPestle.js';
 import { getModCustomItemMeta, isModDataSynced, syncModData } from './mods/modDataSync.js';
 import { discoverMods, isModsInitialized } from './mods/modRegistry.js';
 import { isSkyrimAlchemyOn, getAlchemySkillContext, computeAlchemyPotentChance } from './alchemy/alchemyEngine.js';
-import { setOfflineProfessionRank } from './offlineProfessions.js';
+import { setOfflineProfessionRank, creditOfflineStore } from './offlineProfessions.js';
 import { allAlchemyIngredientIds } from './alchemy/alchemyIngredients.js';
 import { revealAllAlchemyEffects, resetAlchemyKnowledge, alchemyDiscoveryStats } from './alchemy/alchemyStore.js';
 import { equippedPoisonableWeapons } from './alchemy/weaponPoison.js';
@@ -2932,6 +2958,173 @@ function handleProfCommand(args = []) {
   return 'Usage: prof <list | set <name> <level> | addxp <name> <amount>>';
 }
 registerCommand('prof', 'Manage offline crafting and gathering professions: prof <list|set|addxp>', 'prof <list|set <name> <level>|addxp <name> <amount>>', handleProfCommand);
+
+registerCommand(
+  'chapters',
+  'Offline Guild Chapters: chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|history>',
+  'chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|history>',
+  (args = []) => {
+    const sub = String(args[0] || 'status').toLowerCase();
+    const wm = worldMinutes();
+    const curReg = defaultRegion();
+    const regName = (r) => REGION_NAMES[r] ?? `Region ${r}`;
+
+    if (sub === 'status') {
+      const r = args[1] != null ? parseInt(args[1], 10) : curReg;
+      if (!Number.isInteger(r) || r < 0 || r > 70) return 'Region must be 0..70.';
+      const day = offlineGameDay(wm);
+      const week = offlineCurrentTurnedWeek(wm);
+      const season = offlineSeasonOfWeek(week);
+      const list = ensureRegionChapterRecords(r, wm);
+      const lines = [
+        `Offline Chapters [${isOfflineChaptersActive() ? 'ACTIVE' : 'OFF'}] — ${regName(r)} (${r}) | Day ${day} | Week ${week} | Season ${season + 1}`,
+      ];
+      for (const c of list) {
+        const band = chapterBandOf(c.strength).name;
+        const m = getOfflineMeritRow(c.faction, r, week);
+        const name = hallPosterName(c.faction) ?? `Faction ${c.faction}`;
+        lines.push(
+          `  [${c.faction}] ${name} | Str ${c.strength} (${band}) | Event: ${c.event}${c.doctrine ? ` | Doc: ${c.doctrine}` : ''}${c.shut ? ' | SHUT' : ''} | Merit: ${m.merit}/${m.max}`,
+        );
+      }
+      return lines.join('\n');
+    }
+    if (sub === 'turn') {
+      const n = args[1] != null ? Math.max(1, parseInt(args[1], 10) || 1) : 1;
+      const res = forceOfflineChapterTurning(n, { region: curReg, worldMinutes: wm, playerEntity });
+      const lines = [`Advanced ${res.weeksAdvanced} turning(s) -> Week ${res.currentWeek}, Season ${res.currentSeason + 1}.`];
+      for (const e of res.events.slice(-10)) lines.push(`  - ${e.text}`);
+      return lines.join('\n');
+    }
+    if (sub === 'season') {
+      const r = args[1] != null ? parseInt(args[1], 10) : curReg;
+      const curW = offlineCurrentTurnedWeek(wm);
+      const rem = OFFLINE_WEEKS_PER_SEASON - (curW % OFFLINE_WEEKS_PER_SEASON);
+      const res = forceOfflineChapterTurning(rem, { region: Number.isInteger(r) ? r : curReg, worldMinutes: wm, playerEntity });
+      const lines = [`Rolled over ${res.weeksAdvanced} week(s) -> Season ${res.currentSeason + 1} (Week ${res.currentWeek}).`];
+      for (const e of res.events.slice(-12)) lines.push(`  - ${e.text}`);
+      return lines.join('\n');
+    }
+    if (sub === 'set') {
+      const fid = parseInt(args[1], 10);
+      const str = parseInt(args[2], 10);
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const c = setOfflineChapterStrength(fid, r, str, wm);
+      if (!c) return 'Usage: chapters set <factionId> <0..100> [region]';
+      return `Set [${fid}] in ${regName(r)} to Strength ${c.strength} (${chapterBandOf(c.strength).name}).`;
+    }
+    if (sub === 'merit') {
+      const fid = parseInt(args[1], 10);
+      const amt = parseInt(args[2], 10);
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const m = setOfflineChapterMerit(fid, r, amt, wm);
+      if (!m) return 'Usage: chapters merit <factionId> <0..600> [region]';
+      return `Set [${fid}] in ${regName(r)} weekly Merit to ${m.earned}/${m.max} (Week ${m.week}).`;
+    }
+    if (sub === 'event') {
+      const fid = parseInt(args[1], 10);
+      const ev = String(args[2] || '').toLowerCase();
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const c = setOfflineChapterEvent(fid, r, ev, wm);
+      if (!c) return 'Usage: chapters event <factionId> <calm|schism|succession|crackdown|rivalry> [region]';
+      return `Set [${fid}] in ${regName(r)} event to ${c.event}.`;
+    }
+    if (sub === 'shut') {
+      const fid = parseInt(args[1], 10);
+      const on = ['on', 'true', '1', 'yes'].includes(String(args[2] || '').toLowerCase());
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const c = setOfflineChapterShut(fid, r, on, wm);
+      if (!c) return 'Usage: chapters shut <factionId> <on|off> [region]';
+      return `Set [${fid}] in ${regName(r)} halls shut=${c.shut ? 'YES' : 'NO'}.`;
+    }
+    if (sub === 'duty') {
+      const kind = String(args[1] || '').toLowerCase();
+      const r = args[2] != null ? parseInt(args[2], 10) : curReg;
+      const res = recordOfflineDuty({ kind, id: `cmd:${kind}:${Date.now()}`, region: r, worldMinutes: wm, playerEntity });
+      if (!res.ok) return 'Usage: chapters duty <raid|starfall|bounty|quest> [region]';
+      return res.summaryLine || `Recorded duty '${kind}' in ${regName(r)} (no eligible member chapters here).`;
+    }
+    if (sub === 'seat') {
+      const fid = parseInt(args[1], 10);
+      const seat = String(args[2] || '').toLowerCase();
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const val = seat === 'master' || seat === 'officer' ? seat : null;
+      const c = setOfflineChapterSeat(fid, r, val, wm);
+      if (!c) return 'Usage: chapters seat <factionId> <none|officer|master> [region]';
+      return `Set [${fid}] in ${regName(r)} chair=${c.playerSeat ?? 'none'}.`;
+    }
+    if (sub === 'focus') {
+      const fid = parseInt(args[1], 10);
+      const focus = String(args[2] || '').toLowerCase();
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const res = setOfflineChapterFocus(fid, r, focus, wm, playerEntity, { force: true });
+      if (!res.ok) return `Could not set focus (${res.error}).`;
+      return `Set [${fid}] in ${regName(r)} weekly focus to '${focus}'.`;
+    }
+    if (sub === 'patron') {
+      const fid = parseInt(args[1], 10);
+      const on = ['on', 'true', '1', 'yes'].includes(String(args[2] || '').toLowerCase());
+      const r = args[3] != null ? parseInt(args[3], 10) : curReg;
+      const c = setOfflineChapterPatron(fid, r, on, wm);
+      if (!c) return 'Usage: chapters patron <factionId> <on|off> [region]';
+      return `Set [${fid}] in ${regName(r)} Patron=${c.patron ? 'YES' : 'NO'}.`;
+    }
+    if (sub === 'heraldry') {
+      if (args.length < 4) {
+        const h = getOfflineChapterHeraldry();
+        return `Current heraldry: field=${h.field}, border=${h.border}, device=${h.device}`;
+      }
+      const res = setOfflineChapterHeraldry(String(args[1]).toLowerCase(), String(args[2]).toLowerCase(), String(args[3]).toLowerCase());
+      if (!res.ok) return 'Usage: chapters heraldry <field> <border> <device> (field != border, field != ash)';
+      return `Updated heraldry: field=${res.heraldry.field}, border=${res.heraldry.border}, device=${res.heraldry.device}`;
+    }
+    if (sub === 'stipend') {
+      const st = claimOfflineChapterStipend(playerEntity);
+      return st.gold > 0 ? st.message : 'No council stipend waiting to be claimed.';
+    }
+    if (sub === 'buy') {
+      const key = String(args[1] || '').trim();
+      const qty = args[2] != null ? parseInt(args[2], 10) : 1;
+      if (!key) return 'Usage: chapters buy <materialKey> [qty]';
+      const r = buyOfflineSupplierStockSync(key, qty, playerEntity, (k, n) => creditOfflineStore(k, n, 'bought'));
+      if (!r.ok) return `Could not buy ${qty} ${key}: ${r.error}${r.cost ? ` (cost ${r.cost} g)` : ''}.`;
+      return `Bought ${r.qty} ${r.key} at the ${r.counter} counter for ${r.cost} gold (in Stores: ${(r.store?.own | 0) + (r.store?.bought | 0)}).`;
+    }
+    if (sub === 'commissions') {
+      const r = args[1] != null ? parseInt(args[1], 10) : curReg;
+      if (!Number.isInteger(r) || r < 0 || r > 70) return 'Region must be 0..70.';
+      const day = offlineGameDay(wm);
+      const rec = getActiveProfRecord();
+      const data = offlineRegionCommissions(r, day, { tracks: rec?.tracks ?? {}, playerEntity, worldMinutes: wm });
+      const lines = [`NPC Commissions — ${regName(r)} (${r}) | Day ${day} | Filled ${data.today.filled}/${data.today.max}`];
+      for (const c of data.commissions) {
+        lines.push(
+          `  [${c.slot}] ${c.patronName}: ${c.recipeName} (${c.recipeId}) — ${c.gold} g, +${c.xp} XP, +${c.renown} Renown${c.guildName ? `, +${c.merit} Merit (${c.guildName})` : ''} | held ${c.heldCount}${c.filled ? ' | FILLED' : ''}`,
+        );
+      }
+      return lines.join('\n');
+    }
+    if (sub === 'overview') {
+      const ov = getOfflineMyChaptersOverview(wm, playerEntity, REGION_NAMES);
+      const lines = [
+        `My Chapters — Season ${ov.season + 1}, Week ${ov.week} | Day ${ov.gameDay} | Total ${ov.totalChapters} | Member ${ov.memberCount} | Chairs ${ov.seatedCount} | Patron ${ov.patronCount} | Pending Stipend: ${ov.pendingStipendGold} g`,
+        `  Heraldry: ${ov.heraldrySummary}`,
+      ];
+      for (const row of ov.rows.slice(0, 12)) {
+        const tag = row.isHighMaster ? 'High Master' : row.playerSeat === 'master' ? 'Master' : row.playerSeat === 'officer' ? 'Councillor' : row.patron ? 'Patron' : row.isMember ? 'Member' : 'Tracked';
+        lines.push(`  [${tag}] ${row.guildName} (${row.regionName}) | Str ${row.strength} (${row.band}) | Event: ${row.event} | Merit ${row.merit}/${row.meritMax}`);
+      }
+      return lines.join('\n');
+    }
+    if (sub === 'history') {
+      const n = args[1] != null ? parseInt(args[1], 10) || 15 : 15;
+      const hist = getOfflineChapterHistory(n);
+      if (!hist.length) return 'No chapter chronicle events recorded yet.';
+      return hist.map((e) => `[S${e.season + 1} W${e.week}] ${e.text}`).join('\n');
+    }
+    return 'Usage: chapters <status|turn|season|set|event|shut|history>';
+  },
+);
 
 registerCommand(
   'starfall',

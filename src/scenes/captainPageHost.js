@@ -16,7 +16,7 @@
 import { perksOf, PERKS_REFUSED_AT, logLines } from '../systems/naval/captainLedger.js';
 import { createCaptainStarsOverlay } from '../ui/naval/navalPlunderDoor.js'; // CAPTAIN-TREE: the stars' window
 
-/** @param {{ ledger: any, naval: () => any, office: () => any, minutes: () => number, show: (overlay: any) => void, changed: () => void, pixel?: () => any, showOnMap?: (px: number, py: number) => any }} deps */
+/** @param {{ ledger: any, naval: () => any, office: () => any, minutes: () => number, show: (overlay: any) => void, changed: () => void, pixel?: () => any, feet?: () => any, showOnMap?: (px: number, py: number) => any }} deps */
 export function createCaptainPageHost(deps) {
   /** The page's model - each crown's standing, rank and favours (none while it hunts me), the letter of marque held and
    *  its days, the contracts under way (CAPT-BOARD), the caches marked (CAPT-CHARTS), the log in words, and (CAPTAIN-TREE)
@@ -33,7 +33,7 @@ export function createCaptainPageHost(deps) {
       refusedAt: PERKS_REFUSED_AT,
       marque: mq ? { crown: mq.crown, days: Math.max(1, Math.ceil((mq.until - at) / 1440)) } : null,
       contracts: deps.office().pageContracts(),
-      charts: deps.office().pageCharts(deps.pixel?.() ?? null),
+      charts: deps.office().pageCharts(deps.pixel?.() ?? null, { sitePos: (id) => deps.naval()?.siteWorldPos?.(id) ?? null, playerFeet: deps.feet?.() ?? null }),
       log: logLines(L.log),
       stars: { ...L.captain(), set: L.tree().length - 1 },
     };

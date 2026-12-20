@@ -522,7 +522,8 @@ export class NavalRenderer {
       else list.push([tex, start, v]);
     };
     const alpha = [],
-      add = [];
+      add = [],
+      siteBeams = [];
     for (const p of frame.particles ?? []) (p.blend === 'add' ? add : alpha).push(p);
     for (const b of frame.balls ?? []) for (const p of ballPictures(b, axes)) (p.blend === 'add' ? add : alpha).push(p); // SHOT-KINDS: each load's own
     // SALVAGE: a sunk ship's wreckage (`wreck`, the host's mark) floats larger and paler than her casks - broken timber
@@ -542,10 +543,10 @@ export class NavalRenderer {
         const t = Number(frame.time) || 0;
         const pulse = 0.75 + 0.25 * Math.sin(t * 2.5 + (f.pos[0] || 0));
         add.push(
-          { pos: [f.pos[0], f.pos[1] + 0.7, f.pos[2]], size: 3.0, color: [0.15, 0.85, 0.75, 0.55 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
-          { pos: [f.pos[0], f.pos[1] + 4.0, f.pos[2]], size: 2.0, color: [0.95, 0.78, 0.28, 0.42 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
-          { pos: [f.pos[0], f.pos[1] + 8.0, f.pos[2]], size: 1.5, color: [0.15, 0.85, 0.75, 0.3 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
+          { pos: [f.pos[0], f.pos[1] + 0.6, f.pos[2]], size: 3.6, color: [0.15, 0.85, 0.75, 0.58 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
+          { pos: [f.pos[0], f.pos[1] + 1.3, f.pos[2]], size: 2.6, color: [1.0, 0.85, 0.3, 0.5 * pulse], rot: 0, blend: 'add', flat: false, solid: false, kind: 'lamp', aspect: 1 },
         );
+        siteBeams.push({ pos: f.pos, pulse });
       }
     }
     // back to front, so the blended layers stack as they stand
@@ -562,7 +563,8 @@ export class NavalRenderer {
         (aim.strikes?.length ?? 0) +
         (aim.arcs ?? []).reduce((n, a) => n + (a?.length ?? 0), 0)
       : 0;
-    const fxCap = cap - Math.min(cap, aimQuads * 6);
+    const beamQuads = siteBeams.length * 3;
+    const fxCap = cap - Math.min(cap, (aimQuads + beamQuads) * 6);
     const over = alpha.length + add.length - fxCap / 6;
     if (over > 0) alpha.splice(0, Math.min(alpha.length, over));
     const lay = (list, blend) => {
@@ -612,7 +614,65 @@ export class NavalRenderer {
       }
       run('alpha', 'sheet', start);
     }
+    if (siteBeams.length) {
+      const start = v,
+        uv = SHEET_UV.soft;
+      for (const b of siteBeams) {
+        if (v + 6 > cap) break;
+        const body = flatAcross(b.pos, eye, 1.5);
+        v = writeQuad(
+          this.data,
+          v,
+          [b.pos[0], b.pos[1] + 15, b.pos[2]],
+          body,
+          [0, 15, 0],
+          [0.98, 0.78, 0.22, 0.36 * b.pulse],
+          false,
+          uv.u0,
+          uv.u1,
+          uv.v0,
+          uv.v1,
+        );
+      }
+      run('alpha', 'sheet', start);
+    }
     lay(add, 'add');
+    if (siteBeams.length) {
+      const start = v,
+        uv = SHEET_UV.soft;
+      for (const b of siteBeams) {
+        if (v + 12 > cap) break;
+        const outer = flatAcross(b.pos, eye, 2.0);
+        v = writeQuad(
+          this.data,
+          v,
+          [b.pos[0], b.pos[1] + 16, b.pos[2]],
+          outer,
+          [0, 16, 0],
+          [1.0, 0.84, 0.28, 0.55 * b.pulse],
+          false,
+          uv.u0,
+          uv.u1,
+          uv.v0,
+          uv.v1,
+        );
+        const core = flatAcross(b.pos, eye, 0.75);
+        v = writeQuad(
+          this.data,
+          v,
+          [b.pos[0], b.pos[1] + 18, b.pos[2]],
+          core,
+          [0, 18, 0],
+          [1.0, 0.96, 0.68, 0.9 * b.pulse],
+          false,
+          uv.u0,
+          uv.u1,
+          uv.v0,
+          uv.v1,
+        );
+      }
+      run('add', 'sheet', start);
+    }
     // AUDIT NAV1 (the helm): a ball's fall stood up over its mark - a disc on the sea 150 m off is a line, a post of
     // light is not - and a ball that meets a hull marked where it strikes her. Added light: laid before the arcs, it
     // sums the same, and runs on with the flashes' sheet

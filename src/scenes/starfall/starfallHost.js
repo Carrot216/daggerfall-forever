@@ -1116,7 +1116,7 @@ export function createStarfallHost(host) {
     }
     const { autoStartNow } = recordOfflineStarHeld(active, level);
     if (S?.key) held.set(S.key, { top: [], c: 1, at: starTimes(active.n, active.k).fallAt + OFFLINE_LIFE_MS });
-    host.onOfflineStarHeld?.({ heart: !!active.heart, autoStartNow });
+    host.onOfflineStarHeld?.({ heart: !!active.heart, autoStartNow, n: active.n, k: active.k });
   }
 
   function offlineClockOf(active) {

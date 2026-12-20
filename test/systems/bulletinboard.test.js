@@ -194,10 +194,11 @@ test('the probe exterior host stands boards in the street', () => {
     '...and with no name at all there is nothing on the sign, which is the defect this pins against');
 });
 
-test('notice boards are omitted from the streaming world while bounty boards stand and are interactive', () => {
+test('bounty boards always stand while notice boards stand when offline chapters or online mode is active', () => {
   const b = src('src/scenes/pixelBuild.js');
-  assert.match(b, /for \(const b of boardDeferred\) \{\s*if \(pixelBounty\.has\(b\.boardIndex\)\) \{\s*models\.push\(b\.entry\);/);
+  assert.match(b, /const showNoticeBoards = isOfflineChaptersActive\(\) \|\| isOnlinePage\(\);/);
+  assert.match(b, /for \(const b of boardDeferred\) \{\s*if \(pixelBounty\.has\(b\.boardIndex\) \|\| showNoticeBoards\) \{\s*models\.push\(b\.entry\);/);
   const w = src('src/scenes/world.js');
-  assert.match(w, /if \(!bountySet\.has\(i\)\) return;\s*out\.push\(\{/);
-  assert.match(w, /if \(!bountySet\.has\(i\)\) return;\s*boards\.push\(\{/);
+  assert.match(w, /const showNoticeBoards = isOfflineChaptersActive\(\) \|\| onlineOn;/);
+  assert.match(w, /if \(!isBounty && !showNoticeBoards\) return;/);
 });
