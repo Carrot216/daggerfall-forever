@@ -885,17 +885,30 @@ ${LPT_FS_TEXEL}  // Spectral flats keep their 180-alpha translucency (blended pa
     discard;
   }
   if (dissolveGone(uv)) discard;   // DISSOLVE: burnt away, or not yet through its portal
-  // Point lights on flats: billboards have no normal, so the term is
-  // attenuation-only (squared linear falloff) - documented equivalence
-  // to Unity's vertex-lit billboards.
+  // Point lights on flats: classic Y-billboards face horizontally toward the
+  // camera, so use a horizontal wrap-diffuse term (~0.25 behind, ~0.55 overhead/
+  // side, ~0.85 front) instead of 100% 360-degree accumulation, plus a smooth
+  // hue-preserving soft-knee shoulder so overlapping classic interior lights
+  // (no shadow maps, no tonemap) never clip bright NPC sprites to flat yellow-white.
+  vec3 toEye = vec3(uCamPos.x - vBBWorld.x, 0.0, uCamPos.z - vBBWorld.z);
+  float eyeLen = length(toEye);
+  vec3 faceN = eyeLen > 1e-4 ? toEye / eyeLen : vec3(0.0, 0.0, 1.0);
   vec3 pointAcc = vec3(0.0);
   for (int i = 0; i < 16; i++) {
     if (i >= uPointCount) break;
-    float d = length(uPointLights[i].xyz - vBBWorld);
+    vec3 toL = uPointLights[i].xyz - vBBWorld;
+    float d = length(toL);
     float att = clamp(1.0 - d / uPointLights[i].w, 0.0, 1.0);
-    pointAcc += att * att * uPointColors[i];
+    float face = 0.25 + 0.60 * (0.5 * dot(faceN, toL / max(d, 1e-4)) + 0.5);
+    pointAcc += att * att * face * uPointColors[i];
   }
   pointAcc += winLit(vBBWorld, vec3(0.0), 1.0, 1.0);   // WL1: by attenuation alone, as a lantern lights a flat
+  float pointPeak = max(pointAcc.r, max(pointAcc.g, pointAcc.b));
+  if (pointPeak > 0.65) {
+    float over = pointPeak - 0.65;
+    float compressed = 0.65 + (over * 0.40) / (over + 0.40);
+    pointAcc *= compressed / pointPeak;
+  }
   // spectral eyes/body glow, or an auto-emissive flat's own albedo (black
   // tex otherwise). AUDIT 39r R17: DaggerfallBillboard.shader:56-58 lights
   // albedo.rgb - emission and adds the emission back - "Emission cancels

@@ -347,12 +347,14 @@ export const ENDABLE_KINDS = Object.freeze(
     ...Object.values(BUFF_KINDS).filter((k) => k !== 'silenced'),
   ]),
 );
-const _customEndableKinds = new Set();
+function customEndableKinds() {
+  return (customEndableKinds._set ??= new Set());
+}
 export function registerEndableKind(kind) {
-  if (typeof kind === 'string' && kind) _customEndableKinds.add(kind);
+  if (typeof kind === 'string' && kind) customEndableKinds().add(kind);
 }
 export function unregisterEndableKind(kind) {
-  _customEndableKinds.delete(kind);
+  customEndableKinds().delete(kind);
 }
 /** Whether a live bundle (liveBundles') is the player's to end. */
 export function canEndBundle(bundle) {
@@ -360,7 +362,7 @@ export function canEndBundle(bundle) {
   const entries = bundle.entries ?? [];
   return (
     entries.length > 0 &&
-    entries.every((a) => !a.bundleDuel && !a.permanent && (ENDABLE_KINDS.has(a.kind) || _customEndableKinds.has(a.kind)))
+    entries.every((a) => !a.bundleDuel && !a.permanent && (ENDABLE_KINDS.has(a.kind) || customEndableKinds().has(a.kind)))
   );
 }
 /** BUFF-END: end one - every entry of the bundle, as Dispel Magic takes a self-cast one (dispelBundle, no roll) and
