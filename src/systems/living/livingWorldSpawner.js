@@ -5655,6 +5655,7 @@ export function createLivingSceneHost(deps) {
     const pPixel = deps.playerTravelPixel?.() ?? null;
     const locKey = resolveLocationEventKey(loc, regIdx, pPixel, feet);
     if (inTown) {
+      if (typeof deps.isTownRaided === 'function' && deps.isTownRaided()) return;
       const lastEventTime = locationEventCooldowns.get(locKey) ?? -999999;
       const canEventHere = (nowMin - lastEventTime) >= getLivingLocationCooldownMinutes();
       if (!canEventHere) return;
@@ -6862,6 +6863,14 @@ export function createLivingSceneHost(deps) {
         triggerSiteInteraction(site);
       }
       return site;
+    },
+
+    /** Returns true if an active Living Tamriel urban crisis/site is standing at the given town pixel. */
+    hasActiveTownSiteAt(px, py) {
+      if (!stood || stood.blueprint?.kind !== LIVING_SITE_KINDS.URBAN_SKIRMISH) return false;
+      if (!deps.inLocationRect?.()) return false;
+      const cur = deps.playerTravelPixel?.();
+      return Boolean(cur && cur.x === px && cur.y === py);
     },
 
     /** Returns a summary of the currently stood site for inspection/testing. */

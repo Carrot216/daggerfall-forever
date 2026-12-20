@@ -3148,6 +3148,20 @@ export const FEATURES = Object.freeze([
     }),
   }),
   Object.freeze({
+    id: 'dff-offline-chapters',
+    group: 'character',
+    get title() { return t('features.dffOfflineChapters.title', 'Guild Chapters & Notice Boards'); },
+    get note() { return t('features.dffOfflineChapters.note', 'Town notice boards, regional guild chapters, daily Court, Chapter, and Crafting writs in offline play.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced', 'classic']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'offlineChapters',
+      initial: true,
+      online: 'player',
+    }),
+  }),
+  Object.freeze({
     id: 'dff-parley',
     group: 'character',
     get title() { return t('features.dffParley.title', 'Parley & Pacified Interactions'); },

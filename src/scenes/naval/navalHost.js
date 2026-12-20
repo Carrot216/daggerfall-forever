@@ -1375,7 +1375,7 @@ export function createNavalHost(deps) {
       sub: bestSite.siteKind === 'cache' ? t('naval.site.cacheSub', 'Floating treasure cache') : t('naval.site.salvageSub', 'Floating wreckage'),
       rows: [
         ['Range', `${Math.round(bestSiteDist)} m`],
-        ['Pickup', t('naval.site.spyglassPickup', 'Sail within 10 m to haul aboard')],
+        ['Pickup', t('naval.site.spyglassPickup', 'Sail within 20 m to haul aboard')],
       ],
       tone: 'friendly',
       study: 1,
@@ -5466,6 +5466,15 @@ export function createNavalHost(deps) {
     notorietyOf: (crown) => notoriety.get(crown),
     /** SPYGLASS: the glass's frame (raised or not, its magnification) - the card of the ship it holds, or null. */
     glass,
+    /** LIVE 3D SITE POS: the world position of a spawned treasure cache / salvage floater for a given site id, or null. */
+    siteWorldPos: (siteId) => {
+      if (!siteId) return null;
+      const lot = SITE_LOT + siteId;
+      for (const f of shots.floaters()) {
+        if (f.kind === 'flotsam' && f.lot === lot && f.pos) return f.pos;
+      }
+      return null;
+    },
     /** GLASS-CLEAR: the ship I stand aboard as one box (ownExtent's) - the glass's focus stands past her. */
     ownExtent,
     /** SPYGLASS: whether the glass is up (the world's view narrows to it). */
@@ -5642,7 +5651,9 @@ export function createNavalHost(deps) {
     })(),
     dropSiteNow(site) {
       if (!enabled || !site) return null;
-      const pos = dropSiteCasks(site, myBoat());
+      const lot = SITE_LOT + site.id;
+      const existing = shots.floaters().find((x) => x.kind === 'flotsam' && x.lot === lot);
+      const pos = existing?.pos ?? dropSiteCasks(site, myBoat());
       if (pos) {
         siteStood.set(site.id, 'casks');
         const f = deps.feet();

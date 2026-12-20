@@ -984,6 +984,7 @@ export function createComeSailAwayRuntime(deps) {
 
   /** StartSailing (5783-5828). */
   function StartSailing(boat) {
+    state.disembarking = null;
     deps.hudText('You control the boat!');
     state.CurrentBoat = boat;
     state.oarThrottle = 0;   // HELM-LADDER: a helm taken with her oars at rest

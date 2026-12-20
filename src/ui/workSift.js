@@ -116,9 +116,11 @@ export const kindWord = (/** @type {string} */ k) =>
             ? t('notice.sift.commission', 'Commissions')
             : t('notice.sift.all', 'All work');
 /** An order's name on the bar. */
-export const sortWord = (/** @type {string} */ k) =>
+export const sortWord = (/** @type {string} */ k, { offline = false } = {}) =>
   k === 'pay'
-    ? t('notice.sift.pay', 'Most silver')
+    ? offline
+      ? t('notice.sift.payGold', 'Most gold')
+      : t('notice.sift.pay', 'Most silver')
     : k === 'name'
       ? t('notice.sift.name', 'A to Z')
       : t('notice.sift.ending', 'Ending soonest');
@@ -211,7 +213,7 @@ const kindOptions = (/** @type {WorkSift} */ sift, /** @type {ReadonlyArray<Work
  * Its count and its kinds are filled by updateSiftBar.
  * @param {WorkSift} sift @param {ReadonlyArray<WorkEntry>} entries @param {() => void} refresh
  */
-export function workSiftBar(sift, entries, refresh) {
+export function workSiftBar(sift, entries, refresh, { offline = false } = {}) {
   const bar = el('div', 'work-sift');
   const changed = () => {
     sift.shown = WORK_SHOWN;
@@ -254,7 +256,7 @@ export function workSiftBar(sift, entries, refresh) {
   bar.append(fillLabel);
   bar.append(
     select(
-      WORK_SORTS.map((k) => /** @type {[string, string]} */ ([k, sortWord(k)])),
+      WORK_SORTS.map((k) => /** @type {[string, string]} */ ([k, sortWord(k, { offline })])),
       sift.sort,
       (v) => {
         sift.sort = v;

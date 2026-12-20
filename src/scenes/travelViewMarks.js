@@ -160,8 +160,16 @@ export function createTravelViewMarks(host) {
         const px = Math.floor(s.px), py = Math.floor(s.py);
         if (!Number.isInteger(px) || !Number.isInteger(py) || !s.id) continue;
         seaIds.add(s.id);
-        const o = mapPixelToWorldCoords(px, py);
-        const x = o.x + 16384, z = o.z + 16384;
+        const live = host.seaSiteNativePos?.(s.id);
+        let x, z;
+        if (live && Number.isFinite(live.x) && Number.isFinite(live.z)) {
+          x = live.x;
+          z = live.z;
+        } else {
+          const o = mapPixelToWorldCoords(px, py);
+          x = o.x + 16384;
+          z = o.z + 16384;
+        }
         let h = _tvSeaSiteHold.get(s.id);
         if (!h) { h = {}; _tvSeaSiteHold.set(s.id, h); }
         h.snap = { px, py, x, z };

@@ -318,18 +318,55 @@ export const writPotionKey = (/** @type {string} */ product) => {
 
 /** DFU's potion bottle (loot.js POTION_TEMPLATE_INDEX - read here from the templates, the Worker bundling no loot). */
 const POTION_BOTTLE = GROUP_TEMPLATE_INDICES.UselessItems1[1];
+/** Pure mapping from Skyrim Alchemy primary effect IDs to WRIT_POTIONS recipe IDs (for offline crafting writs). */
+const SKYRIM_EFFECT_TO_WRIT_POTION = Object.freeze({
+  restore_health: 'healing',
+  restore_magicka: 'restorePower',
+  restore_fatigue: 'stamina',
+  resist_fire: 'resistFire',
+  resist_frost: 'resistFrost',
+  resist_shock: 'resistShock',
+  resist_poison: 'resistPoison',
+  cure_disease: 'cureDisease',
+  cure_poison: 'curePoison',
+  fortify_strength: 'orcStrength',
+  invisibility: 'invisibility',
+  chameleon: 'chameleonForm',
+  free_action: 'freeAction',
+  slowfall: 'slowFalling',
+  water_walking: 'waterWalking',
+});
+/**
+ * Map a pure positive Skyrim Alchemy bottle's primary effect to a WRIT_POTIONS id, or null.
+ * Poisons and unmapped effects always return null.
+ * @param {any} alch
+ * @returns {string|null}
+ */
+export function skyrimPotionWritId(alch) {
+  if (!alch || alch.kind !== 'potion' || !Array.isArray(alch.effects) || alch.effects.length === 0) return null;
+  const firstId = alch.effects[0]?.id;
+  if (typeof firstId !== 'string') return null;
+  return SKYRIM_EFFECT_TO_WRIT_POTION[/** @type {keyof typeof SKYRIM_EFFECT_TO_WRIT_POTION} */ (firstId)] ?? null;
+}
 /** A record that may go to a writ: a trade's own law (realmTradeLaw tradeableRecord - never worn, a quest's, summoned or
  *  bound), and never LOCKED (AUDIT CRAFT-WRITS C3: itemLock.js - a lock keeps a piece in the pack, as a disenchant's
  *  PROF5 list keeps it). */
 const mayGo = (/** @type {any} */ rec) => tradeableRecord(rec) && !isLocked(rec);
 /** A potion record of `key` that may leave: a BOTTLE of its recipe (AUDIT CRAFT-WRITS E3: a recipe sheet names the potion's
- *  key too - never the potion itself) that may go. */
-const bottleOf = (/** @type {any} */ rec, /** @type {number} */ key) =>
-  rec?.group === 'UselessItems1' &&
-  rec.templateIndex === POTION_BOTTLE &&
-  Number.isSafeInteger(rec.potionRecipeKey) &&
-  rec.potionRecipeKey === key &&
-  mayGo(rec);
+ *  key too - never the potion itself) that may go. Optionally accepts Skyrim mixed bottles matching `writId`. */
+const bottleOf = (
+  /** @type {any} */ rec,
+  /** @type {number} */ key,
+  /** @type {string|null} */ writId = null,
+  /** @type {boolean} */ allowSkyrimMix = false,
+) => {
+  if (rec?.group !== 'UselessItems1' || rec.templateIndex !== POTION_BOTTLE || !mayGo(rec)) return false;
+  if (Number.isSafeInteger(rec.potionRecipeKey) && rec.potionRecipeKey === key) return true;
+  if (allowSkyrimMix && writId && rec.alch) {
+    return skyrimPotionWritId(rec.alch) === writId;
+  }
+  return false;
+};
 /** A crafted piece's record answering a dish or kit writ, that may go. */
 export const pieceOf = (/** @type {any} */ rec, /** @type {string} */ product) =>
   typeof rec?.provenance === 'string' && mayGo(rec) && pieceAnswers(product, rec?.recipe);
@@ -338,15 +375,22 @@ export const pieceOf = (/** @type {any} */ rec, /** @type {string} */ product) =
  * ones before the Potent (a stack gives part of itself); for a dish or kit writ the records of `pieces` (provenance ids,
  * exactly `qty`, each once). `{ at, n }[]` - each record's index and how many of it - or null where the pack holds too few.
  * @param {any[]} items @param {{ product: string, qty: number }} w @param {unknown} [pieces]
+ * @param {{ allowSkyrimMix?: boolean }} [opts]
  */
-export function craftGoodsPick(items, w, pieces = null) {
+export function craftGoodsPick(items, w, pieces = null, { allowSkyrimMix = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const key = writPotionKey(w.product);
   if (key != null) {
+    const writId = w.product.startsWith('potion:') ? w.product.slice(7) : null;
+    const rankOf = (/** @type {any} */ rec) => {
+      if (rec.potent) return 2;
+      if (rec.potionRecipeKey === key) return 0;
+      return 1; // Skyrim mixed bottle
+    };
     const order = list
       .map((rec, at) => ({ rec, at }))
-      .filter((x) => bottleOf(x.rec, key))
-      .sort((a, b) => (a.rec.potent ? 1 : 0) - (b.rec.potent ? 1 : 0) || a.at - b.at);
+      .filter((x) => bottleOf(x.rec, key, writId, allowSkyrimMix))
+      .sort((a, b) => rankOf(a.rec) - rankOf(b.rec) || a.at - b.at);
     const out = [];
     let left = w.qty;
     for (const { rec, at } of order) {
@@ -373,11 +417,18 @@ export function craftGoodsPick(items, w, pieces = null) {
   return out;
 }
 /** How many of a writ's goods the pack holds that may leave - bottles of its recipe, or pieces answering it (any make:
- *  the service's own record says which are this character's). */
-export function craftGoodsHeld(/** @type {any[]} */ items, /** @type {{ product: string }} */ w) {
+ *  the service's own record says which are this character's).
+ * @param {any[]} items @param {{ product: string }} w @param {{ allowSkyrimMix?: boolean }} [opts]
+ */
+export function craftGoodsHeld(items, w, { allowSkyrimMix = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const key = writPotionKey(w.product);
-  if (key != null) return list.filter((rec) => bottleOf(rec, key)).reduce((s, rec) => s + recordCount(rec), 0);
+  if (key != null) {
+    const writId = w.product.startsWith('potion:') ? w.product.slice(7) : null;
+    return list
+      .filter((rec) => bottleOf(rec, key, writId, allowSkyrimMix))
+      .reduce((s, rec) => s + recordCount(rec), 0);
+  }
   return list.filter((rec) => pieceOf(rec, w.product)).length;
 }
 /**
@@ -385,11 +436,12 @@ export function craftGoodsHeld(/** @type {any[]} */ items, /** @type {{ product:
  * picked, a stack giving part of itself, the lit torch's index following). Answers the records as they left, or null
  * where the save cannot give them (and then nothing is changed).
  * @param {any} save @param {{ product: string, qty: number }} w @param {unknown} [pieces]
+ * @param {{ allowSkyrimMix?: boolean }} [opts]
  */
-export function takeCraftGoods(save, w, pieces = null) {
+export function takeCraftGoods(save, w, pieces = null, { allowSkyrimMix = false } = {}) {
   const items = Array.isArray(save?.items) ? save.items : null;
   if (!items) return null;
-  const pick = craftGoodsPick(items, w, pieces);
+  const pick = craftGoodsPick(items, w, pieces, { allowSkyrimMix });
   if (!pick) return null;
   const offered = pick.map(({ at, n }) => {
     const rec = JSON.parse(JSON.stringify(items[at]));
@@ -440,15 +492,22 @@ export function craftMadeText(/** @type {string} */ product) {
     return t('prof.craftWrit.madeDish', 'Of your own cooking, never sold - the servings leave your pack.');
   return t('prof.craftWrit.madeKit', 'Of your own make, never sold - the kits leave your pack.');
 }
-/** The card's pay: "Pays 156 silver, 312 Provisioning experience, 234 Renown and standing with the Mages Guild". */
+/** The card's pay: "Pays 156 silver, 312 Provisioning experience, 234 Renown and standing with the Mages Guild" (or gold offline). */
 export const craftPayText = (
   /** @type {{ pay: number, xp: number, renown: number, faction: number, track: string }} */ w,
+  { offline = false } = {},
 ) =>
-  t(
-    'prof.craftWrit.pay',
-    'Pays {pay, number} silver, {xp, number} {track} experience, {renown, number} Renown and standing with the {guild}',
-    { pay: w.pay, xp: w.xp, track: professionName(w.track), renown: w.renown, guild: craftGuildName(w.faction) },
-  );
+  offline
+    ? t(
+        'prof.craftWrit.payGold',
+        'Pays {pay, number} gold, {xp, number} {track} experience, {renown, number} Renown and standing with the {guild}',
+        { pay: w.pay, xp: w.xp, track: professionName(w.track), renown: w.renown, guild: craftGuildName(w.faction) },
+      )
+    : t(
+        'prof.craftWrit.pay',
+        'Pays {pay, number} silver, {xp, number} {track} experience, {renown, number} Renown and standing with the {guild}',
+        { pay: w.pay, xp: w.xp, track: professionName(w.track), renown: w.renown, guild: craftGuildName(w.faction) },
+      );
 /** What a card says the character holds toward a writ (craftWritHost.js held): "3 brewed by you, 5 in your pack" for a
  *  potion writ, "2 of your own in your pack" for a dish or kit writ. */
 export function craftHeldText(/** @type {{ kind: string }} */ w, /** @type {{ pack: number, made: number }} */ h) {
@@ -480,19 +539,35 @@ export function craftShortText(
     n: w.qty - h.made,
   });
 }
-/** A writ filled, said: "The Mages Guild thanks you: 156 silver, 312 Provisioning experience and 234 Renown." */
-export function craftFilledText(/** @type {{ faction: number, track: string }} */ w, /** @type {any} */ d) {
+/** A writ filled, said: "The Mages Guild thanks you: 156 silver, 312 Provisioning experience and 234 Renown." (or gold offline). */
+export function craftFilledText(
+  /** @type {{ faction: number, track: string }} */ w,
+  /** @type {any} */ d,
+  { offline = false } = {},
+) {
   const guild = craftGuildName(w.faction);
   if (!d || !Number.isSafeInteger(d.pay)) return t('prof.craftWrit.delivered', 'Delivered to the {guild}.', { guild }); // a realm act that landed, its answer lost
-  return t(
-    'prof.craftWrit.filled',
-    'The {guild} thanks you: {pay, number} silver, {xp, number} {track} experience and {renown, number} Renown.',
-    {
-      guild,
-      pay: d.pay,
-      xp: Number(d.xp ?? 0),
-      track: professionName(w.track),
-      renown: Number(d.renown?.credited ?? 0),
-    },
-  );
+  return offline
+    ? t(
+        'prof.craftWrit.filledGold',
+        'The {guild} thanks you: {pay, number} gold, {xp, number} {track} experience and {renown, number} Renown.',
+        {
+          guild,
+          pay: d.pay,
+          xp: Number(d.xp ?? 0),
+          track: professionName(w.track),
+          renown: Number(d.renown?.credited ?? 0),
+        },
+      )
+    : t(
+        'prof.craftWrit.filled',
+        'The {guild} thanks you: {pay, number} silver, {xp, number} {track} experience and {renown, number} Renown.',
+        {
+          guild,
+          pay: d.pay,
+          xp: Number(d.xp ?? 0),
+          track: professionName(w.track),
+          renown: Number(d.renown?.credited ?? 0),
+        },
+      );
 }

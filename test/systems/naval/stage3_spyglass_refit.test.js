@@ -81,3 +81,15 @@ test('shipyardWindow.js refitsPage shows current stock and missing material hint
   assert.match(src, /You hold /);
   assert.match(src, /naval\.refit\.whereToFind/);
 });
+
+test('playtest fixes: helm suppresses RMB block, StartSailing cancels disembark, post-duel resets console/aim, sea shipyard & tall beacon wired', () => {
+  const world = rd('src/scenes/world.js');
+  assert.match(world, /blockHeld: \(\) => !csaRuntime\?\.isSailing\?\.\(\) && !naval\?\.aiming && blockActionHeld\(keys\)/);
+  assert.match(world, /function navalOpenPlunder\(model\) \{\s+closeDebugConsole\(\);/);
+  assert.match(world, /addEventListener\('blur', \(\) => \{ naval\?\.cancelAim\?\.\(\); \}\);/);
+  assert.match(world, /if \(sub === 'shipyard' \|\| sub === 'yard'\)/);
+  assert.match(world, /titleDeed\(deed, \{ port: \{ name: 'Daggerfall' \} \}\);/);
+  assert.match(rd('src/systems/comeSailAway/comeSailAway.js'), /function StartSailing\(boat\) \{\s+state\.disembarking = null;/);
+  assert.match(rd('src/render/navalRender.js'), /if \(siteBeams\.length\)/);
+  assert.match(rd('src/render/navalRender.js'), /flatAcross\(b\.pos, eye, 2\.0\)/);
+});

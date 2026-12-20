@@ -200,6 +200,7 @@ export const CATEGORIES = Object.freeze([
       'port:offlineFirmament',
       'port:offlineProfessions',
       'port:offlineStarfall',
+      'feat:dff-offline-chapters',
       'feat:mod-project-legacy',
       'feat:offline-respawn',
       'feat:mod-climates-calories',

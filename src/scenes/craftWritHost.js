@@ -16,18 +16,20 @@ import { craftGoodsPick, craftGoodsHeld, pieceOf } from '../net/craftWritLaw.js'
 import { recordCount } from '../net/realm/realmTradeLaw.js';
 
 /**
- * @param {{ player: () => any, session: () => any, checkpoint: () => any, saved: () => void, book: () => any }} deps
+ * @param {{ player: () => any, session: () => any, checkpoint: () => any, saved: () => void, book: () => any, offline?: () => boolean }} deps
  *   `player` the playing entity (its `items` the pack), `session` the realm session (null offline), `checkpoint` the
- *   host's realm checkpoint, `saved` the save's own "changed", `book` the professions' book (net/profBook.js)
+ *   host's realm checkpoint, `saved` the save's own "changed", `book` the professions' book (net/profBook.js),
+ *   `offline` whether offline chapters/writs are active
  */
-export function createCraftWritHost({ player, session, checkpoint, saved, book }) {
+export function createCraftWritHost({ player, session, checkpoint, saved, book, offline = () => false }) {
   /** A dish or kit writ's pieces the pack holds that may go (craftWritLaw.js pieceOf - AUDIT CRAFT-WRITS C9: never a worn,
    *  bound or locked one, which the pick would refuse after the card offered it) - the service's list of the character's
-   *  own (`w.pieces`), in pack order. */
+   *  own (`w.pieces`), in pack order. Offline, any crafted piece with provenance answering the writ qualifies. */
   const piecesOf = (/** @type {any} */ w) => {
-    const ok = new Set(Array.isArray(w?.pieces) ? w.pieces : []);
+    const isOff = !!offline?.();
+    const ok = isOff ? null : new Set(Array.isArray(w?.pieces) ? w.pieces : []);
     return (player()?.items ?? [])
-      .filter((it) => ok.has(it?.provenance) && pieceOf(it, w.product))
+      .filter((it) => (isOff || ok?.has(it?.provenance)) && pieceOf(it, w.product))
       .map((it) => String(it.provenance));
   };
   return {
@@ -38,13 +40,14 @@ export function createCraftWritHost({ player, session, checkpoint, saved, book }
      * @param {any} w
      */
     held(w) {
+      const allowSkyrimMix = !!offline?.();
       if (w?.kind === 'potion') {
-        const pack = craftGoodsHeld(player()?.items ?? [], w);
+        const pack = craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix });
         const made = Math.max(0, Number(w.brewed) || 0);
         return { pack, made, ready: pack >= w.qty && made >= w.qty };
       }
       const made = piecesOf(w).length;
-      return { pack: craftGoodsHeld(player()?.items ?? [], w), made, ready: made >= w.qty };
+      return { pack: craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix }), made, ready: made >= w.qty };
     },
     /**
      * A WRIT DELIVERED: its goods picked from the pack as the service picks them from the record (craftWritLaw.js
@@ -58,9 +61,10 @@ export function createCraftWritHost({ player, session, checkpoint, saved, book }
       const p = player();
       const pack = p?.items;
       const s = session();
-      if (!s || !Array.isArray(pack)) return { ok: false, error: 'realm-needed' };
+      const isOff = !s && !!offline?.();
+      if ((!s && !isOff) || !Array.isArray(pack)) return { ok: false, error: 'realm-needed' };
       const pieces = w.kind === 'potion' ? null : piecesOf(w).slice(0, w.qty);
-      const pick = craftGoodsPick(pack, w, pieces);
+      const pick = craftGoodsPick(pack, w, pieces, { allowSkyrimMix: isOff });
       if (!pick) return { ok: false, error: w.kind === 'potion' ? 'craft-goods-gone' : 'craft-pieces' };
       // AUDIT CRAFT-WRITS C9: the records out from the last index first, and back from the first - each where it stood
       const took = pick
@@ -86,6 +90,24 @@ export function createCraftWritHost({ player, session, checkpoint, saved, book }
         }
         out = false;
       };
+      if (isOff) {
+        let r;
+        try {
+          if (!here()) return { ok: false, error: 'elsewhere', elsewhere: true };
+          takeOut();
+          r = await book().craftDeliver(w.id, pieces, null);
+        } catch (e) {
+          putBack();
+          console.warn('[craft writ] offline delivery failed', e);
+          return { ok: false, error: 'offline' };
+        }
+        if (!r?.ok) {
+          putBack();
+          return r;
+        }
+        saved();
+        return r;
+      }
       let r;
       try {
         r = await realmGoldAct({

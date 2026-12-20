@@ -827,6 +827,7 @@ function cleanse(raid, { said = true, top = [], n = 0 } = {}) {
     grantRaidReputation(host().reputation?.() ?? null, raid.regionIndex);
     if (held) grantRaidHeldReputation(host().reputation?.() ?? null, raid.regionIndex); // RAID5: and a town held, more
     noteAct('raid-repelled'); // QL11: a raid driven off - one I fought, in the town as it was cleansed (a cleanse comes once a raid)
+    host().onRaidCleanse?.(raid, held);
   }
   if (!said) return;
   const who = defendedLine(top, n); // RAID3: the relay's cleanse names who held the town
@@ -1080,6 +1081,10 @@ export function raidFrame(dt = 0) {
     _myClaims.clear();
     return 'idle';
   } // AUDIT WORLD-EVENTS L4-9: the bearer and refugees go with the claim
+  if (!raid.staff && h.isTownBusyByLiving?.(raid.px, raid.py) === true) {
+    cancelPending();
+    return 'standing-by';
+  }
   if (!raid.staff) sayObjective(raid, objNow(raid)); // RAID5: its waves, its standard, its refugees - said on every machine in the town
   // RAID2: online, the one who runs it stands its foes - every other player here stands them as puppets
   if (sharedClockOn() && !runsRaid(raid)) {

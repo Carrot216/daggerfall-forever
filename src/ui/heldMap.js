@@ -639,6 +639,7 @@ export class HeldMapWindow {
     this._it = deps.immersive ?? null;
     this._itRefusal = null;
     this._gotoPlace = null;              // one-shot, consumed on first tick
+    this._pendingFocus = null;           // one-shot pixel focus (e.g. Captain page Show on map), consumed after first layout
     this._openedOnPlace = false;         // FIND-FIRST: this open was a journal's place - the map is not on me
     this._findMeFirst = false;           // FIND-FIRST: one-shot, the host's word (openOnMe)
     this._ticked = false;
@@ -1017,6 +1018,12 @@ export class HeldMapWindow {
       this._layout();
       this._tryHands();   // MAP3: the Morrowind arm takes the sheet, if it is drawn
       if (this._gotoPlace) { this._consumeGotoPlace(); this._gotoPlace = null; this._openedOnPlace = true; }
+      if (this._pendingFocus && this._paper?.w > 1 && this._view && this._sheet) {
+        const f = this._pendingFocus;
+        this._pendingFocus = null;
+        this._openedOnPlace = true;
+        this._applyFocusPixel(f.px, f.py, f.scale);
+      }
       // MAP2 (TravelOptionsMapWindow.cs:322-345): opened during a journey,
       // the sheet centres on the player; opened with a destination still
       // pending, the mod asks whether to resume it. Once per open.
@@ -1067,6 +1074,12 @@ export class HeldMapWindow {
     this._t += dt;
     switch (this._phase) {
       case 'opening': {
+        if (this._pendingFocus && this._paper?.w > 1 && this._view && this._sheet) {
+          const f = this._pendingFocus;
+          this._pendingFocus = null;
+          this._openedOnPlace = true;
+          this._applyFocusPixel(f.px, f.py, f.scale);
+        }
         // ZONE-FIRST (the owner: "when iam in the zone and press V it should open the zone map"): standing in the zone,
         // the map opens on the zone's own map - the world map one button (World map) away
         if (!this._zoneFirstTried && this._paper?.w > 1 && this._view && this._sheet) {
@@ -1914,14 +1927,26 @@ export class HeldMapWindow {
   }
   /** Focus the held map on any Tamriel/Bay map pixel (e.g. from Captain page Show on map). */
   focusPixel(px, py, scale = FOCUS_SCALE) {
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
+    this._openedOnPlace = true;
+    this._findMeFirst = false;
+    if (!this._ticked || !this._paper || !(this._paper.w > 1)) {
+      this._pendingFocus = { px, py, scale };
+      return true;
+    }
+    return this._applyFocusPixel(px, py, scale);
+  }
+  _applyFocusPixel(px, py, scale = FOCUS_SCALE) {
     if (!Number.isFinite(px) || !Number.isFinite(py) || !this._paper || !this._view) return false;
     if (this._zoneMap) this._closeZoneMap({ quiet: true });
     if (!inBay(px, py) && !this._tamriel) {
       this._tamriel = true;
       this._staticKey = '';
     }
+    this._zoneFirstTried = true;
+    const lim = this._limits();
     const sc = Math.max(scale ?? FOCUS_SCALE, this._view.scale);
-    this._setView({ ox: px + 0.5 - this._paper.w / (2 * sc), oy: py + 0.5 - this._paper.h / (2 * sc), scale: sc });
+    this._setView(viewCentredOn(px + 0.5, py + 0.5, sc, lim));
     this._dirty = true;
     return true;
   }

@@ -116,6 +116,7 @@ export function canParleyInteract(foe) {
   if (!foe || foe.dead || !foe.entity || !foe.ai) return false;
   if (foe.puppet || foe.questBehaviour || foe.isQuestFoe || foe.src?.questSpawn) return false;
   if (foe.companion != null || foe.shipmate === true || foe.defender === true || foe.refugee === true) return false;
+  if (foe.raidKey != null) return false;
   if (foe.livingRole != null || foe.living?.res != null || foe.yielded || foe._isSparring) return false;
   if (foe.elite || (Array.isArray(foe.entity.bossTraits) && foe.entity.bossTraits.length > 0)) return false;
   if (
