@@ -1592,11 +1592,15 @@ export function offlineRegionCommissions(region, gameDay, opts = {}) {
   const riskMult = offlineRiskMultiplier(region);
 
   let maxCraftRank = 0;
-  if (tracks && typeof tracks === 'object') {
-    for (const t of Object.values(tracks)) {
-      const r = Number(t?.rank ?? 0);
-      if (Number.isFinite(r) && r > maxCraftRank) maxCraftRank = r;
-    }
+  const trackValues =
+    tracks instanceof Map
+      ? tracks.values()
+      : tracks && typeof tracks === 'object'
+        ? Object.values(tracks)
+        : [];
+  for (const t of trackValues) {
+    const r = Number(t?.rank ?? 0);
+    if (Number.isFinite(r) && r > maxCraftRank) maxCraftRank = r;
   }
   const rankCap = Math.max(20, maxCraftRank + 10);
   let pool = COMMISSION_RECIPE_POOL.filter((r) => (Number(r.rank) || 0) <= rankCap);
