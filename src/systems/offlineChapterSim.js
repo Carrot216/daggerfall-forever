@@ -360,6 +360,8 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
           }
         }
       }
+    } else if (c.playerSeat) {
+      c.playerSeat = null;
     }
 
     if (c.event === 'schism') {
