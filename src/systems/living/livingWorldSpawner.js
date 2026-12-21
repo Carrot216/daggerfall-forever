@@ -5349,6 +5349,24 @@ export function createLivingSceneHost(deps) {
         return;
       }
 
+      const pendingTok = Symbol('ltSpawn');
+      site._pendingActorSnaps ??= new Map();
+      site._pendingActorSnaps.set(pendingTok, {
+        mobileType: a.mobileType,
+        feet: [actorFeet[0], actorFeet[1], actorFeet[2]],
+        yaw: Number.isFinite(a.yaw) ? a.yaw : 0,
+        name: a.name ?? null,
+        level: Number.isFinite(a.level) ? a.level : null,
+        hostile: Boolean(site.hostile || a.hostile || blueprint.kind === LIVING_SITE_KINDS.URBAN_SKIRMISH || a.role?.startsWith('skirmish_')),
+        team: a.team ?? null,
+        livingRole: a.role ?? null,
+        factionSide: a.factionSide ?? null,
+        allied: Boolean(a.allied),
+        suppressInfighting: Boolean(a.suppressInfighting),
+        isHordeMinion: Boolean(a.isHordeMinion),
+        isHordeNecromancer: Boolean(a.isHordeNecromancer),
+      });
+
       Promise.resolve(
         deps.spawn(a.mobileType, actorFeet, {
           yaw: a.yaw,
@@ -5370,6 +5388,7 @@ export function createLivingSceneHost(deps) {
         }),
       )
         .then((rec) => {
+          site._pendingActorSnaps?.delete(pendingTok);
           if (!rec) return;
           if (stood !== site) {
             if (deps.inPool(rec)) deps.remove(rec);
@@ -5535,7 +5554,9 @@ export function createLivingSceneHost(deps) {
             retargetSkirmishFoes(site);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          site._pendingActorSnaps?.delete(pendingTok);
+        });
     };
   }
 
@@ -7236,6 +7257,32 @@ export function createLivingSceneHost(deps) {
         });
       }
 
+      for (const pending of stood._pendingActorSnaps?.values() ?? []) {
+        if (!pending || !Number.isFinite(pending.mobileType)) continue;
+        if (pending._rawSaved) {
+          actors.push(cloneJsonSafe(pending._rawSaved));
+          continue;
+        }
+        const p = packPos(pending.feet);
+        if (!p) continue;
+        actors.push({
+          mobileType: pending.mobileType,
+          ...p,
+          yaw: Number.isFinite(pending.yaw) ? pending.yaw : 0,
+          name: pending.name ?? null,
+          level: Number.isFinite(pending.level) ? pending.level : null,
+          hostile: Boolean(pending.hostile),
+          encountered: Boolean(pending.hostile),
+          team: pending.team ?? null,
+          livingRole: pending.livingRole ?? null,
+          factionSide: pending.factionSide ?? null,
+          allied: Boolean(pending.allied),
+          suppressInfighting: Boolean(pending.suppressInfighting),
+          isHordeMinion: Boolean(pending.isHordeMinion),
+          isHordeNecromancer: Boolean(pending.isHordeNecromancer),
+        });
+      }
+
       if (actors.length === 0 && hordeReserve.length === 0) return null;
 
       return {
@@ -7404,13 +7451,17 @@ export function createLivingSceneHost(deps) {
       site._spawnActor = makeSpawnActorForSite(site);
       syncSiteColliders(site);
 
+      site._pendingActorSnaps = new Map();
       for (const { sa, actorFeet } of validActors) {
         const actorCampId = sa.factionSide ? `${siteCampId}_${sa.factionSide}` : siteCampId;
+        const pendingTok = Symbol('ltRestore');
+        site._pendingActorSnaps.set(pendingTok, { mobileType: sa.mobileType, _rawSaved: sa });
         site._pendingSpawns += 1;
         let spawnSettled = false;
         const settleSpawn = () => {
           if (!spawnSettled) {
             spawnSettled = true;
+            site._pendingActorSnaps?.delete(pendingTok);
             site._pendingSpawns = Math.max(0, (site._pendingSpawns || 0) - 1);
           }
         };
