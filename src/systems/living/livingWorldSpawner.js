@@ -4367,10 +4367,11 @@ export function createLivingSceneHost(deps) {
                 player.activeEffects = player.activeEffects.filter(
                   (e) => e?.kind !== 'disease' && e?.kind !== 'poison',
                 );
+                computeEntityMods(player);
               }
               if (Number.isFinite(player.maxHealth)) {
                 player.health = player.maxHealth;
-                player.currentHealth = player.maxHealth;
+                if ('currentHealth' in player) player.currentHealth = player.maxHealth;
               }
               deps.playSound?.(LIVING_SOUNDS.GOLD_COINS);
               deps.say(LIVING_WORDS.pleaOutcome(PLEA_OUTCOME.HELPED), 5);
