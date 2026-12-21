@@ -2486,6 +2486,7 @@ export function createLivingSceneHost(deps) {
   let companionId = /** @type {number|string|null} */ (null);
   let companionDisplayName = 'Adventurer';
   let companionSpawning = false;
+  let companionSpawnGen = 0;
   const noticeDelayS = Number.isFinite(deps.noticeDelayS) ? Math.max(0, deps.noticeDelayS) : 0.75;
   const noticeGuardMs = Number.isFinite(deps.noticeGuardMs) ? Math.max(0, deps.noticeGuardMs) : 400;
   let pendingNotice = /** @type {{ rows: string[], delayLeftS: number, minDisplayMs: number } | null} */ (null);
@@ -2688,6 +2689,7 @@ export function createLivingSceneHost(deps) {
 
     if ((!companionFoe || !deps.inPool(companionFoe)) && !companionSpawning && feet) {
       companionSpawning = true;
+      const spawnGen = companionSpawnGen;
       const mobileType = CLASS_TO_MOBILE_TYPE[comp.className] ?? MOBILE_TYPES.Knight;
       const cx = feet[0] + 2.4;
       const cz = feet[2] + 2.4;
@@ -2704,9 +2706,18 @@ export function createLivingSceneHost(deps) {
         }),
       )
         .then((rec) => {
+          if (spawnGen !== companionSpawnGen) {
+            if (rec) {
+              try {
+                if (deps.inPool(rec)) deps.remove(rec);
+              } catch (_e) {}
+            }
+            return;
+          }
           companionSpawning = false;
           if (!rec) return;
-          const latest = getActiveAdventurerCompanion(nowMin);
+          const liveNow = Number.isFinite(deps.clock?.()) ? deps.clock() : nowMin;
+          const latest = getActiveAdventurerCompanion(liveNow);
           if (!latest || String(latest.id) !== String(comp.id)) {
             try {
               if (deps.inPool(rec)) deps.remove(rec);
@@ -2723,7 +2734,7 @@ export function createLivingSceneHost(deps) {
           companionDisplayName = comp.displayName || comp.name || 'Adventurer';
         })
         .catch(() => {
-          companionSpawning = false;
+          if (spawnGen === companionSpawnGen) companionSpawning = false;
         });
     } else if (companionFoe && !companionFoe.dead && companionFoe.ai && feet) {
       if (!companionFoe.ai.follow) {
@@ -7069,6 +7080,7 @@ export function createLivingSceneHost(deps) {
 
     /** Resets companion tracking across in-process save/load transitions. */
     resetCompanionState() {
+      companionSpawnGen++;
       companionFoe = null;
       companionId = null;
       companionSpawning = false;
