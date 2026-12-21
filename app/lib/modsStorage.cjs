@@ -217,7 +217,8 @@ function createModsStorage(userDataRoot, { seedExamples = false, bundledExamples
   }
 
   function resolveModSubpath(modFolder, relPath, { allowDir = false, allowRoot = false } = {}) {
-    if (typeof modFolder !== 'string' || !modFolder.trim() || /[/\\]/.test(modFolder) || modFolder === '.' || modFolder === '..') {
+    const cleanFolder = typeof modFolder === 'string' ? modFolder.trim() : '';
+    if (!cleanFolder || cleanFolder !== modFolder || /[/\\]/.test(cleanFolder) || cleanFolder === '.' || cleanFolder === '..') {
       return null;
     }
     if (typeof relPath !== 'string' || relPath.includes('\0')) {
@@ -243,7 +244,7 @@ function createModsStorage(userDataRoot, { seedExamples = false, bundledExamples
     } catch {
       return null;
     }
-    if (realModRoot !== realModsDir && !realModRoot.startsWith(realModsDir + path.sep)) {
+    if (!realModRoot.startsWith(realModsDir + path.sep)) {
       console.warn(`[ModsStorage] Blocked mod root outside Mods dir: ${modFolder}`);
       return null;
     }
