@@ -10024,7 +10024,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   }
   /** A boarding's foe, stood where the host says, on the side it names - the handle fills when its stand lands. */
   const navalSpawnFoe = (mobile, feet, yaw, side, { name = null, team = null, boat = null, gender = null, levelBonus = 0, hpMult = 1, damageMult = 1, forcedBossTraits = null, isOfficer = false, isCaptain = false } = {}) => {
-    const handle = { foe: null, gone: false, yielded: false };
+    const handle = { foe: null, gone: false, yielded: false, failed: false };
     const spawnLevel = levelBonus > 0 ? Math.max(1, (playerEntity?.level ?? 1) + levelBonus) : null;
     const foeOpts = side === 'ally'
       ? { yaw, feetGiven: true, loose: true, transient: true, allied: true, team: null, ...(gender ? { gender } : {}) }
@@ -10054,7 +10054,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     // over open water on a load)
     exteriorFoes.spawnFoe(mobile, feet, foeOpts)   // LIVING CREW: a crewman stood as himself
       .then((f) => {
-        if (!f) return;
+        if (!f) { handle.failed = true; return; }
         if (handle.gone) { exteriorFoes.removeFoe(f); return; }
         handle.foe = f;
         navalDeckBody(f, boat);
@@ -10067,7 +10067,7 @@ export async function bootWorld(canvas, renderer, params, status) {
         if (name && f.entity) f.entity.name = name;   // AUDIT NAV1 (B9): her captain by name - the target bar reads it (hudFoeTarget.js)
         if (handle.yielded) navalStandDown(handle);
       })
-      .catch((e) => console.warn('[naval] a boarder would not stand', e?.message ?? e));
+      .catch((e) => { handle.failed = true; console.warn('[naval] a boarder would not stand', e?.message ?? e); });
     return handle;
   };
   /** AUDIT NAV1 (B3): a boarder who yields - hostile no more (the quest system's own `restrain foe`, questFoeHost.js
@@ -10318,7 +10318,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       landing: (boat, feet) => navalDeckLanding(boat, feet),
       railSpots: (boat, toward, n) => navalRailSpots(boat, toward, n),
       spawnFoe: navalSpawnFoe,
-      foeDown: (h) => !!h?.foe?.dead,
+      foeDown: (h) => !!(h?.foe?.dead || h?.failed),
       removeFoe: (h) => { if (!h) return; h.gone = true; if (h.foe && !h.foe.dead) exteriorFoes.removeFoe(h.foe); },
       standDown: navalStandDown,
       takeHelm: (boat) => { naval?.cancelAim?.(); lowerGlass(); resetActiveBlock(); player.freezeMotor = 0; mwViewHoldFirst(false); if (boat && csaRuntime) csaCall(() => csaRuntime.StartSailing(boat)); },   // AUDIT NAV1 (B11): "You control the boat!"
