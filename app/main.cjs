@@ -943,6 +943,7 @@ function startSwap(version, latest) {
 /** The swap runs once this process has ended: started at will-quit, so a quit the player called off swaps nothing. */
 let swapRelaunch = false;
 function quitForSwap() {
+  leaveForUpdate = true;
   swapRelaunch = true;
   app.quit();
 }
