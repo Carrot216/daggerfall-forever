@@ -121,6 +121,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart) {
     entry.error = reason || 'failed';
     cache.version++;
   };
+  let mesh = null;
   try {
     if (!cache.archives) {
       cache.archivesPromise ??= loadMorrowindArchives().catch(() => null);
@@ -171,7 +172,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart) {
     if (cache.gen !== genAtStart || morrowindDataGeneration() !== genAtStart) return;
     const textures = collectArmTextures(pieces, archives, genAtStart);
     const packed = packFpArm(pieces);
-    const mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
+    mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
     if (!mesh) {
       fail('createCharacterMesh returned null');
       return;
@@ -195,6 +196,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart) {
     entry.error = null;
     cache.version++;
   } catch (err) {
+    if (mesh) releaseTemplateGpu(renderer, { mesh });
     fail(String(err?.message || err));
   }
 }
