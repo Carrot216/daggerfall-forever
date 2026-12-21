@@ -54,7 +54,7 @@ import { lookAt, perspective, mirrorProjectionX, identity, UP_Y } from '../world
 const BATCH_IDENTITY = identity();   // PERF5: the merged level is in world space already
 import { climbRigInput } from '../player/climb/climbPose.js';   // CLIMB6: the body's limbs on the climb
 import { PlayerMotor, TELEPORT_FREEZE_S, motionBagOf, afloatMessageStep, CANNOT_FLOAT_HUD_SECONDS } from '../player/motor.js';   // A6: DaggerfallAction.Teleport's physics settle; WW2: the one motion bag; DW-D: the dungeon arm's afloat line
-import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewStepOrbitInput, mwViewOrbitDelta } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
+import { mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewStepOrbitInput, mwViewOrbitDelta, mwViewResetOrbit } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride
 import { PITCH_LIMIT } from '../player/mwCamera.js';   // MW-D30: camera.cpp:323-331's own clamp
 import { jumpSpeedMultiplier, isEnhancedJumping } from '../systems/skills.js';   // AUDIT 64 F2: CheckAirControl's IsEnhancedJumping disjunct
 import { pickFoe,   // TI1: the lock-on pick
@@ -1275,6 +1275,7 @@ export async function bootDungeon(canvas, renderer, params, status) {
       blocked: !walkMode || !!ctx.uiOverlayActive || modeWheel.isOpen(),
       dt,
     });
+    if (!walkMode) mwViewResetOrbit();
     const mwv = walkMode
       ? mwViewFrame({ fpEye: cam.pos, feet: player.feetAt(), yaw: cam.yaw, pitch: cam.pitch,
           dt, riding: !!player.riding,   // AUDIT-EOTB F3/F4: the host's own clock, and the one state only it has
