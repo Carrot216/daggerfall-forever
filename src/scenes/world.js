@@ -34061,8 +34061,13 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
       const id = key.slice(8);
       const s = harbourOffice.sites().find((x) => x.id === id);
       if (s && travelViewCanGo()) {
-        const o = mapPixelToWorldCoords(Math.floor(s.px), Math.floor(s.py));
-        travelViewWalkTo(tvSceneOf(o.x + 16384, o.z + 16384, 0), { x: Math.floor(s.px), y: Math.floor(s.py) });
+        const live = naval?.siteWorldPos?.(s.id);
+        if (live && Number.isFinite(live[0]) && Number.isFinite(live[2])) {
+          travelViewWalkTo([live[0], live[1] ?? 0, live[2]], { x: Math.floor(s.px), y: Math.floor(s.py) });
+        } else {
+          const o = mapPixelToWorldCoords(Math.floor(s.px), Math.floor(s.py));
+          travelViewWalkTo(tvSceneOf(o.x + 16384, o.z + 16384, 0), { x: Math.floor(s.px), y: Math.floor(s.py) });
+        }
       }
       return;
     }
