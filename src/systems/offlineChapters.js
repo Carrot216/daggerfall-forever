@@ -1435,7 +1435,7 @@ function commHash(text) {
   return h >>> 0;
 }
 
-/** Craftable recipes eligible for NPC commissions (excludes siege kits and non-pack kits). */
+/** Craftable recipes eligible for NPC commissions (excludes siege kits, arrows without provenance, and furnishings). */
 const COMMISSION_RECIPE_POOL = Object.freeze(
   RECIPES.filter(
     (r) =>
@@ -1444,6 +1444,8 @@ const COMMISSION_RECIPE_POOL = Object.freeze(
       typeof r.name === 'string' &&
       typeof r.profession === 'string' &&
       r.kind !== 'kit' &&
+      r.kind !== 'arrows' &&
+      r.kind !== 'furniture' &&
       r.templateIndex !== 690 &&
       !r.later,
   ),
