@@ -11,7 +11,9 @@
 import { walkModeOn, bindWalkMode } from '../player/walkMode.js';   // PADWALK: walk mode, one button on and off
 import { noteLocalPlayer, tacticsNow, tickTactics } from '../ai/tactics.js';   // TACT2/TACT4; AUDIT TACT: the clock's tick
 import { combatSimScale, stepCombatTime } from '../combat/combatFeel.js';
-import { stepTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
+import { stepTacticalConsume, resetTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
+import { resetActiveBlock } from '../combat/activeBlock.js';
+import { _resetWeaponPoisonForTests } from '../systems/alchemy/weaponPoison.js';
 import { areEnemiesNearby } from '../systems/encounters.js';
 import { playerHarmedWithin } from '../systems/harmMark.js';
 import { foeFrameDt } from '../characters/enemy/enemyMotor.js';   // AUDIT TACT: the foes' own step, for the brain's clock
@@ -73,7 +75,7 @@ import { createBestiaryInspectHost } from './bestiaryInspectHost.js';
 import { setBestiaryFetchBytes } from '../ui/bestiary/bestiaryPane.js';
 import { standFromVoid, dungeonVoidText } from '../player/enterExit.js';   // FIELD BUGS 2026-10-19f VOID-DUNGEON: the failsafe and its line
 import { isTextEntryTarget, keyEdges, noteKeyDown, noteKeyUp, letGoOnBlur, beginInputFrame, pressed, released, routeKey, routeKeyUp, held, moveHeld, anyMove, actionsOf, swallowBrowserKey, mouseCode, isSwingButton, registerWeaponSheathedReader, swingHeld, keyboardLook, installContextMenuGuard, swingKeyHeld, blockActionHeld, modernMouseCombatActive } from '../ui/input.js';
-import { isTacticalCasting, setTacticalCastHoldReaders } from '../combat/tacticalCast.js';
+import { isTacticalCasting, setTacticalCastHoldReaders, resetTacticalCast } from '../combat/tacticalCast.js';
 import { armUnloadGuard } from '../systems/unloadGuard.js';   // MAC-L3: one door in front of every way out of a running game   // AUDIT 39r: the mouse half of the held set
 import { createActivateGate, activateFrame, setClickDelay } from '../systems/activateGate.js';   // A8: PlayerActivate's ActivateCenterObject frame
 import { capturePendingScreenshot } from '../systems/save/saveSlots.js';   // SS1: the context arms the shot, THIS loop delivers it
@@ -219,7 +221,16 @@ export async function bootDungeon(canvas, renderer, params, status) {
   // menu and the boot ?load arm all reach it), so the hook rides it.
   const _ctxQuickLoad = ctx.quickLoad;
   if (typeof _ctxQuickLoad === 'function') {
-    ctx.quickLoad = (...args) => { climbFeel.reset(); cameraRecoiler.reset(); return _ctxQuickLoad.apply(ctx, args); };   // AUDIT CLIMB-ARC F6: and the climb feel
+    ctx.quickLoad = (...args) => {
+      climbFeel.reset();
+      cameraRecoiler.reset();
+      resetTacticalConsume();
+      resetTacticalCast();
+      resetActiveBlock();
+      _resetWeaponPoisonForTests();
+      mwViewResetOrbit();
+      return _ctxQuickLoad.apply(ctx, args);
+    };   // AUDIT CLIMB-ARC F6: and the climb feel
   }
   const headBobber = new HeadBobber();   // AUDIT 28 W10: HeadBobbing
   const climbFeel = createClimbFeelHost(() => player, cam, lookFilter, { audio, strain: (r) => playerClimbStrain(playerEntity, r) });   // CLIMB4: the climb's camera and sounds (world.js's law)

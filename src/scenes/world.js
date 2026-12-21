@@ -39,7 +39,7 @@ import { rollHoldFoes } from '../world/worldOfDaggerfall/wodPrivateersHold.js'; 
 import { rollLootRarity, pileSource, dungeonRarityTier, stampWonWeapons } from '../systems/loot/lootRarity.js';   // WOD3: LR1 over the camps' piles; SIGIL1: their weapons' sigils
 import { revenantToReturn, revenantSpawnOptions, revenantPresence, takeRevenantNotice, revenantSay, releaseRevenantStand, revenantRecord, revenantMomentEvent, revenantRumor, revenantMapMarks, revenantHuntEntries, revenantTakes, revenantFelled, revenantFelledEvent, revenantRoutSweep, revenantRoutedEvent, revenantWarnEvent, revenantBetrayEvent, forgetLastSlew, killerOf as revenantKillerOf, inheritRevenant } from '../systems/revenant/revenant.js';   // REVENANT: who comes back, and what the player is told
 import { endPlayerFights, playerHarmMark, playerHarmedWithin } from '../systems/harmMark.js';   // RVN10 (bible/12-Enhanced-AI/Feud-Arc.md 21.2): a respawn's jump is no flight
-import { isTacticalConsuming, stepTacticalConsume, cancelTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
+import { isTacticalConsuming, stepTacticalConsume, resetTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
 import { setTacticalCastHoldReaders, resetTacticalCast } from '../combat/tacticalCast.js';
 import { resetActiveBlock } from '../combat/activeBlock.js';
 import { closeDebugConsole } from '../ui/debugConsole.js';
@@ -7168,7 +7168,7 @@ export async function bootWorld(canvas, renderer, params, status) {
 
   setForceDeathHook(forcePlayerDeath);
   setCorpseClockReader(() => Math.floor(worldMinutes()));
-  registerPlayerRestoreHook(() => { cancelTacticalConsume(); resetTacticalCast(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
+  registerPlayerRestoreHook(() => { resetTacticalConsume(); resetTacticalCast(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
 
   let _lichRespawning = false;
   setLichCemeteryRespawnHook((entity) => {
@@ -17579,7 +17579,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       _livingSceneHost?.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume(); resetTacticalCast();
+      resetTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();
@@ -31600,7 +31600,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       _livingSceneHost?.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume(); resetTacticalCast();
+      resetTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();
