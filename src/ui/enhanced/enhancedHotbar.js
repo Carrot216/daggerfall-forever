@@ -1442,6 +1442,13 @@ export function hotbarShownSlotOf(thing, opts = {}) {
   return loc.slot >= 0 && loc.slot < hotbarSize() ? loc.slot : -1;
 }
 
+/** Shown hotbar location across all enabled bars (respecting diamond 4-slot cap). */
+export function hotbarShownLocationOf(thing, opts = {}) {
+  const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
+  if (!loc || loc.slot < 0 || loc.slot >= hotbarSize()) return null;
+  return { page: loc.page, slot: loc.slot, active: loc.page === activeHotbarPage() };
+}
+
 function findFreeAcrossBars(size) {
   const n = hotbarCount();
   const cur = activeHotbarPage();
@@ -1455,9 +1462,9 @@ function findFreeAcrossBars(size) {
 }
 
 export function toggleHotbarItem(item) {
-  const at = hotbarShownSlotOf(item);
-  if (at >= 0) {
-    clearHotbarSlotAt(activeHotbarPage(), at);
+  const loc = hotbarShownLocationOf(item);
+  if (loc) {
+    clearHotbarSlotAt(loc.page, loc.slot);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(hotbarEntryForItem(item)?.name ?? 'It');
@@ -1477,9 +1484,9 @@ export function toggleHotbarItem(item) {
   return HOTBAR_TEXT.added(hotbarEntryForItem(item)?.name ?? 'It', target.slot + 1);
 }
 export function toggleHotbarSpell(sp) {
-  const at = hotbarShownSlotOf(sp, { spell: true });
-  if (at >= 0) {
-    clearHotbarSlotAt(activeHotbarPage(), at);
+  const loc = hotbarShownLocationOf(sp, { spell: true });
+  if (loc) {
+    clearHotbarSlotAt(loc.page, loc.slot);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(shownSpellName(sp) ?? 'It');
