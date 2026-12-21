@@ -116,7 +116,8 @@ import {
   completeRegionalCrisisContract,
 } from './crisisPresenter.js';
 import { goldStack, isGoldPieces, addItem } from '../inventory.js';
-import { equipItem, equipTableOf, fillEquipTable, EQUIP_SLOTS } from '../equip.js';
+import { equipItem, equipTableOf, fillEquipTable, rebuildEquipState, EQUIP_SLOTS } from '../equip.js';
+import { computeEntityMods } from '../entityMods.js';
 import {
   createWeapon,
   armorOfMaterial,
@@ -7466,10 +7467,11 @@ export function createLivingSceneHost(deps) {
               if (Array.isArray(sa.items)) {
                 delete rec.entity.lootCap;
                 rec.entity.items = sa.items.map((it) => ({ ...it }));
-                fillEquipTable(equipTableOf(rec.entity), rec.entity.items);
+                rebuildEquipState(rec.entity);
               }
               if (Array.isArray(sa.activeEffects)) {
                 rec.entity.activeEffects = sa.activeEffects.map((a) => ({ ...a }));
+                computeEntityMods(rec.entity);
               }
               if (Number.isInteger(sa.traits) && rec.entity.eliteFoe) {
                 rec.entity.bossTraits = undefined;
