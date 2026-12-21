@@ -114,71 +114,76 @@ function fetchLocalService(req, allowedPorts) {
       resolve(result);
     };
 
-    const clientReq = http.request(
-      {
-        host: LOOPBACK_HOST,
-        port: v.port,
-        path: v.path,
-        method: v.method,
-        headers: v.headers,
-        timeout: v.timeoutMs,
-      },
-      (res) => {
-        const status = Number(res.statusCode) || 0;
-        if (status >= 300 && status < 400) {
-          res.resume();
-          finish({
-            ok: false,
-            status,
-            contentType: String(res.headers['content-type'] || ''),
-            bytes: new Uint8Array(0),
-            error: 'Redirects are disabled for local mod requests.',
-          });
-          return;
-        }
-
-        const chunks = [];
-        let total = 0;
-
-        res.on('data', (chunk) => {
-          total += chunk.length;
-          if (total > MAX_RESPONSE_BYTES) {
-            clientReq.destroy(new Error('Response exceeds size limit.'));
+    let clientReq;
+    try {
+      clientReq = http.request(
+        {
+          host: LOOPBACK_HOST,
+          port: v.port,
+          path: v.path,
+          method: v.method,
+          headers: v.headers,
+          timeout: v.timeoutMs,
+        },
+        (res) => {
+          const status = Number(res.statusCode) || 0;
+          if (status >= 300 && status < 400) {
+            res.resume();
+            finish({
+              ok: false,
+              status,
+              contentType: String(res.headers['content-type'] || ''),
+              bytes: new Uint8Array(0),
+              error: 'Redirects are disabled for local mod requests.',
+            });
             return;
           }
-          chunks.push(chunk);
-        });
 
-        res.on('end', () => {
-          const buf = Buffer.concat(chunks, total);
-          const bytes = new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
-          finish({
-            ok: status >= 200 && status < 300,
-            status,
-            contentType: String(res.headers['content-type'] || ''),
-            bytes,
-            error: status >= 200 && status < 300 ? null : `HTTP ${status}`,
+          const chunks = [];
+          let total = 0;
+
+          res.on('data', (chunk) => {
+            total += chunk.length;
+            if (total > MAX_RESPONSE_BYTES) {
+              clientReq.destroy(new Error('Response exceeds size limit.'));
+              return;
+            }
+            chunks.push(chunk);
           });
-        });
 
-        res.on('error', (err) => {
-          finish({ ok: false, status, contentType: '', bytes: new Uint8Array(0), error: err?.message ?? String(err) });
-        });
-      },
-    );
+          res.on('end', () => {
+            const buf = Buffer.concat(chunks, total);
+            const bytes = new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+            finish({
+              ok: status >= 200 && status < 300,
+              status,
+              contentType: String(res.headers['content-type'] || ''),
+              bytes,
+              error: status >= 200 && status < 300 ? null : `HTTP ${status}`,
+            });
+          });
 
-    clientReq.on('timeout', () => {
-      clientReq.destroy(new Error('Local service request timed out.'));
-    });
+          res.on('error', (err) => {
+            finish({ ok: false, status, contentType: '', bytes: new Uint8Array(0), error: err?.message ?? String(err) });
+          });
+        },
+      );
 
-    clientReq.on('error', (err) => {
+      clientReq.on('timeout', () => {
+        clientReq.destroy(new Error('Local service request timed out.'));
+      });
+
+      clientReq.on('error', (err) => {
+        finish({ ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: err?.message ?? String(err) });
+      });
+
+      if (v.bodyBuf && v.bodyBuf.length > 0) {
+        clientReq.write(v.bodyBuf);
+      }
+      clientReq.end();
+    } catch (err) {
       finish({ ok: false, status: 0, contentType: '', bytes: new Uint8Array(0), error: err?.message ?? String(err) });
-    });
-
-    if (v.bodyBuf && v.bodyBuf.length > 0) {
-      clientReq.write(v.bodyBuf);
     }
-    clientReq.end();
   });
 }
 
