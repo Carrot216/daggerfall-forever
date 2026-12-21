@@ -22194,24 +22194,29 @@ export async function bootWorld(canvas, renderer, params, status) {
       renownTracker.earn(xp, villainQuestLowers());   // PVP-VILLAIN-KEEP: a quest done lowers the villain meter
       sigilDrinks(xp);   // SIGIL1
     };
-  } else if (isOfflineFirmamentActive()) {
-    initOfflineRenown({
-      playerEntity,
-      firmBook,
-      say: (t) => townTalk?.say?.(t),
-    });
-    setRenownKillHandler((foe) => {
-      const xp = onOfflineFoeKilled(foe);
-      if (xp > 0) sigilDrinks(xp);
-    });
+  } else if (!params.has('online')) {
+    if (isOfflineFirmamentActive()) {
+      initOfflineRenown({
+        playerEntity,
+        firmBook,
+        say: (t) => townTalk?.say?.(t),
+      });
+      setRenownKillHandler((foe) => {
+        const xp = onOfflineFoeKilled(foe);
+        if (xp > 0) sigilDrinks(xp);
+      });
+    }
     const paid = new Set();
+    registerPlayerRestoreHook(() => paid.clear());
     renownQuestEnded = (q) => {
       if (!q?.questSuccess) return;
       const key = String(q.uid ?? q.questName ?? '');
       if (!key || paid.has(key)) return;
       paid.add(key);
-      const xp = onOfflineQuestEnded(playerEntity);
-      if (xp > 0) sigilDrinks(xp);
+      if (isOfflineFirmamentActive()) {
+        const xp = onOfflineQuestEnded(playerEntity);
+        if (xp > 0) sigilDrinks(xp);
+      }
       if (isOfflineChaptersActive()) {
         const reg = _questRegionIndex();
         if (Number.isInteger(reg)) {
@@ -28873,9 +28878,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   // (BOARD_OPEN); until it has, and whenever it is not, the board is DFU's own - the rumour box - and the read that
   // settles it is asked (the town's board is read on arrival anyway, for the count over it).
   // CRAFT-WRITS (bible/06-Systems/Professions-Arc.md section 49): the Work tab's crafting writs, their goods out of the pack and the record
-  if (isOfflineChaptersActive()) {
-    onOfflineChaptersReset(() => profBook?.forgetWrits?.());
-  }
+  onOfflineChaptersReset(() => profBook?.forgetWrits?.());
   const craftWrits = createCraftWritHost({
     player: () => playerEntity,
     session: () => realmSession,
