@@ -7363,7 +7363,7 @@ export function createFpArm({ allowModAnimations = false } = {}) {
       // asks again with everything in hand.
       const artKey = artifactModelsEnabled() ? (mwArtifactKeyOf(item) ?? '') : 'noart';
       const extraKey = includeAll ? mwCatalogAskDiscriminator(item) : '';
-      const askKey = `${cat.gen}:${mode}:${item.group ?? ''}:${item.templateIndex}:${item.material ?? ''}:${item.dye ?? ''}:${item.mwStyle ?? ''}:${artKey}:${extraKey}`;
+      const askKey = `${cat.gen}:${mode}:${item.group ?? ''}:${item.templateIndex}:${item.material ?? ''}:${item.mwMaterialOverride ?? ''}:${item.mwShapeOverride ?? ''}:${item.dye ?? ''}:${item.mwStyle ?? ''}:${artKey}:${extraKey}`;
       if (archivesAreLazy(cat.archives) && !iconReady.has(askKey)) {
         preloadIcon(cat, item, askKey, { mode });
         return null;
