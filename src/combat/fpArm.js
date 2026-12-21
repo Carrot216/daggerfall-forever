@@ -7425,6 +7425,14 @@ export function createFpArm({ allowModAnimations = false } = {}) {
       if (!(built && built.ok && built.catalog && renderer) || !item) return null;
       const cat = built.catalog;
       const stamp = api.mountPictureStamp();   // AUDIT DYE-ICON 4: what the picture is good for - the host's own question
+      if (archivesAreLazy(cat.archives) && (item.group === 'MensClothing' || item.group === 'WomensClothing')) {
+        const isArtCloth = artifactModelsEnabled() && !!pickArtifactClothingRecord(item, cat.clothes, { has: archiveHas(cat.archives) });
+        if (!isArtCloth && !ownCloakFor({ kind: 'clothing', name: CLOTHING_NAME[item.templateIndex], dye: item.dye ?? 0 })) {
+          await prepareClothingColours(
+            (probe) => mwClothingRecord(cat.clothes, CLOTHING_NAME[item.templateIndex], { dye: item.dye ?? 0, colourOf: probe }),
+            cat.parts, cat.archives, cat.gen);
+        }
+      }
       const rec = iconRecordOf(cat, item);
       if (!rec || !rec.model) return null;
       const ckey = `mount:${cat.gen}:${rec.id}:${px | 0}`;
