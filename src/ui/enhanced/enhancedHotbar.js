@@ -177,6 +177,7 @@ let unbindTips = () => {};
 let captionTimer = null;
 const iconKeys = []; // per slot (bottom row): the kind whose picture is drawn
 const topIconKeys = []; // per slot (top row): separate cache so icons never clobber each other
+let unsubFpArm = null;
 let customModHeld = false;
 let customModCode = null;
 
@@ -636,6 +637,14 @@ export function mountHotbarDock(dockEl, diamondEl = null) {
   quadDock = diamondEl;
   const home = homeDock();
   if (!dropOwners.size && home && bar.parentNode !== home) home.append(bar);
+  if (!unsubFpArm && typeof fpArm?.subscribe === 'function') {
+    unsubFpArm = fpArm.subscribe(() => {
+      for (let k = 0; k < iconKeys.length; k++) iconKeys[k] = null;
+      for (let k = 0; k < topIconKeys.length; k++) topIconKeys[k] = null;
+      lastSig = null;
+      paint();
+    });
+  }
   bindKeys();
 }
 /** DIAMOND-HB: the bar's place in play - the diamond's corner for the diamond, else the column over the vitals. */
@@ -865,7 +874,8 @@ function paint() {
   const marks = botView.map((v) => (pvp ? slotMarks(v, entity) : null)); // PVP-SET
   const botPay = botView.map(payFor);
   const topPay = topView.map(payFor);
-  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${curPage}|${botPage}|${topPage}|${chordMode}|${viewSig(botView, marks, botPay)}||${viewSig(topView, null, topPay)}`;
+  const mwIconPref = `${getPref('mwItemIcons') ?? ''}|${getPref('mwArtifactModels') ?? ''}`;
+  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${curPage}|${botPage}|${topPage}|${chordMode}|${mwIconPref}|${viewSig(botView, marks, botPay)}||${viewSig(topView, null, topPay)}`;
   if (sig === lastSig) return;
   lastSig = sig;
   botView.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k], botPay[k], iconKeys));
@@ -994,7 +1004,8 @@ function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null, keyCache =
     : spellIcon != null
       ? `spell:${spellIcon}:${mwIcon ?? ''}`
       : '';
-  const key = kind ? `${kind}@${fit.box}x${fit.dpr}` : '';
+  const mwPref = item ? `|${getPref('mwItemIcons') ?? ''}|${getPref('mwArtifactModels') ?? ''}` : '';
+  const key = kind ? `${kind}@${fit.box}x${fit.dpr}${mwPref}` : '';
   if (keyCache[i] === key) return !!s.icon.getAttribute('src');
   keyCache[i] = key;
   const again = () => {
@@ -1788,6 +1799,8 @@ export function detachHotbarDock() {
   hideHudTip();
   if (bar && bar.parentNode === dock) bar.remove();
   if (bar && bar.parentNode === quadDock) bar.remove(); // DIAMOND-HB
+  unsubFpArm?.();
+  unsubFpArm = null;
   dock = null;
   quadDock = null;
   liveOpts = {};
