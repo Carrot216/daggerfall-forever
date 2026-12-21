@@ -7212,6 +7212,8 @@ export function createLivingSceneHost(deps) {
           lootDropped: Boolean(f.lootDropped),
           _suppressLoot: Boolean(f._suppressLoot),
           surrenderedSpar: Boolean(f._surrenderedSpar),
+          isSparring: Boolean(f._isSparring),
+          duelWager: Number.isFinite(f._duelWager) && f._duelWager > 0 ? Number(f._duelWager) : 0,
           advDialog: f._advDialog ? cloneJsonSafe(f._advDialog) : null,
         });
       }
@@ -7433,6 +7435,8 @@ export function createLivingSceneHost(deps) {
             rec.lootDropped = Boolean(sa.lootDropped);
             rec._suppressLoot = Boolean(sa._suppressLoot);
             if (sa.surrenderedSpar) rec._surrenderedSpar = true;
+            if (sa.isSparring) rec._isSparring = true;
+            if (Number.isFinite(sa.duelWager) && sa.duelWager > 0) rec._duelWager = Number(sa.duelWager);
             if (sa.advDialog && typeof sa.advDialog === 'object') {
               const dlg = cloneJsonSafe(sa.advDialog);
               if (meta.adv && !dlg.adv) dlg.adv = meta.adv;
