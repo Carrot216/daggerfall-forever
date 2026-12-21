@@ -4315,6 +4315,11 @@ export function createLivingSceneHost(deps) {
                 )
                   .then((rec) => {
                     if (!rec) return;
+                    if (stood !== s) {
+                      if (deps.inPool(rec)) deps.remove(rec);
+                      return;
+                    }
+                    rec.livingSiteKind = LIVING_SITE_KINDS.PLEA_ENCOUNTER;
                     if (rec.entity) {
                       rec.entity.name = m === 0 ? 'Desperate Cutpurse' : 'Ambush Cutthroat';
                       rec.entity.team = 'Criminals';
