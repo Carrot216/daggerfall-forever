@@ -924,6 +924,7 @@ export function sponsorOfflineChapterPatron(faction, region, worldMinutes = 0, p
   ensureRegionChapterRecords(region, worldMinutes, null);
   const c = _state.chapters[`${faction}|${region}`];
   if (!c || c.shut) return { ok: false, error: 'patron-refused' };
+  if (c.patron) return { ok: false, error: 'patron-already' };
   if (!free) {
     if (!playerEntity || totalGoldAmount(playerEntity) < OFFLINE_PATRON_COST_GOLD) {
       return { ok: false, error: 'not-enough-gold' };
