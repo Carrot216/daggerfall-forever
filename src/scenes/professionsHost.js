@@ -361,7 +361,7 @@ export function createProfessionsHost(host) {
         facetBand: () => facetBand({ willpower: liveStat(playerEntity, 'willpower'), luck: liveStat(playerEntity, 'luck') }),
         clothing: () => (playerEntity?.gender === 'female' ? 'WomensClothing' : 'MensClothing'),
         marks: () => marksBook?.state?.balance ?? null,   // AUDIT 32 P6: a counter's purchase the Marks cannot meet, said first
-        marksOpen: () => marksBook?.state?.open !== false,
+        marksOpen: () => !!marksBook && marksBook.state?.open !== false,
         smelt: async (recipe, count, { clean = false } = {}) => {
           // PROF4: the station is the work's - a smelt's and a burn's the forge, a saw's the workbench; PROF7: a cure's and
           // a weave's the loom; PROF11: a cut's and a mix's the mason's bench, its chisel's report with it
