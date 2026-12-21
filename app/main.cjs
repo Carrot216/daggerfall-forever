@@ -2218,15 +2218,25 @@ ipcMain.on('dagger:private-server', (e) => { e.returnValue = priv ? { url: priv.
 // The preload asks for its storage root synchronously at page boot -
 // storage must exist before the first module reads a setting.
 ipcMain.on('dagger:user-data-path', (e) => { e.returnValue = app.getPath('userData'); });
-ipcMain.on('dagger:open-screenshots-folder', (e, targetPath) => {
-  const dir = targetPath || getScreenshotsDir(app.getPath('userData'));
-  fs.mkdirSync(dir, { recursive: true });
-  shell.openPath(dir);
+ipcMain.on('dagger:open-screenshots-folder', (e) => {
+  if (gameWindow && !gameWindow.isDestroyed() && e.sender !== gameWindow.webContents) return;
+  try {
+    const dir = getScreenshotsDir(app.getPath('userData'));
+    fs.mkdirSync(dir, { recursive: true });
+    shell.openPath(dir);
+  } catch (err) {
+    console.warn('[Desktop] Failed to open screenshots folder:', err?.message ?? err);
+  }
 });
-ipcMain.on('dagger:open-mods-folder', (e, targetPath) => {
-  const dir = targetPath || path.join(app.getPath('userData'), 'Mods');
-  fs.mkdirSync(dir, { recursive: true });
-  shell.openPath(dir);
+ipcMain.on('dagger:open-mods-folder', (e) => {
+  if (gameWindow && !gameWindow.isDestroyed() && e.sender !== gameWindow.webContents) return;
+  try {
+    const dir = path.join(app.getPath('userData'), 'Mods');
+    fs.mkdirSync(dir, { recursive: true });
+    shell.openPath(dir);
+  } catch (err) {
+    console.warn('[Desktop] Failed to open mods folder:', err?.message ?? err);
+  }
 });
 
 let _mainModsLocalFetcher = null;
