@@ -1525,8 +1525,14 @@ async function createWindow({ onShown = null } = {}) {
   });
   gameWindow = win;
   let gamePointerLocked = false;
+  const onLockState = (e, locked) => {
+    if (!win.isDestroyed() && gameWindow === win && e.sender === win.webContents) gamePointerLocked = !!locked;
+  };
   win.on('blur', () => { gamePointerLocked = false; });
-  win.on('closed', () => { gamePointerLocked = false; });
+  win.on('closed', () => {
+    gamePointerLocked = false;
+    ipcMain.removeListener('dagger:lock-state', onLockState);
+  });
   win.webContents.on('did-navigate', () => { gamePointerLocked = false; });
   win.webContents.on('before-input-event', (event, input) => {
     if (
@@ -1543,9 +1549,7 @@ async function createWindow({ onShown = null } = {}) {
       win.webContents.send('dagger:escape-unlock');
     }
   });
-  ipcMain.on('dagger:lock-state', (e, locked) => {
-    if (gameWindow && !gameWindow.isDestroyed() && e.sender === win.webContents) gamePointerLocked = !!locked;
-  });
+  ipcMain.on('dagger:lock-state', onLockState);
   backendGuard.pageOpened();   // GPU-BACKEND: the clock the game page's WebGL2 report must beat
   // VULKAN-BLANK: the player is asked over the game at its first paint, or when that paint is late (reveal's own bound)
   const askOverGame = () => backendGuard.windowShown('game', win);
