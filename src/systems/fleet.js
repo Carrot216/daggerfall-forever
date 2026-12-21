@@ -319,15 +319,27 @@ export function materialCount(lists, kind) {
 export function meltCount(lists, kind, n) {
   const m = MATERIALS[kind];
   if (!m || m.metal == null) return 0;
-  let ingots = 0;
+  let ownIngots = 0;
+  let pieces = 0;
   for (const list of lists)
-    for (const it of list ?? [])
-      if (it && m.templates.includes(it.templateIndex)) ingots += Math.max(1, it.stackCount | 0 || 1);
-  return Math.max(0, Math.min(n, materialCount(lists, kind)) - ingots);
+    for (const it of list ?? []) {
+      if (!it) continue;
+      if (m.templates.includes(it.templateIndex)) {
+        if (!borrowedMetalTemplate(kind, it.templateIndex)) ownIngots += Math.max(1, it.stackCount | 0 || 1);
+      } else if (isOf(it, kind)) {
+        pieces += Math.max(1, it.stackCount | 0 || 1);
+      }
+    }
+  const needAfterOwn = Math.max(0, Math.min(n, materialCount(lists, kind)) - ownIngots);
+  return Math.min(needAfterOwn, pieces);
 }
 /** AUDIT 2: whether `tpl`, one of `kind`'s templates, is another store's too (a steel ingot: Iron's and Steel's). */
 const lentTemplate = (kind, tpl) =>
   Object.keys(MATERIALS).some((k) => k !== kind && MATERIALS[k].templates.includes(tpl));
+/** Whether a metal template (e.g. Steel Ingot 621 on Iron) is borrowed from a higher metal tier. */
+const borrowedMetalTemplate = (kind, tpl) =>
+  (MATERIALS[kind]?.metal ?? -1) === 0 &&
+  Object.keys(MATERIALS).some((k) => k !== kind && (MATERIALS[k]?.metal ?? 0) > 0 && MATERIALS[k].templates.includes(tpl));
 /** AUDIT 2: the order a tier's stores are taken in - a store no piece is melted for first (Iron, Timber, Pitch: its ingots
  *  and bundles alone), then a metal's, which melts down what the ingots leave it. A steel ingot is Iron's last (its
  *  templates' order) and Steel's first, so Iron takes one only when no iron is to hand, and Steel melts a blade for what
@@ -369,10 +381,15 @@ export function takeMaterials(lists, kind, n) {
   // one another store counts too (a steel ingot, Iron's and Steel's both) - Iron took the pack's first, and a Steel tier's
   // ingots went to an Iron store with iron ingots to hand
   const t = MATERIALS[kind].templates,
-    lent = t.filter((tpl) => lentTemplate(kind, tpl)),
-    own = t.filter((tpl) => !lent.includes(tpl));
-  const ingots = [own, lent].filter((ts) => ts.length).map((ts) => (it) => !!it && ts.includes(it.templateIndex));
-  for (const take of [...ingots, (it) => isOf(it, kind)])
+    borrowed = t.filter((tpl) => borrowedMetalTemplate(kind, tpl)),
+    lent = t.filter((tpl) => !borrowed.includes(tpl) && lentTemplate(kind, tpl)),
+    own = t.filter((tpl) => !borrowed.includes(tpl) && !lent.includes(tpl));
+  const ownPass = own.length ? [(it) => !!it && own.includes(it.templateIndex)] : [];
+  const lentPass = lent.length ? [(it) => !!it && lent.includes(it.templateIndex)] : [];
+  const borrowedPass = borrowed.length ? [(it) => !!it && borrowed.includes(it.templateIndex)] : [];
+  const gearPass = (it) => !!it && !t.includes(it.templateIndex) && isOf(it, kind);
+  // Consume own ingots first, then shared non-metal stores, then plain meltable gear of this tier, and only finally borrowed higher-tier ingots (e.g. Steel Ingots for Iron).
+  for (const take of [...ownPass, ...lentPass, gearPass, ...borrowedPass])
     for (const list of lists) {
       for (let i = 0; list && i < list.length && left > 0;) {
         const it = list[i];
