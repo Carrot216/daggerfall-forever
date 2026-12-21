@@ -6885,7 +6885,24 @@ export function createLivingSceneHost(deps) {
 
     /** Returns true if an active Living Tamriel urban crisis/site is standing at the given town pixel. */
     hasActiveTownSiteAt(px, py) {
-      if (!stood || stood.blueprint?.kind !== LIVING_SITE_KINDS.URBAN_SKIRMISH) return false;
+      if (!stood || !stood.blueprint) return false;
+      const k = stood.blueprint.kind;
+      const urbanKind =
+        k === LIVING_SITE_KINDS.URBAN_SKIRMISH ||
+        k === LIVING_SITE_KINDS.NEMESIS_AMBUSH ||
+        k === LIVING_SITE_KINDS.BANDIT_HOLDUP ||
+        k === LIVING_SITE_KINDS.QUARANTINE_TENT ||
+        k === LIVING_SITE_KINDS.PLEA_ENCOUNTER;
+      if (!urbanKind) return false;
+      if (
+        stood.orderRestored ||
+        stood.hordeCleared ||
+        stood.campCleared ||
+        stood.holdupCleared ||
+        stood.nemesisResolved
+      ) {
+        return false;
+      }
       if (!deps.inLocationRect?.()) return false;
       const cur = deps.playerTravelPixel?.();
       return Boolean(cur && cur.x === px && cur.y === py);
