@@ -1293,7 +1293,6 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
     return { ok: false, duplicate: true, firstToday: false, credited: [], summaryLine: '' };
   }
   const firstToday = list.length === 0;
-  list.push(idStr);
 
   advanceOfflineChaptersTo(worldMinutes, { maps, playerEntity });
   ensureRegionChapterRecords(region, worldMinutes, maps);
@@ -1303,8 +1302,9 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
   );
   if (!regionalChapters.length) {
     saveToStorage();
-    return { ok: true, duplicate: false, firstToday, credited: [], summaryLine: '' };
+    return { ok: true, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
   }
+  list.push(idStr);
 
   const asking = regionalChapters.filter((f) => offlineChapterDutyKinds(f).includes(kind));
   const sharedBase = meritOfReceipt(asking.length || 1);
