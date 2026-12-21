@@ -986,7 +986,7 @@ export function mountNoticeBoard(host, deps) {
           if (alive && workMore) loadWrits(true);
         });
     }
-    if (!writs && !writsBusy) loadWrits(false);
+    if (!writs && !writsBusy) loadWrits(!!work?.offline);
   }
 
   /** AUDIT 31 B7: the Work list's reads in order - an older read that answers after a newer one paints nothing. */
@@ -1421,6 +1421,8 @@ export function mountNoticeBoard(host, deps) {
       if (
         r?.error === 'writ-taken' ||
         r?.error === 'writ-expired' ||
+        r?.error === 'writ-gone' ||
+        r?.error === 'craft-writ-gone' ||
         r?.error === 'no-writ' ||
         r?.error === 'chapters-closed'
       )
