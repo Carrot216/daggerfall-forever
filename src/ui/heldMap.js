@@ -1030,8 +1030,8 @@ export class HeldMapWindow {
       if (!this._resumeAsked) {
         this._resumeAsked = true;
         if (this._to) {
-          if (this._to.isTravelActive) this._focusOn(this._player.x + 0.5, this._player.y + 0.5, this._view.scale);
-          else if (this._to.destinationName) { this._top = 'resume'; this._renderBox(); }
+          if (this._to.isTravelActive && !this._openedOnPlace) this._focusOn(this._player.x + 0.5, this._player.y + 0.5, this._view.scale);
+          else if (!this._to.isTravelActive && this._to.destinationName) { this._top = 'resume'; this._renderBox(); }
         }
       }
     }
