@@ -1568,6 +1568,11 @@ export function findCommissionPackPieces(comm, playerEntity) {
     (it) =>
       it &&
       it.equipSlot == null &&
+      !it.locked &&
+      !it.questItem &&
+      !it.isQuestItem &&
+      !it.boundConjured &&
+      !(it.timeForItemToDisappear > 0) &&
       typeof it.provenance === 'string' &&
       it.provenance.length > 0 &&
       it.recipe === comm.recipeId,
