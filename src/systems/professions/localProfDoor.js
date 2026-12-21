@@ -18,6 +18,7 @@ import {
   smeltRecipe,
   smeltXp,
   materialOf,
+  professionOfFamily,
   FISH_KEY,
   herbKey,
   hideOfFoe,
@@ -936,7 +937,7 @@ export function createLocalProfDoor(playerEntity, deps) {
       const updatedStore = rec.stores[writ.material] ?? { material: writ.material, own: 0, bought: 0 };
       const mat = materialOf(writ.material, () => null);
       const fam = mat?.family ?? '';
-      const rawProf = fam === 'wood' ? 'logging' : (fam === 'ore' || fam === 'metal' || fam === 'stone') ? 'mining' : 'herbalism';
+      const rawProf = professionOfFamily(fam) ?? 'herbalism';
       const prof = trackOf(rawProf);
       const gainedXp = Math.max(1, writ.pay * 2);
       const updatedTrack = addXp(rec, prof, gainedXp);
