@@ -1078,7 +1078,7 @@ export function quickslotSaveData() {
 function restoreBarEntry(e) {
   if (!e || typeof e !== 'object' || typeof e.name !== 'string') return null;
   if (e.type === 'spell' && Number.isFinite(e.index))
-    return { type: 'spell', index: e.index, name: e.name, ...iconOf(e) }; // UI2: and its icon
+    return { type: 'spell', index: e.index, name: e.name, ...iconOf(e), ...mwIconOf(e) }; // UI2: and its icon
   if (e.type === 'item' && typeof e.key === 'string' && HOTBAR_KINDS.includes(e.kind)) {
     if (OLD_BOOK_KEY.test(e.key)) _oldBookKeys = true;
     return { type: 'item', kind: e.kind, key: e.key, name: e.name };
