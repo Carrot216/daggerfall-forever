@@ -16,6 +16,7 @@ import { getRegionState, isRegionInQuarantine, getActiveCrises, CRISIS_TYPE, CRI
 import { onContractCompleted } from './bountySync.js';
 import { getTotalSettlementProsperityShift } from './settlementProsperity.js';
 import { LIVING_WORDS } from './livingWords.js';
+import { changeLegalRep } from '../court.js';
 
 /**
  * Returns the localized status line for a region's active crisis and phase,
@@ -403,7 +404,8 @@ export function completeRegionalCrisisContract(regionIndex, playerEntity = null)
     if (!playerEntity.legalRep || typeof playerEntity.legalRep !== 'object') {
       playerEntity.legalRep = {};
     }
-    playerEntity.legalRep[regionIndex] = nextRep;
+    if (playerEntity.legalRep[regionIndex] == null) playerEntity.legalRep[regionIndex] = currentRep;
+    changeLegalRep(playerEntity, regionIndex, nextRep - currentRep);
     if (!playerEntity.regionalReputations || typeof playerEntity.regionalReputations !== 'object') {
       playerEntity.regionalReputations = {};
     }

@@ -27,7 +27,7 @@ import { mintCondition, setItemFields } from '../item/itemTemplates.js';
 import { addItem } from '../inventory.js';
 import { GEM_IDS } from '../loot/gemGrades.js';
 import { calculateTradePrice, ONLINE_HAGGLE_MAX } from '../shopStock.js';
-import { totalGoldAmount, deductGold } from '../court.js';
+import { totalGoldAmount, deductGold, changeLegalRep } from '../court.js';
 import { getHolidayId, HOLIDAYS } from '../holidays.js';
 import { getRegionEconomyMultipliers } from './regionEconomy.js';
 import { FORK_FLAGS } from '../../config/forkFlags.js';
@@ -1581,7 +1581,8 @@ export function resolveWanderingAdventurerInteraction({
       if (!playerEntity.legalRep || typeof playerEntity.legalRep !== 'object') {
         playerEntity.legalRep = {};
       }
-      playerEntity.legalRep[regionIndex] = next;
+      if (playerEntity.legalRep[regionIndex] == null) playerEntity.legalRep[regionIndex] = current;
+      changeLegalRep(playerEntity, regionIndex, next - current);
       if (!playerEntity.regionalReputations || typeof playerEntity.regionalReputations !== 'object') {
         playerEntity.regionalReputations = {};
       }
