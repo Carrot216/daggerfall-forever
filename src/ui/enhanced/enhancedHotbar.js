@@ -269,6 +269,7 @@ export function setHotbarDragging(on) {
 let hand = null; // { kind: 'item', item, name } | { kind: 'spell', spell, name } | { kind: 'slot', slot, name }
 let arranging = false; // the bar raised under a window by LT
 let handPress = -1; // the slot a press began on while something was in hand - put down on that press's click
+let handPressPage = -1;
 const padInHand = () => {
   try {
     return controllerLook();
@@ -308,21 +309,23 @@ export function toggleHotbarArrange() {
   paint();
   return arranging;
 }
-/** Put what is in hand on slot `i`. A slot in hand onto itself is put back; onto another, the two swap. */
-export function placeHotbarHand(i) {
+/** Put what is in hand on slot `i` (optionally on `targetPage`). A slot in hand onto itself is put back; onto another, the two swap. */
+export function placeHotbarHand(i, targetPage = activeHotbarPage()) {
   if (!hand || !(i >= 0 && i < HOTBAR_CAPACITY)) return false;
+  const page = Math.max(0, Math.min(hotbarCount() - 1, Number.isInteger(targetPage) ? targetPage : activeHotbarPage()));
   const h = hand;
   hand = null;
   handPress = -1;
+  handPressPage = -1;
   let ok = true;
   if (h.kind === 'slot') {
     const fromPage = h.page ?? activeHotbarPage();
-    if (i !== h.slot || fromPage !== activeHotbarPage()) {
-      swapHotbarSlotsAt(fromPage, h.slot, activeHotbarPage(), i);
-      strikeAt(activeHotbarPage(), i, true);
+    if (i !== h.slot || fromPage !== page) {
+      swapHotbarSlotsAt(fromPage, h.slot, page, i);
+      strikeAt(page, i, true);
       showCaption(HOTBAR_TEXT.added(h.name, i + 1));
     }
-  } else ok = h.kind === 'item' ? hotbarDropItem(i, h.item) : hotbarDropSpell(i, h.spell);
+  } else ok = h.kind === 'item' ? hotbarDropItem(i, h.item, page) : hotbarDropSpell(i, h.spell, page);
   lastSig = null;
   raiseSync();
   paint();
@@ -1260,7 +1263,8 @@ function onKey(e) {
   const i = slotOfActions(acts); // AUDIT KB1: the event's own read - a listener writes no latch
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB: only keys of shown slots (1-4 for the diamond)
   const chord = nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
-  const page = chord ? secondaryHotbarPage() : activeHotbarPage();
+  const clampedActive = Math.min(activeHotbarPage(), nBars - 1);
+  const page = chord ? secondaryHotbarPage() : clampedActive;
   if (chord) modeWheel.cancel();
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -1283,11 +1287,17 @@ function onMouse(e) {
   if (!code) return;
   const i = slotOfActions(eventActions({ code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey }));
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB
+  const nBars = hotbarCount();
+  const xbOn = crossbarMode();
+  const chord = nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
+  const clampedActive = Math.min(activeHotbarPage(), nBars - 1);
+  const page = chord ? secondaryHotbarPage() : clampedActive;
+  if (chord) modeWheel.cancel();
   e.preventDefault();
   e.stopImmediatePropagation(); // the hosts' mousedown (the swing, the activate) never sees a button a slot took
   heldHotbarSlot = i;
   heldHotbarMouseBtn = e.button;
-  pressHotbar(i);
+  pressHotbarAt(page, i);
 }
 
 // ── DIAMOND-HB: hover an item or spell and press a slot key ───────
@@ -1462,7 +1472,7 @@ export function hotbarShownLocationOf(thing, opts = {}) {
 
 function findFreeAcrossBars(size) {
   const n = hotbarCount();
-  const cur = activeHotbarPage();
+  const cur = Math.min(activeHotbarPage(), n - 1);
   const order = [cur];
   for (let p = 0; p < n; p++) if (p !== cur) order.push(p);
   for (const p of order) {
@@ -1729,6 +1739,7 @@ function bindSlot(node, i) {
       if (hand && (e.button ?? 0) === 0) {
         e.preventDefault();
         handPress = i;
+        handPressPage = page;
         return;
       } // PAD-ARRANGE: the hand is put down on this press's click
       if (armed && (e.button ?? 0) === 0) {
@@ -1770,9 +1781,10 @@ function bindSlot(node, i) {
     if (hbTook?.node === node && hbTook.button === e.button) e.stopPropagation();
   });
   node.addEventListener('click', (e) => {
-    if (!hand || handPress !== i) return;
+    const page = pageOf();
+    if (!hand || handPress !== i || (handPressPage >= 0 && handPressPage !== page)) return;
     e.stopPropagation?.();
-    placeHotbarHand(i);
+    placeHotbarHand(i, page);
   });
   node.addEventListener('contextmenu', (e) => {
     if (!editable()) return;

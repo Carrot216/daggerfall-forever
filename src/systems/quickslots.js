@@ -1394,7 +1394,7 @@ export function clearHotbar() {
   if (frozen()) return;
   hotbar.fill(null);
   hotbarRev++;
-  _oldBookKeys = false;
+  if (hotbarPages.every((p) => p.every((e) => !e))) _oldBookKeys = false;
 }
 
 /** Two slots trade places (within one bar or across bars). Cross-bar moves enforce per-bar uniqueness. */
@@ -1432,8 +1432,9 @@ export function hotbarSlotLocationOf(thing, { spell = false, maxBars = HOTBAR_MA
     return slot >= 0 ? { page: 0, slot } : null;
   }
   const cap = Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(maxBars) || 1));
-  const order = [activeBarIndex];
-  for (let p = 0; p < cap; p++) if (p !== activeBarIndex) order.push(p);
+  const active = Math.min(activeBarIndex, cap - 1);
+  const order = [active];
+  for (let p = 0; p < cap; p++) if (p !== active) order.push(p);
   for (const p of order) {
     const slot = hotbarPages[p].findIndex((e) => sameEntry(e, probe));
     if (slot >= 0) return { page: p, slot };
