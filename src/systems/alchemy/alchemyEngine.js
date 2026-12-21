@@ -309,6 +309,9 @@ export function evaluateSkyrimMix(
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);
 
+  if (resolved.length === 0) {
+    return { kind: 'failed', reason: 'noMatch' };
+  }
   const primary = resolved[0];
   const primaryPolarity = primary.polarity;
   let purified = false;
