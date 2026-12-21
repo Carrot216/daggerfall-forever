@@ -5671,8 +5671,7 @@ export function createNavalHost(deps) {
       const boat = myBoat();
       const st = boat ? myBoatState(boat) : null;
       if (!st?.guns) return false;
-      st.guns.setLoad?.('broadside', kind);
-      return true;
+      return !!st.guns.setLoad?.('starboard', kind);
     },
     repairAll() {
       const boat = myBoat();
