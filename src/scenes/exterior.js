@@ -5479,7 +5479,7 @@ export async function bootExterior(canvas, renderer, params, status) {
     mwViewStepOrbitInput({
       toggleHeld: held(keys, 'TogglePerspective'),
       orbitKeyHeld: held(keys, 'CameraOrbit'),
-      blocked: !walkMode || gamePaused() || (modes?.overlayHeld ?? false) || modeWheel.isOpen() || (tpMode && !!rig),
+      blocked: !walkMode || gamePaused() || (modes?.overlayHeld ?? false) || !!modes?.decorFlying?.() || modeWheel.isOpen() || (tpMode && !!rig),
       dt,
     });
     if (modes.frame(dt, now)) {

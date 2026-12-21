@@ -35507,7 +35507,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
     mwViewStepOrbitInput({
       toggleHeld: held(keys, 'TogglePerspective'),
       orbitKeyHeld: held(keys, 'CameraOrbit'),
-      blocked: !walkMode || gamePaused() || pointerSurfaces.size > 0 || _loading || (modes?.overlayHeld ?? false) || modeWheel.isOpen() || !!travelView?.active || !!yards?.flying?.() || !!poiEditor?.active?.(),
+      blocked: !walkMode || gamePaused() || pointerSurfaces.size > 0 || _loading || (modes?.overlayHeld ?? false) || !!modes?.decorFlying?.() || modeWheel.isOpen() || !!travelView?.active || !!yards?.flying?.() || !!poiEditor?.active?.(),
       dt,
     });
     if (modes.frame(dt, now)) {
