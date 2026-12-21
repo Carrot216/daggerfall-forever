@@ -17497,6 +17497,9 @@ export async function bootWorld(canvas, renderer, params, status) {
     if (worldTimeScale() !== 1) resetTimeScale();
     crewAshore.clear();   // AUDIT CC-A8: the party out of every pool before the save lands - a dungeon's patches its foes by number, and a companion in the list took another's record
     clearSworn();   // REVENANT-COMPANION: the sworn too
+    conjurationAshore.clear();
+    championAshore.clear();
+    undeadAshore.clear();
     direnniSiege?.onModeOrWorldChange?.();
     // AUDIT-MACL F2: THE LATCH GOES UP BEFORE THE FIRST AWAIT, and MAC-L4
     // is why it has to be said out loud. This guard and the latch below
@@ -31587,6 +31590,9 @@ export async function bootWorld(canvas, renderer, params, status) {
     modStartLoad: () => {
       crewAshore.clear();
       clearSworn();
+      conjurationAshore.clear();
+      championAshore.clear();
+      undeadAshore.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
       cancelTacticalConsume(); resetTacticalCast();
