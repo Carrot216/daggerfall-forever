@@ -126,6 +126,8 @@ let _noticeDraft = { subject: '', body: '', days: 3 };
 let _activeCharId = null;
 /** @type {any} */
 let _activePlayerEntity = null;
+/** Set true on restoreSaveData/newGame so the next syncOfflineChaptersChar adopts the save state instead of overwriting it from appStorage. */
+let _restoredFromSave = false;
 
 function createFreshState() {
   return {
@@ -345,6 +347,14 @@ export function resetOfflineChaptersState(nextState = null) {
 export function syncOfflineChaptersChar(playerEntity) {
   if (playerEntity) _activePlayerEntity = playerEntity;
   const charId = characterIdOf(playerEntity);
+  if (_restoredFromSave) {
+    _restoredFromSave = false;
+    if (charId) {
+      _activeCharId = charId;
+      saveToStorage(charId);
+    }
+    return charId;
+  }
   if (charId && charId !== _activeCharId) {
     _activeCharId = charId;
     const stored = loadFromStorage(charId);
@@ -363,9 +373,21 @@ registerModSaveData(OFFLINE_CHAPTERS_VENDOR, {
   getSaveData: () => getOfflineChaptersState(),
   restoreSaveData: (data) => {
     resetOfflineChaptersState(data);
+    _restoredFromSave = true;
+    const charId = characterIdOf(_activePlayerEntity);
+    if (charId) {
+      _activeCharId = charId;
+      saveToStorage(charId);
+    }
   },
   newGame: () => {
     resetOfflineChaptersState(null);
+    _restoredFromSave = true;
+    const charId = characterIdOf(_activePlayerEntity);
+    if (charId) {
+      _activeCharId = charId;
+      saveToStorage(charId);
+    }
   },
 });
 
@@ -373,6 +395,7 @@ registerModSaveData(OFFLINE_CHAPTERS_VENDOR, {
 export function _resetOfflineChaptersForTests() {
   _activeCharId = null;
   _activePlayerEntity = null;
+  _restoredFromSave = false;
   resetOfflineChaptersState(null);
 }
 
