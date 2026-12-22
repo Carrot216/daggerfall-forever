@@ -99,6 +99,48 @@ export function deathCounted(res, k, turns) {
   return !!turns?.fallen?.has(turnKey(res, k)) || handDeath(res, k, turns) != null || quietBefore(res, k, turns);
 }
 
+/** The whole cycles the character's turns name on a slot's place: a spare, one fallen, a hand's.
+ *  @param {any} res @param {Turns} [turns] */
+function turnedCycles(res, turns) {
+  const prefix = `${placeKeyOf(res)}@`;
+  const cycles = new Set();
+  for (const kept of [turns?.spared, turns?.fallen, turns?.slain, turns?.died, turns?.killed]) {
+    for (const key of kept?.keys() ?? []) {
+      if (typeof key !== 'string' || !key.startsWith(prefix)) continue;
+      const cycleText = key.slice(prefix.length),
+        cycle = Number(cycleText);
+      if (Number.isInteger(cycle) && String(cycle) === cycleText) cycles.add(cycle);
+    }
+  }
+  return cycles;
+}
+
+/**
+ * The last counted death before whole cycle `k`, or null: deathCounted's answer for each cycle back, built from the
+ * dice alone in a cycle the character's turns do not name. A walk back may read hundreds of cycles for each slot in
+ * reach, and the turns' keys for each cycle would cost a frame. A slot with no hazard dies only by a turn, so only the
+ * cycles its turns name are read. @param {any} res @param {number} k @param {Turns} [turns] @returns {number|null}
+ */
+function lastCountedDeath(res, k, turns) {
+  const turned = turnedCycles(res, turns),
+    hazard = hazardOf(res.job);
+  const fateAt = (/** @type {number} */ j) =>
+    turned.has(j) ? fateHits(res, j, turns) : hazard > 0 && lwRoll(res.town, res.slot, j, FATE) < hazard;
+  const countedAt = (/** @type {number} */ j) => {
+    if (turned.has(j)) return deathCounted(res, j, turns);
+    if (!fateAt(j)) return false;
+    for (let i = j - VACANT_CYCLES; i < j; i++) if (fateAt(i)) return false;
+    return true;
+  };
+  if (hazard > 0) {
+    for (let j = k - 1; j >= 0; j--) if (countedAt(j)) return j;
+    return null;
+  }
+  let last = null;
+  for (const j of turned) if (j >= 0 && j < k && (last == null || j > last) && countedAt(j)) last = j;
+  return last;
+}
+
 /**
  * THE PLACE in cycle `k`: `holder` the generation holding it (null: the census's own; a number: the cycle of the death
  * the newcomer came after), or `vacant` while it stands empty, and `dies` whether the road takes its holder this cycle.
@@ -112,11 +154,13 @@ export function placeAt(res, k, turns) {
   let last = null;
   // back from the cycle to the first counted death (a slot's hazard is percents a cycle: a few dozen cycles at most) -
   // to the world's first cycle, never a window, so a death long ago never falls out of the reading and back to the census
-  for (let j = k - 1; j >= 0; j--)
-    if (deathCounted(res, j, turns)) {
-      last = j;
-      break;
-    }
+  if (!Number.isInteger(k)) {
+    for (let j = k - 1; j >= 0; j--)
+      if (deathCounted(res, j, turns)) {
+        last = j;
+        break;
+      }
+  } else last = lastCountedDeath(res, k, turns);
   if (last != null && k - last <= VACANT_CYCLES)
     return { vacant: true, holder: null, dies: false, diced: false, since: last, hand: null };
   // the holder: the newcomer after the last death; before it, the generations back (each the death that came before it).
