@@ -469,7 +469,7 @@ import { arenaFloorLocation, arenaFloorBlocks, isArenaFloor, arenaExitDoors, flo
 import { ARENA_TEXT } from '../systems/arena/arenaText.js';   // ARENA1: the Herald's word
 import { isNpcFlat } from '../world/rdbLayout.js';   // WD3 (AUDIT WD3 G1): a street flat is a person's only in a person archive
 import { WORLD_CONTEXT } from '../systems/teleportAnchor.js';   // A10: SetAnchor's world context, one enum for the three hosts
-import { stampLayout, layoutStampAt, layoutLocationKeyOfMapId, layoutsMatch } from '../systems/layoutPins.js';   // WD3: an interior's scene keeps its town's layout
+import { stampLayout, layoutStampOfVisit, layoutLocationKeyOfMapId, layoutsMatch } from '../systems/layoutPins.js';   // WD3: an interior's scene keeps its town's layout
 // S40: resting where the player has a claim - the rented-room finder
 // the tavern rents through, and FightersGuild.CanRest.
 import { findRentedRoom, removeExpiredRooms } from '../systems/tavern.js';
@@ -5148,7 +5148,7 @@ export function createWorldModes(host) {
   let _sceneHeldForLayout = null;
   /** WD3: the layout of the town the player is in, now - null where the host cannot place the town (its scene is
    *  stamped with none, and its room is keyed as Daggerfall's). One answer for the scene, the room and its memory. */
-  const visitLayoutNow = () => { const k = layoutLocationKeyOfMapId(questSceneCtx?.()?.mapId ?? 0); return k != null ? layoutStampAt(k) : null; };
+  const visitLayoutNow = () => layoutStampOfVisit(questSceneCtx?.()?.mapId ?? 0, host.currentLocation?.());
   let _visitLayout = null;   // WD3 (AUDIT WD3 R4): the town's layout when this visit began - its scene is stamped with it
 
   /** DECOR1c: WHO OWNS THE ROOM'S PLACED PIECES - the character whose online home it is; else (offline, or a building

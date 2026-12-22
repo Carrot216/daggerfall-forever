@@ -231,7 +231,7 @@ import { createRestWindow } from '../ui/restDoor.js';   // the enhanced/native f
 import { AmbientEffects, DUNGEON_AMBIENT_WAITS } from '../systems/ambientEffects.js';
 import { enemyWeightClassicUnits, weaponKnockbackSpeed, weaponKnockbackApplies, reportPlayerAttack } from '../combat/formulas.js';   // C15: + knockback; WB4b: a spell's number on the court's boss pops as a blow's does
 import { HIT_KINDS } from '../net/gate/gateBrain.js';   // WB4b: a blow on the court's boss says its kind
-import { bossReach } from '../world/gate/gateBoss.js';   // WB4b: a swing meets the court's boss at his skin
+import { bodySight } from '../world/gate/gateBoss.js';   // a swing meets a body the relay runs at its surface, or where the look aims at it
 import { playerMeleeCanHit } from '../combat/playerWeapon.js';   // PVPDUNGEON
 import { assignEnemySpells, enemySpellIndices, SPELL_CAST_SOUND } from '../systems/enemySpells.js';
 import { revenantArtFrame } from '../systems/revenant/revenantArts.js';   // RVN-ARTS: a revenant's art - the open world's law (scenes/exteriorFoes.js artFrame)
@@ -4871,14 +4871,9 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     hitEffects?.showBloodSplash(0, chest, null, bloodHit(damage, rb.entity, { fromPlayer: true, weapon: playerWeapon.strikingWeapon, swing: playerWeapon.machine?.state, forward: lookDir }));
     landOnRival(rb, damage, 'melee');
   }
-  /** How the swing sees him: the distance to his body's SURFACE (his axis is `radius` in and his middle `height/2` up - a
-   *  point-centre law would ask a swing to reach 3 m into him), in view at the nearest point of him, the way to it
-   *  clear. */
-  function bossSight(eye, inViewFn, boss) {
-    const { point: p, dist } = bossReach(eye, boss.ai);   // world/gate/gateBoss.js: the nearest point of his surface, and the reach to it
-    const vx = p[0] - eye[0], vy = p[1] - eye[1], vz = p[2] - eye[2], ray = Math.hypot(vx, vy, vz), l = ray || 1;
-    const hit = collider.raycast(eye, [vx / l, vy / l, vz / l], ray);
-    return { dist, inView: inViewFn(p), losClear: !Number.isFinite(hit) || hit >= ray - 1e-3 };
+  /** How the swing sees a body the relay runs (world/gate/gateBoss.js bodySight). */
+  function bossSight(eye, inViewFn, boss, look) {
+    return bodySight(eye, look, boss.ai, inViewFn, (from, dir, length) => collider.raycast(from, dir, length));
   }
   /** His chest, where a blow on him sounds and splashes. */
   const bossChest = (boss) => [boss.ai.feet[0], boss.ai.feet[1] + boss.ai.centreOffset, boss.ai.feet[2]];
@@ -4952,10 +4947,10 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     const boss = gateBossBody();
     if (boss) { boss._backFacing = foeDeps.isBackFacing(boss.ai.yaw, boss.ai.feet, playerFeet); live.push(boss); }
     const canSee = (f) => {
-      if (f === boss) return bossSight(eye, inViewFn, boss);
-      if (f.crystal != null) return bossSight(eye, inViewFn, f);   // WB9c: a crystal of Oblivion by its surface, as he is
-      if (f.host != null) return bossSight(eye, inViewFn, f);   // WB11c: one of his host by its surface
-      if (f.rival != null) return bossSight(eye, inViewFn, f);   // ARENA4: my opponent by their surface
+      if (f === boss) return bossSight(eye, inViewFn, boss, lookDir);
+      if (f.crystal != null) return bossSight(eye, inViewFn, f, lookDir);   // WB9c: a crystal of Oblivion by its surface, as he is
+      if (f.host != null) return bossSight(eye, inViewFn, f, lookDir);   // WB11c: one of his host by its surface
+      if (f.rival != null) return bossSight(eye, inViewFn, f, lookDir);   // ARENA4: my opponent by their surface
       const c = [f.ai.feet[0], f.ai.feet[1] + (f.ai.height ?? CAPSULE_HEIGHT) / 2, f.ai.feet[2]];   // foe center (mid-capsule) - ITS capsule (REVIEW 2026-09-05), the 0.9 was the player's
       const dx = c[0] - eye[0], dy = c[1] - eye[1], dz = c[2] - eye[2];
       const dist = Math.hypot(dx, dy, dz);

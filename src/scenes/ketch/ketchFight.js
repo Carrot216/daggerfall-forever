@@ -26,7 +26,7 @@ import { HIT_KINDS } from '../../net/gate/gateBrain.js';
 import { strikeDamage, savedShare } from '../../net/gate/gateStrike.js';
 import { bossStandIn, crystalStandIn, hostStandIn, bossFrame, hostCue, gateHitFlash, BOSS_CUES } from '../../world/gate/gateBoss.js';
 import { wordShare } from '../../combat/healthShare.js';
-import { setBatchHitFlash, setBatchGlint } from '../../systems/hitFlash.js';
+import { setBatchHitFlash, setBatchGlint, hitFlashStrength } from '../../systems/hitFlash.js';
 import { GateTelegraphRenderer, telegraphPrograms, TELEGRAPH_STYLE, TELEGRAPH_EDGE_DAGON, TELEGRAPH_EDGE, TELEGRAPH_POOL } from '../../render/gate/gateTelegraph.js';
 import { compiledPass } from '../../render/glProgram.js';
 import { SdHaloRenderer, SD_HALO_PROGRAMS, SD_HALO_GAIN } from '../../render/superDungeon/sdHalo.js';   // KETCH-LOOK KL3: the classic set's bloom
@@ -95,6 +95,8 @@ const STYLE_OF = Object.freeze({ fire: TELEGRAPH_STYLE.fire, frost: TELEGRAPH_ST
 /** A blow's shape lingers this long after its span (ms), fading. */
 const LINGER_MS = 300;
 const NONE = Object.freeze([]);
+/** A fork my blow meets flares in its own blue at its tines, this bright at the flash's peak, this far. */
+export const KT_FORK_FLARE = Object.freeze({ color: Object.freeze([0.55, 0.9, 1.0]), gain: 3, range: 7 });
 
 /**
  * WHAT A CONSTRUCT IS DOING at `now`, as its mobile's animation (characters/mobile/mobileUnit.js stateAnims): falling, rising
@@ -137,6 +139,8 @@ export function createKetchFight({ renderer = null, gl = null, getTexture = null
   const judged = new Set(), heard = new Set();
   const _batches = [], _targets = [], _forkTargets = [], _lights = [], _shapes = [], _slots = [];
   let warden = null, wardenStandIn = null, forkStandIn = null, blowSeq = 0;
+  /** Each fork my blow last met, by its place in the song: when, and its tines (the dungeon's frame) - for its flare. */
+  const forkStruck = new Map();
   /** AUDIT SHIP 4: ONE SWING ONE SEQUENCE (gateCourt.js blowQ) - the bodies a blow meets in a frame share it; a body met again is a new one */
   const blowMet = new Set();
   const blowQ = (who) => { if (!blowMet.size || blowMet.has(who)) { blowSeq++; blowMet.clear(); } blowMet.add(who); return blowSeq; };
@@ -326,6 +330,13 @@ export function createKetchFight({ renderer = null, gl = null, getTexture = null
         forkStandIn ??= crystalStandIn({ mobile: KT_WARDEN_LOOK.mobile }, null, () => null);
         fk.c.forEach((q, c) => { if ((q[2] ?? 0) > 0) { const f0 = deckToDungeon(q[0], KT_BRIDGE.y, q[1]); _forkTargets.push({ c, feet: f0, height: KW_FORK.h, radius: KW_FORK.r, entity: forkStandIn }); } });
       }
+      // a struck fork's flare runs its course even when that blow broke it and the song went with it
+      for (const [c, struck] of forkStruck) {
+        const strength = hitFlashStrength((t - struck.at) / 1000) * KT_FORK_FLARE.gain;
+        if (!(strength > 0)) { forkStruck.delete(c); continue; }
+        const [x, y, z] = struck.tines;
+        _lights.push({ x, y, z, range: KT_FORK_FLARE.range, color: KT_FORK_FLARE.color.map((v) => v * strength), carried: true });
+      }
       void heard;
     },
     /** The bodies for the frame's billboard pass. */
@@ -363,6 +374,9 @@ export function createKetchFight({ renderer = null, gl = null, getTexture = null
     forkHit({ c, d, r } = /** @type {any} */ ({})) {
       const fk = link.state()?.ws?.fk, dmg = Math.round(d);
       if (!fk || !Number.isInteger(c) || !(fk.c[c]?.[2] > 0) || !(dmg >= 1) || !link.joined()) return false;
+      const tines = deckToDungeon(fk.c[c][0], KT_BRIDGE.y + KW_FORK.h, fk.c[c][1]);
+      forkStruck.set(c, { at: now(), tines });
+      play(BOSS_CUES.crystalHit, tines);
       return !!sendHit({ o: KW_FORK_ID0 + c, d: dmg, r, q: blowQ(KW_FORK_ID0 + c) });
     },
     /** MWNPC10: each shown construct offered its Morrowind creature on `lane`, with the billboard it is drawn by. */
@@ -401,7 +415,7 @@ export function createKetchFight({ renderer = null, gl = null, getTexture = null
     /** Off the ship: every body put away, every verdict forgotten. */
     leave() {
       for (const b of bodies.values()) destroyBatch(b);
-      bodies.clear(); hazards.clear(); judged.clear(); heard.clear();
+      bodies.clear(); hazards.clear(); judged.clear(); heard.clear(); forkStruck.clear();
       if (warden) destroyBatch(warden);
       warden = null;
       _batches.length = 0; _targets.length = 0; _forkTargets.length = 0; _lights.length = 0; _shapes.length = 0;

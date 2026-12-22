@@ -12938,3 +12938,5 @@ rvn.page.off,Upiory zemsty są wyłączone w ustawieniach.
 menu.mods.depError,Błąd zależności
 menu.mods.requires,Wymaga
 menu.mods.sharedAssets,Współdzielone zasoby
+travelView.bandAvoided,Uniknąłeś wędrownej bandy wrogów.
+travelView.ok,OK

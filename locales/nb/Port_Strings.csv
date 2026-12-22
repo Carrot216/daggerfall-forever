@@ -12938,3 +12938,5 @@ rvn.page.off,Gjengangere er slått av i innstillingene.
 menu.mods.depError,Avhengighetsfeil
 menu.mods.requires,Krever
 menu.mods.sharedAssets,Delte ressurser
+travelView.bandAvoided,Du unngikk en omstreifende fiendegruppe.
+travelView.ok,OK

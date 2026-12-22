@@ -12938,3 +12938,5 @@ rvn.page.off,Hortlaklar ayarlarda kapalı.
 menu.mods.depError,Bağımlılık hatası
 menu.mods.requires,Gerektirir
 menu.mods.sharedAssets,Paylaşılan Varlıklar
+travelView.bandAvoided,Gezgin bir düşman grubundan kaçındınız.
+travelView.ok,Tamam

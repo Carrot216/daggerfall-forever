@@ -443,6 +443,7 @@ import {
   PARKOUR_RUN_SHARE,   // AUDIT CLIMB-ARC L10: running at pace
   PARKOUR_VAULT_MAX, PARKOUR_VAULT_CLEAR,   // AUDIT CLIMB-ARC D3: the parapet too tall to vault
 } from './parkour.js';
+import { leapUnlessSteered } from './climb/leapSteer.js';
 // A6: PlayerMoveScanner is a component on the player object in DFU
 // (PlayerMotor.Start :265 GetComponent), so the motor owns one. Same
 // runtime-only cycle shape as climbing.js above - moveScanner.js reads
@@ -2075,6 +2076,7 @@ export class PlayerMotor {
       if (!o.ok || this.jumping || (o.t += dt) > PARKOUR_COYOTE_S) this._pkOffEdge = null;
     }
     if (this.grounded || this.swimming || this.sunk || this._wall) this._pkLeap = null;
+    else if (this._pkLeap && this.enhancedJumping?.()) this._pkLeap = leapUnlessSteered(this._pkLeap, input, yaw, dt);   // steered, it is the Jump spell's jump: its air control, and a catch that looks the player's way
     const on = this._pkOn = !!pk.enabled?.();
     const unheld = this.levitating || this.riding || this.paralyzed || !!this.travelling?.();   // nothing holds a wall from these (CLIMB-TRAVEL: nor at a journey's pace)
     if (this._pkRestore) {   // AUDIT CLIMB2 H1: the hold a save (or a re-anchor) carried, taken again where the body was put
@@ -2613,6 +2615,7 @@ export class PlayerMotor {
     this.groundKey = null;
     this.jumping = true;
     this.falling = false;
+    this.isSneaking = this.isSneaking && this._sneakMode;   // the crouch that let the body down onto the wall is over: its crawl is no pace to steer the flight at
     this.fallStart = this.pos[1];
     this.parkoured = this.parkoured ? [].concat(this.parkoured, 'leap') : 'leap';   // AUDIT CLIMB-ARC L13
     this._pkLeap = { dir: [dir[0], 0, dir[2]] };
@@ -3453,7 +3456,7 @@ export class PlayerMotor {
       // above it needs slideWhenOverSlopeLimit or slideOnTaggedObjects
       // and BOTH ship false (:15-18).
       if (!this.paralyzed) this._headDipHandling(sin, cos);
-    } else if (this.enhancedJumping?.() && !this._pkLeap && !this.techFlight) {   // AUDIT CLIMB-ARC L3: a leap's flight keeps its launch; TECH1: and a technique's
+    } else if (this.enhancedJumping?.() && !this._pkLeap && !this.techFlight) {   // a leap's flight keeps its launch until steered (climb/leapSteer.js), a technique's to its end
       // AUDIT 64 F2 - AcrobatMotor.CheckAirControl (:130-151), the
       // IsEnhancedJumping disjunct of :145. Its one caller is
       // PlayerMotor.cs:349-353, the airborne arm, with the `speed`

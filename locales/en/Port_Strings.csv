@@ -12938,3 +12938,5 @@ rvn.page.off,Revenants are turned off in settings.
 menu.mods.depError,Dependency error
 menu.mods.requires,Requires
 menu.mods.sharedAssets,Shared Assets
+travelView.bandAvoided,You have avoided a travelling band of enemies.
+travelView.ok,OK

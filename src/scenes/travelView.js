@@ -128,6 +128,12 @@ export const TRAVEL_VIEW_TEXT = Object.freeze({
   theSpot: 'the marked spot', // AUDIT OW5 P5: inside a sentence ("L leads the party to the marked spot.")
   partyHalted: 'The party has stopped.',
   attackAsk: (name) => [`Attack ${name || 'them'}?`, 'You will travel straight to them.'], // OW-ATTACK: the box on an enemy's double-click   // AUDIT OW5 P5: a halt said - the panel only closed, and nobody knew why
+  get bandAvoided() {
+    return t('travelView.bandAvoided', 'You have avoided a travelling band of enemies.');
+  },
+  get ok() {
+    return t('travelView.ok', 'OK');
+  },
   byRoad: (name) => `To ${name}, by the road`,
   acrossCountry: (name) => `To ${name}, across country`,
   toSpot: 'To the marked spot',

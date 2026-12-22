@@ -970,7 +970,8 @@ const REGISTRY = new Map([
         if (round % DAMAGE_PER_ROUNDS !== 0) return;
         if (param === 0 && !(ctx?.inSunlight?.() ?? false)) return;
         if (param === 1 && !(ctx?.inHolyPlace?.() ?? false)) return;
-        ctx?.hurtSelf?.(1);
+        if (param === 0) (ctx?.burnInSun ?? ctx?.hurtSelf)?.(1);
+        else ctx?.hurtSelf?.(1);
       },
     },
   ],

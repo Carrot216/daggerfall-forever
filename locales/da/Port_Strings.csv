@@ -12938,3 +12938,5 @@ rvn.page.off,Genfærd er slået fra i indstillingerne.
 menu.mods.depError,Afhængighedsfejl
 menu.mods.requires,Kræver
 menu.mods.sharedAssets,Delte ressourcer
+travelView.bandAvoided,Du undgik en omstrejfende flok fjender.
+travelView.ok,OK

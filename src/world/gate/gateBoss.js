@@ -211,6 +211,51 @@ export function bossReach(eye, body) {
   };
 }
 
+/**
+ * The point of a body's axis, from its feet to its crown, that a look passes nearest: where the player aims at it.
+ * @param {number[]} eye the eye, in the dungeon's frame
+ * @param {number[]} look the look's direction (any length)
+ * @param {{feet: number[], height: number}} body
+ * @returns {number[]|null} the axis point, or null when it is not in front of the eye
+ */
+export function bodyAimPoint(eye, look, body) {
+  const { feet, height } = body;
+  const lookLength = Math.hypot(look[0], look[1], look[2]) || 1;
+  const lx = look[0] / lookLength,
+    ly = look[1] / lookLength,
+    lz = look[2] / lookLength;
+  const eyeHeight = eye[1] - feet[1];
+  const along = lx * (eye[0] - feet[0]) + ly * eyeHeight + lz * (eye[2] - feet[2]);
+  const level = 1 - ly * ly;
+  const unclamped = level > 1e-6 ? (eyeHeight - ly * along) / level : ly > 0 ? height : 0;
+  const point = [feet[0], feet[1] + Math.min(Math.max(unclamped, 0), height), feet[2]];
+  const ahead = lx * (point[0] - eye[0]) + ly * (point[1] - eye[1]) + lz * (point[2] - eye[2]);
+  return ahead > 0 ? point : null;
+}
+
+/**
+ * Whether a swing sees a body the relay runs: surface point first, then aimed axis point if up close or inside.
+ * @param {number[]} eye @param {number[]|null} look @param {{feet: number[], height: number, radius: number}} body
+ * @param {(point: number[]) => boolean} inView @param {(from: number[], dir: number[], length: number) => number} raycast
+ * @returns {{dist: number, inView: boolean, losClear: boolean}}
+ */
+export function bodySight(eye, look, body, inView, raycast) {
+  const { point, dist } = bossReach(eye, body);
+  const clearTo = (target) => {
+    const vx = target[0] - eye[0],
+      vy = target[1] - eye[1],
+      vz = target[2] - eye[2];
+    const length = Math.hypot(vx, vy, vz),
+      unit = length || 1;
+    const wall = raycast(eye, [vx / unit, vy / unit, vz / unit], length);
+    return !Number.isFinite(wall) || wall >= length - 1e-3;
+  };
+  if (inView(point)) return { dist, inView: true, losClear: clearTo(point) };
+  const aim = look ? bodyAimPoint(eye, look, body) : null;
+  if (aim && inView(aim)) return { dist, inView: true, losClear: clearTo(aim) };
+  return { dist, inView: false, losClear: clearTo(point) };
+}
+
 /** The charge's run on the walk's frames, frames a second (the walk's own is MOVE_ANIM_SPEED). */
 export const RUN_ANIM_SPEED = 14;
 /** A blow of mine lands: he flinches this long (only while he does nothing else - a wind-up is never broken). */

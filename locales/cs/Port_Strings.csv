@@ -12938,3 +12938,5 @@ rvn.page.off,Revenanti jsou v nastavení vypnuti.
 menu.mods.depError,Chyba závislosti
 menu.mods.requires,Vyžaduje
 menu.mods.sharedAssets,Sdílené zdroje
+travelView.bandAvoided,Vyhnul ses potulné skupině nepřátel.
+travelView.ok,OK

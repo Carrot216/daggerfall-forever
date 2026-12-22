@@ -12938,3 +12938,5 @@ rvn.page.off,Gengångare är avstängda i inställningarna.
 menu.mods.depError,Beroendefel
 menu.mods.requires,Kräver
 menu.mods.sharedAssets,Delade resurser
+travelView.bandAvoided,Du undvek en kringströvande fiendegrupp.
+travelView.ok,OK

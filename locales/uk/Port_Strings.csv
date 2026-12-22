@@ -12938,3 +12938,5 @@ rvn.page.off,Ревенанти вимкнені в налаштуваннях.
 menu.mods.depError,Помилка залежності
 menu.mods.requires,Потребує
 menu.mods.sharedAssets,Спільні ресурси
+travelView.bandAvoided,Ви уникнули зустрічі з бродячим загоном ворогів.
+travelView.ok,ОК
