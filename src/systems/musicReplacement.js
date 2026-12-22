@@ -148,11 +148,102 @@ export const replacementCount = () => _index.size;
 /** Every song name the pick covers - the settings screen lists them. */
 export const replacementKeys = () => [..._index.keys()].sort();
 
+// ---- mod tier (Mod API v2.3) ---------------------------------------
+// Loose Replacement Packs (_index) always outrank mod overrides (_modIndex).
+// When no mods register music tracks (_modIndex.size === 0), fast-path is 1 branch.
+
+/** @type {Map<string, { modId: string, origin: string, songKey: string, priority: number, fileName: string, loadBytes: Function }>} */
+const _modTracks = new Map();
+/** @type {Map<string, { modId: string, origin: string, songKey: string, priority: number, fileName: string, loadBytes: Function }>} */
+let _modIndex = new Map();
+
+function rebuildModMusicIndex() {
+  const next = new Map();
+  const bySong = new Map();
+  for (const entry of _modTracks.values()) {
+    let arr = bySong.get(entry.songKey);
+    if (!arr) {
+      arr = [];
+      bySong.set(entry.songKey, arr);
+    }
+    arr.push(entry);
+  }
+  for (const [songKey, arr] of bySong.entries()) {
+    arr.sort((a, b) => b.priority - a.priority);
+    next.set(songKey, arr[0]);
+  }
+  _modIndex = next;
+}
+
+/**
+ * Register a mod-provided replacement for a classic song name (e.g. "GDAY___D" or "song_gday___d.ogg").
+ * @param {string} modId
+ * @param {string} songNameOrKey
+ * @param {() => Uint8Array|ArrayBuffer|null|Promise<Uint8Array|ArrayBuffer|null>} loadBytes
+ * @param {{ priority?: number, origin?: 'plugin'|'data', fileName?: string }} [opts]
+ */
+export function registerModMusicTrack(modId, songNameOrKey, loadBytes, { priority = 100, origin = 'plugin', fileName = '' } = {}) {
+  if (!modId || typeof songNameOrKey !== 'string' || typeof loadBytes !== 'function') return false;
+  const cleaned = replacementEntry(songNameOrKey)?.key || replacementKey(songNameOrKey);
+  if (!cleaned) return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const mapKey = `${orig}:${modId}:${cleaned}`;
+  _modTracks.set(mapKey, {
+    modId,
+    origin: orig,
+    songKey: cleaned,
+    priority: Number.isFinite(Number(priority)) ? Number(priority) : 100,
+    fileName: fileName || songNameOrKey,
+    loadBytes,
+  });
+  rebuildModMusicIndex();
+  return true;
+}
+
+export function unregisterModMusicTrack(modId, songNameOrKey, { origin = 'plugin' } = {}) {
+  if (!modId || typeof songNameOrKey !== 'string') return false;
+  const cleaned = replacementEntry(songNameOrKey)?.key || replacementKey(songNameOrKey);
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const deleted = _modTracks.delete(`${orig}:${modId}:${cleaned}`);
+  if (deleted) rebuildModMusicIndex();
+  return deleted;
+}
+
+export function clearModMusicTracksForMod(modId, { origin = 'plugin' } = {}) {
+  let changed = false;
+  for (const [k, v] of _modTracks.entries()) {
+    if (v.modId === modId && (origin === 'all' || v.origin === origin)) {
+      _modTracks.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) rebuildModMusicIndex();
+}
+
+export function clearDataModMusicTracks() {
+  let changed = false;
+  for (const [k, v] of _modTracks.entries()) {
+    if (v.origin === 'data') {
+      _modTracks.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) rebuildModMusicIndex();
+}
+
+export function _resetModMusicTracks() {
+  _modTracks.clear();
+  _modIndex = new Map();
+}
+
+export const modMusicTrackCount = () => _modIndex.size;
+
 /** Is there a replacement for this song? SYNCHRONOUS, and that is the
  *  point: MusicService.playSong has to decide which path it is on
  *  before it can return, while loading and decoding the audio cannot
  *  happen until later. A Map hit behind DFU's gate is the whole cost. */
-export const hasReplacement = (songName) => replacementFor(songName, _index) !== null;
+export const hasReplacement = (songName) =>
+  replacementFor(songName, _index) !== null || (_modIndex.size > 0 && _modIndex.has(replacementKey(songName)));
 
 export function clearMusicReplacements() {
   _index = new Map();
@@ -170,12 +261,26 @@ export function clearMusicReplacements() {
  */
 export async function replacementBytes(songName) {
   const fileName = replacementFor(songName, _index);
-  if (!fileName || !_load) return null;
-  try {
-    const bytes = await _load(fileName);
-    return bytes && bytes.byteLength > 0 ? bytes : null;
-  } catch (e) {
-    console.warn(`[music] replacement ${fileName} would not load:`, e?.message ?? e);
-    return null;
+  if (fileName && _load) {
+    try {
+      const bytes = await _load(fileName);
+      if (bytes && bytes.byteLength > 0) return bytes;
+    } catch (e) {
+      console.warn(`[music] replacement ${fileName} would not load:`, e?.message ?? e);
+    }
   }
+  if (_modIndex.size > 0) {
+    const modEntry = _modIndex.get(replacementKey(songName));
+    if (modEntry) {
+      try {
+        const raw = await modEntry.loadBytes();
+        const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+        return bytes && bytes.byteLength > 0 ? bytes : null;
+      } catch (e) {
+        console.warn(`[music] mod replacement ${modEntry.modId}/${modEntry.fileName} would not load:`, e?.message ?? e);
+        return null;
+      }
+    }
+  }
+  return null;
 }

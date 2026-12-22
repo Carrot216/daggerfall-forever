@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Dicsőség kihívója
 living.nemesis.archetype.grudge,Bosszúálló
 living.nemesis.archetype.marauder,Kaotikus martalóc
 rvn.page.off,A kísértetek ki vannak kapcsolva a beállításokban.
+menu.mods.depError,Függőségi hiba
+menu.mods.requires,Szükséges
+menu.mods.sharedAssets,Megosztott erőforrások

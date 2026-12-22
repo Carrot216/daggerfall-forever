@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Kunnian haastaja
 living.nemesis.archetype.grudge,Kaunainen kostaja
 living.nemesis.archetype.marauder,Kaoottinen ryöväri
 rvn.page.off,Kostonhenget on poistettu käytöstä asetuksissa.
+menu.mods.depError,Riippuvuusvirhe
+menu.mods.requires,Vaatii
+menu.mods.sharedAssets,Jaetut resurssit

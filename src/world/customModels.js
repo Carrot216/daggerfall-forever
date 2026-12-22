@@ -16,6 +16,140 @@
 // (`emptyModel`).
 
 const _models = new Map(); // id -> { build, isOn, cached, climateFree, needs, buildSliced }
+// Mod API v2.3: isolated mod override layers queried before built-ins so disabling a mod always restores DFF originals.
+const _modModels = new Map(); // id -> Array<{ modId, origin, priority, build, cached, climateFree, needs, buildSliced }>
+const _modAliases = new Map(); // id -> Array<{ modId, origin, priority, model, remap, turn }>
+
+function sortLayerEntries(arr) {
+  arr.sort((a, b) => b.priority - a.priority);
+}
+
+function modModelForId(id) {
+  if (_modModels.size === 0) return null;
+  const arr = _modModels.get(Number(id));
+  return arr && arr.length > 0 ? arr[0] : null;
+}
+
+function modAliasForId(id) {
+  if (_modAliases.size === 0) return null;
+  const arr = _modAliases.get(Number(id));
+  return arr && arr.length > 0 ? arr[0] : null;
+}
+
+export function registerModCustomModel(
+  modId,
+  id,
+  build,
+  { origin = 'plugin', priority = 100, climateFree = false, needs = [], buildSliced = null } = {},
+) {
+  const numId = Number(id);
+  if (!modId || !Number.isFinite(numId) || typeof build !== 'function') return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const prio = Number.isFinite(Number(priority)) ? Number(priority) : 100;
+  let arr = _modModels.get(numId);
+  if (!arr) {
+    arr = [];
+    _modModels.set(numId, arr);
+  }
+  const existingIdx = arr.findIndex((e) => e.modId === modId && e.origin === orig);
+  if (existingIdx >= 0) arr.splice(existingIdx, 1);
+  // Push before sort so equal-priority later registration wins
+  arr.unshift({
+    modId,
+    origin: orig,
+    priority: prio,
+    build,
+    cached: null,
+    climateFree: Boolean(climateFree),
+    needs: Object.freeze([...needs].map(Number)),
+    buildSliced: typeof buildSliced === 'function' ? buildSliced : null,
+  });
+  sortLayerEntries(arr);
+  return true;
+}
+
+export function unregisterModCustomModel(modId, id, { origin = 'plugin' } = {}) {
+  const numId = Number(id);
+  const arr = _modModels.get(numId);
+  if (!arr) return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const idx = arr.findIndex((e) => e.modId === modId && e.origin === orig);
+  if (idx < 0) return false;
+  arr.splice(idx, 1);
+  if (arr.length === 0) _modModels.delete(numId);
+  return true;
+}
+
+export function registerModModelAlias(
+  modId,
+  id,
+  { model, remap = {}, turn = 0 },
+  { origin = 'plugin', priority = 100 } = {},
+) {
+  const numId = Number(id);
+  const targetModel = Number(model);
+  if (!modId || !Number.isFinite(numId) || !Number.isFinite(targetModel)) return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const prio = Number.isFinite(Number(priority)) ? Number(priority) : 100;
+  let arr = _modAliases.get(numId);
+  if (!arr) {
+    arr = [];
+    _modAliases.set(numId, arr);
+  }
+  const existingIdx = arr.findIndex((e) => e.modId === modId && e.origin === orig);
+  if (existingIdx >= 0) arr.splice(existingIdx, 1);
+  arr.unshift({
+    modId,
+    origin: orig,
+    priority: prio,
+    model: targetModel,
+    remap: Object.freeze({ ...remap }),
+    turn: Number(turn) || 0,
+  });
+  sortLayerEntries(arr);
+  return true;
+}
+
+export function unregisterModModelAlias(modId, id, { origin = 'plugin' } = {}) {
+  const numId = Number(id);
+  const arr = _modAliases.get(numId);
+  if (!arr) return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const idx = arr.findIndex((e) => e.modId === modId && e.origin === orig);
+  if (idx < 0) return false;
+  arr.splice(idx, 1);
+  if (arr.length === 0) _modAliases.delete(numId);
+  return true;
+}
+
+export function clearModCustomModelsForMod(modId, { origin = 'plugin' } = {}) {
+  const orig = origin === 'all' ? 'all' : (origin === 'data' ? 'data' : 'plugin');
+  for (const [id, arr] of [..._modModels.entries()]) {
+    const next = arr.filter((e) => !(e.modId === modId && (orig === 'all' || e.origin === orig)));
+    if (next.length === 0) _modModels.delete(id);
+    else if (next.length !== arr.length) _modModels.set(id, next);
+  }
+  for (const [id, arr] of [..._modAliases.entries()]) {
+    const next = arr.filter((e) => !(e.modId === modId && (orig === 'all' || e.origin === orig)));
+    if (next.length === 0) _modAliases.delete(id);
+    else if (next.length !== arr.length) _modAliases.set(id, next);
+  }
+}
+
+export function clearDataModCustomModels() {
+  for (const [id, arr] of [..._modModels.entries()]) {
+    const next = arr.filter((e) => e.origin !== 'data');
+    if (next.length === 0) _modModels.delete(id);
+    else if (next.length !== arr.length) _modModels.set(id, next);
+  }
+  for (const [id, arr] of [..._modAliases.entries()]) {
+    const next = arr.filter((e) => e.origin !== 'data');
+    if (next.length === 0) _modAliases.delete(id);
+    else if (next.length !== arr.length) _modAliases.set(id, next);
+  }
+}
+
+export const modCustomModelCount = () => _modModels.size + _modAliases.size;
 /** IC-GRAND (bible/03-World/Arena-Provinces.md IC-GRAND): MODEL FAMILIES - a run of ids answered by one law, built when first
  *  asked and kept a bounded number at a time (an LRU, `keep`), so a city of forty thousand cells registers no model up
  *  front and holds only the ones near it: `{ owns(id), build(id, ctx), keep, climateFree, solid }`. A family is asked
@@ -76,6 +210,12 @@ export function registerCustomModel(
  *  (scenes/dataPipeline.js getGpuMesh, handed a streamed pixel's breather by scenes/world.js); else customModelFor's own
  *  build. Built once either way. */
 export async function customModelBuilt(id, ctx = null, breathe = null) {
+  const mm = modModelForId(id);
+  if (mm) {
+    if (mm.cached || !breathe || !mm.buildSliced) return (mm.cached ??= mm.build(ctx));
+    const built = await mm.buildSliced(ctx, breathe);
+    return (mm.cached ??= built);
+  }
   const m = _models.get(Number(id));
   if (!m) {
     const f = familyOf(Number(id));
@@ -87,12 +227,16 @@ export async function customModelBuilt(id, ctx = null, breathe = null) {
   return (m.cached ??= built);
 }
 /** ARENA1: whether a registered model wears its pictures whatever the climate (RuntimeMaterials, ApplyClimate 0). */
-export const isClimateFreeModel = (id) => !!(_models.get(Number(id))?.climateFree ?? familyOf(Number(id))?.climateFree);
+export const isClimateFreeModel = (id) => {
+  const mm = modModelForId(id);
+  if (mm) return !!mm.climateFree;
+  return !!(_models.get(Number(id))?.climateFree ?? familyOf(Number(id))?.climateFree);
+};
 /** ARENA1: the texture table a climate-free model is drawn and merged by - empty, so no swap a host made for the
  *  models around it reaches it. Never written. */
 export const NO_CLIMATE_REMAP = new Map();
 /** ARENA1: the classic models a registered model's build reads, or none. */
-export const customModelNeeds = (id) => _models.get(Number(id))?.needs ?? [];
+export const customModelNeeds = (id) => modModelForId(id)?.needs ?? _models.get(Number(id))?.needs ?? [];
 export function unregisterCustomModel(id) {
   _models.delete(Number(id));
   _aliases.delete(Number(id));
@@ -119,6 +263,8 @@ export function registerModelAlias(id, { model, remap = {}, turn = 0 }, isOn = (
 export const aliasTurnOf = (id) => customAliasFor(id)?.turn ?? 0;
 /** The alias registered for `id` while its switch is on - { model, remap } - else null. */
 export function customAliasFor(id) {
+  const ma = modAliasForId(id);
+  if (ma) return ma;
   const a = _aliases.get(Number(id));
   return a && a.isOn() ? a : null;
 }
@@ -134,6 +280,8 @@ export const classicModelIdOf = (id) => customAliasFor(id)?.model ?? Number(id);
 
 /** The model registered for `id` while its switch is on, built once; else null. */
 export function customModelFor(id, ctx = null) {
+  const mm = modModelForId(id);
+  if (mm) return (mm.cached ??= mm.build(ctx));
   const m = _models.get(Number(id));
   if (!m) {
     const f = familyOf(Number(id));
@@ -143,10 +291,12 @@ export function customModelFor(id, ctx = null) {
   return (m.cached ??= m.build(ctx));
 }
 export const hasCustomModel = (id) =>
-  _models.has(Number(id)) ? !!_models.get(Number(id))?.isOn() : !!familyOf(Number(id));
+  modModelForId(id) != null || (_models.has(Number(id)) ? !!_models.get(Number(id))?.isOn() : !!familyOf(Number(id)));
 /** IC-STUTTER (bible/03-World/Arena-Provinces.md IC-STUTTER): whether customModelFor(id) answers without building - a
  *  registered model built once (or off), a family's kept. @param {number} id */
 export function customModelReady(id) {
+  const mm = modModelForId(id);
+  if (mm) return mm.cached != null;
   const m = _models.get(Number(id));
   if (m) return m.cached != null || !m.isOn();
   return !!familyOf(Number(id))?.cache.has(Number(id));
@@ -166,6 +316,8 @@ export function emptyModel() {
 /** Test seam. */
 export function _resetCustomModels() {
   _models.clear();
+  _modModels.clear();
   _aliases.clear();
+  _modAliases.clear();
   _families.length = 0;
 }

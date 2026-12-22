@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,영광의 도전자
 living.nemesis.archetype.grudge,원한의 복수자
 living.nemesis.archetype.marauder,혼돈의 약탈자
 rvn.page.off,설정에서 레버넌트가 꺼져 있습니다.
+menu.mods.depError,종속성 오류
+menu.mods.requires,필수
+menu.mods.sharedAssets,공유 에셋

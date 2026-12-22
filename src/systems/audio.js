@@ -113,10 +113,54 @@ export function voiceRoom(live, level, max = REAL_VOICES, flat = false) {
 let _oneShotObserver = null;
 export function setOneShotObserver(fn) { _oneShotObserver = typeof fn === 'function' ? fn : null; }
 
-/** Stage 6 (Morrowind Audio): optional synchronous one-shot interceptor.
- *  Returns a positive duration when it handled playback (classic clip skipped), or null/undefined to fall through. */
-let _soundInterceptor = null;
-export function setSoundInterceptor(fn) { _soundInterceptor = typeof fn === 'function' ? fn : null; }
+/** Stage 6 (Morrowind Audio) + Mod API v2.3: priority-sorted synchronous one-shot interceptors.
+ *  Each entry returns a positive duration when it handled playback (classic clip skipped), or null/undefined to fall through. */
+/** @type {Array<{ id: string, priority: number, fn: Function }>} */
+const _soundInterceptors = [];
+
+export function registerSoundInterceptor(id, fn, priority = 0) {
+  if (!id || typeof fn !== 'function') return false;
+  const key = String(id);
+  const prio = Number.isFinite(Number(priority)) ? Number(priority) : 0;
+  const idx = _soundInterceptors.findIndex((e) => e.id === key);
+  if (idx >= 0) _soundInterceptors.splice(idx, 1);
+  _soundInterceptors.push({ id: key, priority: prio, fn });
+  _soundInterceptors.sort((a, b) => b.priority - a.priority);
+  return true;
+}
+
+export function unregisterSoundInterceptor(id) {
+  const key = String(id);
+  const idx = _soundInterceptors.findIndex((e) => e.id === key);
+  if (idx >= 0) {
+    _soundInterceptors.splice(idx, 1);
+    return true;
+  }
+  return false;
+}
+
+function _runSoundInterceptors(engine, req) {
+  if (_soundInterceptors.length === 0) return null;
+  for (let i = 0; i < _soundInterceptors.length; i++) {
+    try {
+      const dur = _soundInterceptors[i].fn(engine, req);
+      if (typeof dur === 'number' && dur > 0) return dur;
+    } catch { /* an interceptor never breaks audio */ }
+  }
+  return null;
+}
+
+/** Backward-compatible single-slot wrapper (priority 0) used by mwAudio.js and existing tests. */
+export function setSoundInterceptor(fn) {
+  if (typeof fn === 'function') registerSoundInterceptor('__legacy_default', fn, 0);
+  else unregisterSoundInterceptor('__legacy_default');
+}
+
+/** Optional synchronous loop buffer override hook (checked after soundSilenced and loose WAV replacement). */
+let _loopBufferOverride = null;
+export function setLoopBufferOverride(fn) {
+  _loopBufferOverride = typeof fn === 'function' ? fn : null;
+}
 
 /** AUDIT SD III (A3): how long a named bed (AudioEngine.setBed) takes to rise as it begins and to fade as it is let go
  *  (s) - the arena's crowd bed's (systems/arena/arenaSound.js BED_FADE_S). */
@@ -555,6 +599,12 @@ export class AudioEngine {
     if (typeof index === 'number') {
       if (soundSilenced(index)) return null;   // SNDREP1: the player switched this sound off - it plays as a missing clip does: not at all
       const r = this._replacement?.(index); if (r) return r;   // a loose WAV from the attached pack wins once decoded
+      if (_loopBufferOverride) {
+        try {
+          const m = _loopBufferOverride(this, index);
+          if (m) return m;
+        } catch { /* override never breaks audio */ }
+      }
     }
     let b = this.buffers.get(index);
     if (b !== undefined) return b;
@@ -639,11 +689,9 @@ export class AudioEngine {
     // were stamped too, and each swallowed the click of any press near it.
     if (globalThis.event && typeof globalThis.event.type === 'string') this.lastOneShotAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
     if (!this._ready()) return undefined;
-    if (_soundInterceptor && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
-      try {
-        const dur = _soundInterceptor(this, { mode: '2d', index, volume, pitch });
-        if (typeof dur === 'number' && dur > 0) return dur;
-      } catch { /* an interceptor never breaks audio */ }
+    if (_soundInterceptors.length > 0 && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
+      const dur = _runSoundInterceptors(this, { mode: '2d', index, volume, pitch });
+      if (typeof dur === 'number' && dur > 0) return dur;
     }
     const buf = this._buffer(index);
     if (!buf) return undefined;
@@ -826,6 +874,110 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Ephemerally decode and play an audio buffer at a 3D scene position (HRTF, voice-cap, anti-NaN safety)
+   * without retaining it in `this.buffers`.
+   * @param {Uint8Array|ArrayBuffer|ArrayBufferView} bytes
+   * @param {ArrayLike<number>} pos
+   * @param {{ volume?: number, pitch?: number, refDistance?: number, maxDistance?: number, distanceModel?: string, rolloffFactor?: number, channel?: string|null, interrupt?: boolean }} [opts]
+   */
+  async play3dBuffer(
+    bytes,
+    pos,
+    {
+      volume = 0.8,
+      pitch = 1,
+      refDistance = 1,
+      maxDistance = 500,
+      distanceModel = 'inverse',
+      rolloffFactor = 1,
+      channel = null,
+      interrupt = true,
+    } = {},
+  ) {
+    let raw = null;
+    if (bytes instanceof Uint8Array || bytes instanceof ArrayBuffer || ArrayBuffer.isView(bytes)) {
+      raw = bytes;
+    }
+    if (!raw || raw.byteLength === 0) {
+      return { ok: false, error: 'Empty audio data' };
+    }
+    if (!pos || typeof pos.length !== 'number' || pos.length < 3 || !Number.isFinite(pos[0]) || !Number.isFinite(pos[1]) || !Number.isFinite(pos[2])) {
+      return { ok: false, error: 'Invalid 3D position' };
+    }
+    if (!this._ready()) {
+      return { ok: false, error: 'Audio context is not running' };
+    }
+
+    const ch = typeof channel === 'string' && channel.trim() ? channel.trim() : null;
+    const gens = (this._ephemeralChannelGen ??= new Map());
+    const channels = (this._ephemeralChannels ??= new Map());
+    if (ch && interrupt) {
+      this.stopChannel(ch);
+    }
+    const gen = ch ? (gens.get(ch) ?? 0) : 0;
+
+    let src = null, gain = null, pan = null;
+    try {
+      const buf = await this.ctx.decodeAudioData(decodableCopy(raw));
+      if (!this._ready() || (ch && (gens.get(ch) ?? 0) !== gen)) {
+        return { ok: false, cancelled: true };
+      }
+      const vol = Number.isFinite(Number(volume)) ? Math.max(0, Math.min(2, Number(volume))) : 0.8;
+      const rate = Number.isFinite(Number(pitch)) && Number(pitch) > 0 ? Math.max(0.25, Math.min(4, Number(pitch))) : 1;
+      const ref = Number.isFinite(Number(refDistance)) && Number(refDistance) > 0 ? Number(refDistance) : 1;
+      const max = Number.isFinite(Number(maxDistance)) && Number(maxDistance) >= ref ? Number(maxDistance) : 500;
+      const rolloff = Number.isFinite(Number(rolloffFactor)) && Number(rolloffFactor) >= 0 ? Number(rolloffFactor) : 1;
+      const L0 = this._listener;
+      const d = Math.hypot(pos[0] - L0.x, pos[1] - L0.y, pos[2] - L0.z);
+      const level = vol * this._scale * distanceGain(d, { refDistance: ref, maxDistance: max, distanceModel, rolloffFactor: rolloff });
+      if (!this._voiceTake(level)) {
+        return { ok: false, error: 'No available audio voice' };
+      }
+      const out = this._out();
+      if (!out) return { ok: false, error: 'Audio output unavailable' };
+      src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = rate;
+      pan = this._panner(pos, { refDistance: ref, maxDistance: max, distanceModel, rolloffFactor: rolloff });
+      gain = this.ctx.createGain();
+      gain.gain.value = vol * this._scale;
+      src.connect(gain).connect(pan).connect(out);
+      const dur = buf.duration / rate;
+
+      let stopped = false;
+      /** @type {{ stop: () => void }} */
+      const entry = {
+        stop: () => {
+          if (stopped) return;
+          stopped = true;
+          try { src?.stop(); } catch { /* already ended */ }
+          releaseNodes(src, gain, pan);
+          if (ch) channels.get(ch)?.delete(entry);
+        },
+      };
+
+      if (ch) {
+        let set = channels.get(ch);
+        if (!set) {
+          set = new Set();
+          channels.set(ch, set);
+        }
+        set.add(entry);
+      }
+
+      this._voiceKeep(src, gain, pan, level, dur, () => {
+        stopped = true;
+        if (ch) channels.get(ch)?.delete(entry);
+      });
+      src.start();
+      return { ok: true, duration: dur, stop: entry.stop };
+    } catch (err) {
+      releaseNodes(src, gain, pan);
+      return { ok: false, error: err?.message ?? String(err) };
+    }
+  }
+
   /** RPT1026-EVENTS VOICE-CAP: may a one-shot reaching the ear at `level` take a voice now (voiceRoom over the ones still
    *  sounding - the quietest faded out for it at REAL_VOICES)? AUDIT RPT1026 I2: `flat` a flat shot's, which always may. */
   _voiceTake(level, flat = false) {
@@ -883,11 +1035,9 @@ export class AudioEngine {
 
   /** PlayOneShot(uint soundID, ...) - DaggerfallAudioSource.cs:232-238. */
   playOneShotId(id, volume = 1) {
-    if (this._ready() && _soundInterceptor) {
-      try {
-        const dur = _soundInterceptor(this, { mode: '2d-id', id, volume });
-        if (typeof dur === 'number' && dur > 0) return dur;
-      } catch { /* an interceptor never breaks audio */ }
+    if (this._ready() && _soundInterceptors.length > 0) {
+      const dur = _runSoundInterceptors(this, { mode: '2d-id', id, volume });
+      if (typeof dur === 'number' && dur > 0) return dur;
     }
     const index = this.soundIndexForId(id);
     return index >= 0 ? this.playOneShot(index, volume) : undefined;
@@ -898,11 +1048,9 @@ export class AudioEngine {
    *  leaves the source holding an index; the port has no persistent
    *  source object at these call sites, so it resolves per shot. */
   play3dId(id, pos, volume = 1, opts = undefined) {
-    if (this._ready() && _soundInterceptor) {
-      try {
-        const dur = _soundInterceptor(this, { mode: '3d-id', id, pos, volume, opts });
-        if (typeof dur === 'number' && dur > 0) return dur;
-      } catch { /* an interceptor never breaks audio */ }
+    if (this._ready() && _soundInterceptors.length > 0) {
+      const dur = _runSoundInterceptors(this, { mode: '3d-id', id, pos, volume, opts });
+      if (typeof dur === 'number' && dur > 0) return dur;
     }
     const index = this.soundIndexForId(id);
     return index >= 0 ? this.play3d(index, pos, volume, opts) : undefined;
@@ -1096,11 +1244,9 @@ export class AudioEngine {
    *  @param {{ refDistance?: number, maxDistance?: number, distanceModel?: string, pitch?: number, far?: boolean | string }} [opts] */
   play3d(index, pos, volume = 1, { refDistance = 1, maxDistance = 500, distanceModel = 'inverse', pitch = 1, far = false } = {}) {
     if (!this._ready()) return undefined;
-    if (_soundInterceptor && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
-      try {
-        const dur = _soundInterceptor(this, { mode: '3d', index, pos, volume, opts: { refDistance, maxDistance, distanceModel, pitch, far } });
-        if (typeof dur === 'number' && dur > 0) return dur;
-      } catch { /* an interceptor never breaks audio */ }
+    if (_soundInterceptors.length > 0 && !(typeof index === 'number' && (soundSilenced(index) || this._replacement?.(index)))) {
+      const dur = _runSoundInterceptors(this, { mode: '3d', index, pos, volume, opts: { refDistance, maxDistance, distanceModel, pitch, far } });
+      if (typeof dur === 'number' && dur > 0) return dur;
     }
     const buf = this._buffer(index);
     if (!buf) return undefined;

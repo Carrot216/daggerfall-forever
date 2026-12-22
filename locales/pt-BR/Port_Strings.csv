@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Desafiante da Glória
 living.nemesis.archetype.grudge,Vingador Rancoroso
 living.nemesis.archetype.marauder,Saqueador Caótico
 rvn.page.off,Os revenants estão desativados nas configurações.
+menu.mods.depError,Erro de dependência
+menu.mods.requires,Requer
+menu.mods.sharedAssets,Recursos compartilhados

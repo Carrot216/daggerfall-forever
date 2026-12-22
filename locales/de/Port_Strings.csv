@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Ruhmesherausforderer
 living.nemesis.archetype.grudge,Grollrächer
 living.nemesis.archetype.marauder,Chaotischer Marodeur
 rvn.page.off,Wiedergänger sind in den Einstellungen deaktiviert.
+menu.mods.depError,Abhängigkeitsfehler
+menu.mods.requires,Benötigt
+menu.mods.sharedAssets,Geteilte Ressourcen

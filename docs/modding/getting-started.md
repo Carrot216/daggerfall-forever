@@ -68,7 +68,10 @@ Every mod must declare a `manifest.json` at its root:
 | `description` | No | Summary displayed in the Mod Manager. |
 | `enabled` | No | Default enabled state (`true` or `false`). |
 | `locales` | No | Relative path to an autonomous `locales.json` mapping language codes (`en`, `ru`, `de`, `ja`, etc.) to `{ key: text }`. |
-| `data` | No | Map of data categories (`combat`, `potions`, `ingredients`, `alchemyEffects`, `materials`, `quality`, `items`, `spells`, `legendaries`, `animations`) to relative JSON paths. |
+| `dependencies` | No | Array of required/optional dependencies (`"mod-id"` or `{ "id": "mod-id", "minVersion": "1.0.0", "optional": false }`). Sorted deterministically before dependents load. |
+| `optionalDependencies` | No | Shorthand array of optional mod IDs ordered before this mod when active. |
+| `sharedAssets` | No | Opt-in cross-mod read access (`true`, `["core-mod-id"]`, or `{ "allow": ["core-mod-id"], "dirs": ["assets", "audio"] }`). Badged in the Mod Manager. |
+| `data` | No | Map of data categories (`combat`, `potions`, `ingredients`, `alchemyEffects`, `materials`, `quality`, `items`, `spells`, `legendaries`, `animations`, `audio`, `music`, `textures`, `models`) to relative JSON paths. |
 | `settings` | No | Array of Mini-MCM setting schemas (`boolean`, `number`, `select`) rendered under **⚙ Settings** in the Mod Manager. |
 | `localPorts` | No | Array of desktop-only `127.0.0.1` ports (`1024..65535`) authorized for `api.net.fetchLocal`, badged in the Mod Manager. |
 | `entry` | No | Relative path to the JS plugin entrypoint (e.g. `"plugin.js"`). |
@@ -84,6 +87,10 @@ Every mod must declare a `manifest.json` at its root:
 * `spells` — Array of `SpellRecords.json`-compatible spell definitions merged into `SPELLS.STD` and offered by spell vendors (`vendorGroups`, e.g. `["MagesGuild"]` or `["Temples"]`). Supports `nameKey`, `customSchool`, `castMeta`, `tags`, Chain targeting (`rangeType: 5`), and namespaced custom effects (`{ "type": -1, "subType": -1, "key": "modId:slug", ... }`). Spells registered via `data.spells` or `api.spells.registerOffered` are automatically tagged `modSpell: true`.
 * `legendaries` — Array of legendary item records (`id`, `name`, `group`, `templates`, `affixes`, `enchantment?`, `power?`, `lore?`). Supports `nameKey`, `loreKey`, and `power.nameKey`/`briefKey`/`textKey`.
 * `animations` — `.kf` animation sources and group overrides for `thirdPerson`, `firstPerson`, or `both` without JavaScript.
+* `audio` — `{ overrides: [{ clip | soundId, file | files, priority?, volume?, pitch?, loop? }] }` for `DAGGER.SND` clip/loop overrides.
+* `music` — `{ songs: [{ song, file, priority? }], categories: [{ category, file | files, priority? }] }` for song-name or streaming category overrides.
+* `textures` — `{ dir?: "textures", priority?, lazy?, readOnly?, entries?: [{ archive, record, frame?, map?, dye?, file, standIn?, cutout?, offset? }] }` (`standIn: true` requires `archive >= 40000`).
+* `models` — `{ props?: [{ archive, record, nif, id?, texturesDir?, scaleBias?, gridYaw?, label?, priority? }], aliases?: [{ id, model, remap?, turn?, priority? }] }`.
 
 ### Mini-MCM Settings Schema (`manifest.json → settings`)
 Each entry in `settings` supports:
@@ -123,17 +130,23 @@ export default function init(api) {
 
 ---
 
-## 5. Sandbox API v2 Reference (`api`)
+## 5. Sandbox API v2.3 Reference (`api`)
 
 ### `api.events`
-* `api.events.on(eventName, handler)` — Subscribe to engine events. Returns an unsubscribe function.
+* `api.events.on(eventName, handler)` — Subscribe to engine or `mod:*` events.
 * `api.events.off(eventName, handler)` — Unsubscribe a handler.
+* `api.events.emit(eventName, payload)` — Emit a mod-namespaced event (`eventName` must start with `'mod:'`; engine event names are rejected).
 * **Available events:**
   * Tick & time: `worldTick`, `secondTick`, `magicRound`
   * Combat: `combatAttackResolved`, `combat:enemyKill`, `weaponWallClank`, `playerCast`, `spellLanded`, `playerKill`, `playerStruck`
   * Inventory & movement: `itemTaken`, `player:crouchChanged`, `player:sneakChanged`, `player:interactionModeChanged`
-  * Dialogue: `dialogue:npcSpoke` (`{ kind, question, answer, npcName, npcRace, npcGender, npcSeed, isStatic, regionIndex, timestamp }`), `dialogue:closed`
-  * Skills & Perks: `skillRaised`, `perk:unlocked`
+  * Dialogue & Music: `dialogue:npcSpoke` (`{ kind, question, answer, npcName, npcRace, npcGender, npcSeed, isStatic, regionIndex, timestamp }`), `dialogue:closed`, `music:trackChanged` (`{ source, track, category }`)
+  * Mods, Skills & Perks: `mod:serviceRegistered`, `mod:*`, `skillRaised`, `perk:unlocked`
+
+### `api.mods` (Inter-Mod Core & Services)
+* `api.mods.list({ includeDisabled? })` / `get(modId)` / `isActive(modId)` — Read-only frozen metadata snapshots (including custom manifest sections).
+* `api.mods.registerService(serviceName, iface)` / `getService(ownerModId, serviceName)` / `listServices(ownerModId?)` — Expose and consume inter-mod service interfaces (auto-cleaned on disable/unload).
+* `api.mods.canReadAssets(targetModId, relPath?)` / `listFiles(targetModId, subDir?)` / `readFile(targetModId, relPath)` / `readJson(targetModId, relPath)` / `readFileBytes(targetModId, relPath)` — Read files strictly inside another active mod's opt-in `manifest.sharedAssets` directories.
 
 ### `api.modifiers`
 All registered modifiers are tracked per mod and **automatically removed** when the mod is disabled or unloaded:
@@ -174,7 +187,25 @@ All registered modifiers are tracked per mod and **automatically removed** when 
 ### `api.audio`
 * `api.audio.play(clipName, volume = 0.7)` — Play a built-in `SOUND` clip safely.
 * `api.audio.playBuffer(bytes, { volume?, pitch?, channel?, interrupt? })` — Ephemerally decode and play audio bytes (e.g. WAV/TTS) without retaining buffers in memory; supports channel interruption and returns `{ ok, duration, stop }`.
+* `api.audio.play3dBuffer(bytes, pos, { volume?, pitch?, refDistance?, maxDistance?, distanceModel?, rolloffFactor?, channel?, interrupt? })` — Ephemeral 3D HRTF buffer playback with anti-NaN position validation.
 * `api.audio.stopChannel(channel = 'default')` — Stop active ephemeral playback and cancel in-flight decodes on a mod-scoped channel.
+* `api.audio.registerSound(soundId, source, opts?)` / `unregisterSound(soundId)` / `playCustom(soundId, opts?)` / `play3dCustom(soundId, pos, opts?)` — Reusable custom sound handles backed by a bounded LRU-64 decoded cache.
+* `api.audio.registerClipOverride(clipOrSpec, bytesOrVariants, { priority?, volume?, pitch?, loop?, preload? })` / `clearClipOverride(clipOrSpec)` — Priority-chained `DAGGER.SND` overrides (zero-double-play; default priority `100` outranks built-in audio hooks at `0`).
+* `api.audio.registerMusicOverride(spec)` / `clearMusicOverride(songOrCategory)` — Override a classic song (`{ song, loadBytes, priority? }`) or streaming music category (`{ category, tracks, priority? }`).
+* `api.audio.listSoundClips()` — Frozen copy of `SOUND` clip name → index mappings.
+
+### `api.textures` (Native Texture Bridge)
+* `api.textures.registerOverride({ archive, record, frame?, map?, dye?, bytes | load, priority?, lazy?, readOnly?, standIn?, cutout?, offset? })` — Register a texture override or custom stand-in icon (`standIn: true` requires `archive >= 40000`). Returns `{ ok, key, unregister }`.
+* `api.textures.registerDirectory(subDir, { priority?, lazy?, readOnly? })` — Scan a mod-local directory for DFU-named `.png`/`.webp` files and register lazy loaders.
+* `api.textures.unregister(key)` / `clear()` / `parseName(fileName)` / `getTierInfo()` — Manage overrides, parse DFU names, and inspect shared memory budget usage.
+* **Precedence:** Loose Replacement Pack → non-yielding internal vendor art → native mods (`priority`, then load order) → yielding vendor stand-ins → attached `.dfmod` bundles.
+
+### `api.models` (Static `.nif` Props & ARCH3D Meshes)
+* `api.models.parseNif(bytes, name?)` — Validate and parse static `.nif` bytes (rejects skinned NIFs, non-finite coordinates, and meshes over 65,535 vertices / 196,608 indices).
+* `api.models.registerPropNif(sourceId, bytesOrParsed, { texturesDir?, resolveTexture?, priority? })` / `unregisterPropNif(sourceId)` — Register a static `.nif` prop source (works with or without Morrowind `Data Files`; decodes `.dds`, `.tga`, `.bmp`, `.png`, `.webp`).
+* `api.models.setPropMapping({ archive, record, sourceId, scaleBias?, gridYaw?, label?, priority? })` / `clearPropMapping(archive, record)` / `listPropMappings({ all? })` — Map a classic flat billboard to a registered static `.nif` prop.
+* `api.models.registerMesh(modelId, meshOrBuilder, { climateFree?, priority? })` / `unregisterMesh(modelId)` — Non-destructive custom ARCH3D mesh override with strict validation.
+* `api.models.registerAlias(modelId, { model, remap?, turn?, priority? })` / `unregisterAlias(modelId)` — Non-destructive ARCH3D texture-remap alias override.
 
 ### `api.console`
 * `api.console.register(name, description, usage, fn)` — Register a console command (auto-unregistered on mod unload).
@@ -236,3 +267,16 @@ With `api.skills`, `api.spells.registerEffect`, `api.modifiers.castPayment`, `ap
 
 * **Idempotent & Save-Safe:** Keep effect IDs (`modId:slug`) and skill IDs (`modId:skill`) stable across releases. When a player disables your mod, DFF preserves dormant `entity.customSkills` and `modSpell` entries, formats inactive skills cleanly in UI (`Skill (Inactive)`), offers a 0-gold Guild Skill Swap for orphaned career slots, strips unloaded mod effects on load/disable, and refuses casts of disabled-mod spells without spending resources.
 * **Reference Implementation:** See [Custom Skills & Magic Schools](/custom-skills/) and the [Blood Magic Mod Walkthrough](/modding/examples#14-blood-magic-custom-skill-magic-school-showcase-disabled-by-default) (`mods/examples/blood-magic/`).
+
+---
+
+## 7. Building a Shared Framework / Core Mod
+
+Frameworks that coordinate multiple content packs and subsystems should build directly on Daggerfall Forever's Mod API v2.3 rather than replacing discovery or load order:
+
+1. **Keep Core, Packs, and Subsystems Separate:**
+   * A **Core mod** (`my-core`) exposes its API via `api.mods.registerService('core', iface)`, indexes participating packs using `api.mods.list()` + `api.mods.read*()`, and optionally mounts a unified UI panel via `api.ui.registerPanel`.
+   * **Zero-JS asset packs** declare `"dependencies": [{ "id": "my-core", "minVersion": "1.0.0" }]`, opt into `"sharedAssets": { "allow": ["my-core"], "dirs": ["meta", "audio", "textures", "models"] }`, and supply declarative `data.audio` / `data.music` / `data.textures` / `data.models` JSON.
+   * **Subsystem mods** declare `"dependencies": ["my-core"]`, retrieve `api.mods.getService('my-core', 'core')` inside `init(api)`, and coordinate via `api.events.emit('mod:mycore:...')`.
+2. **Single-File Bundling Constraint:** `plugin.js` runs as a single entrypoint (`export` syntax is stripped without resolving relative ES `import` statements inside the mod folder). Keep your source modular in your repo and bundle it into one `plugin.js` (e.g. with esbuild or Rollup) for release.
+3. **Reload & Disable Hygiene:** Always put pure asset packs in `data.*` so they survive `QuickLoad` plugin reloads without dropping decoded caches; disabling the Core mod automatically disqualifies dependents and cleanly restores original engine assets.

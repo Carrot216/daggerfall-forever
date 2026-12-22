@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Glory Challenger
 living.nemesis.archetype.grudge,Grudge Avenger
 living.nemesis.archetype.marauder,Chaotic Marauder
 rvn.page.off,Revenants are turned off in settings.
+menu.mods.depError,Dependency error
+menu.mods.requires,Requires
+menu.mods.sharedAssets,Shared Assets

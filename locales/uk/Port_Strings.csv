@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Шукач слави
 living.nemesis.archetype.grudge,Месник
 living.nemesis.archetype.marauder,Хаотичний мародер
 rvn.page.off,Ревенанти вимкнені в налаштуваннях.
+menu.mods.depError,Помилка залежності
+menu.mods.requires,Потребує
+menu.mods.sharedAssets,Спільні ресурси

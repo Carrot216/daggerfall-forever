@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Pretendent do chwały
 living.nemesis.archetype.grudge,Zacięty mściciel
 living.nemesis.archetype.marauder,Chaotyczny maruder
 rvn.page.off,Upiory zemsty są wyłączone w ustawieniach.
+menu.mods.depError,Błąd zależności
+menu.mods.requires,Wymaga
+menu.mods.sharedAssets,Współdzielone zasoby

@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Penantang Kejayaan
 living.nemesis.archetype.grudge,Pendendam
 living.nemesis.archetype.marauder,Perampok Kacau
 rvn.page.off,Revenant dimatikan di pengaturan.
+menu.mods.depError,Kesalahan dependensi
+menu.mods.requires,Membutuhkan
+menu.mods.sharedAssets,Aset Bersama

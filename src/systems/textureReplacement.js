@@ -109,9 +109,199 @@ export const textureKey = (archive, record, frame = 0, map = 'Albedo', dye = nul
 
 // ---- the registry, one shape with music ----------------------------
 
+export const MOD_TEXTURE_ARCHIVE_MIN = 40000;
+
 let _index = new Map();
 let _load = null;
 let _looseGen = 0; // VE2: bumps with every pick or clear - a picture built from the loose tier keys on it
+
+// ---- Mod API v2.3: native mod texture tier (_modTier) ----
+// Precedence: loose pack (_index) > non-yielding vendor (_vendor) > native mods (_modTier) > yielding vendor > dfmod (_bundle).
+// Fast-path: when _modTier.size === 0, every check short-circuits cleanly.
+const _modEntries = new Map(); // `${origin}:${modId}:${key}` -> entry
+let _modTier = new Map(); // key -> winning entry
+let _modGen = 0;
+let _modBatchDepth = 0;
+let _modBatchDirty = false;
+
+function rebuildModTier() {
+  if (_modEntries.size === 0) {
+    if (_modTier.size > 0) {
+      _modTier = new Map();
+      _modGen++;
+      tierChanged();
+    }
+    return;
+  }
+  const byKey = new Map();
+  for (const e of _modEntries.values()) {
+    let arr = byKey.get(e.key);
+    if (!arr) {
+      arr = [];
+      byKey.set(e.key, arr);
+    }
+    arr.push(e);
+  }
+  const next = new Map();
+  for (const [key, arr] of byKey.entries()) {
+    arr.sort((a, b) => (b.priority - a.priority) || (b.modOrder - a.modOrder));
+    next.set(key, arr[0]);
+  }
+  const changed = !sameEntries(_modTier, next);
+  _modTier = next;
+  if (changed) {
+    _modGen++;
+    tierChanged();
+  }
+}
+
+export function beginModTextureBatch() {
+  _modBatchDepth++;
+}
+
+export function endModTextureBatch() {
+  if (_modBatchDepth > 0) _modBatchDepth--;
+  if (_modBatchDepth === 0 && _modBatchDirty) {
+    _modBatchDirty = false;
+    rebuildModTier();
+  }
+}
+
+function commitModTextureChange() {
+  if (_modBatchDepth > 0) {
+    _modBatchDirty = true;
+    return;
+  }
+  rebuildModTier();
+}
+
+/**
+ * Register native mod texture overrides (or custom stand-in icons on archives >= 40000).
+ * @param {string} modId
+ * @param {Array<Record<string, any>>} entries
+ * @param {{ origin?: 'plugin'|'data', modOrder?: number }} [opts]
+ */
+export function registerModTextures(modId, entries, { origin = 'plugin', modOrder = 0 } = {}) {
+  if (!modId || !Array.isArray(entries) || entries.length === 0) return 0;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const order = Number.isFinite(Number(modOrder)) ? Number(modOrder) : 0;
+  let added = 0;
+  for (const e of entries) {
+    if (!Number.isFinite(e?.archive) || !Number.isFinite(e?.record)) continue;
+    if (typeof e.load !== 'function' && !(e.bytes instanceof Uint8Array || e.bytes instanceof ArrayBuffer)) continue;
+    const archive = Number(e.archive);
+    const record = Number(e.record);
+    const frame = Number(e.frame ?? 0);
+    const map = e.map ?? 'Albedo';
+    const dye = e.dye ?? null;
+    const wantStandIn = e.standIn === true;
+    if (wantStandIn && archive < MOD_TEXTURE_ARCHIVE_MIN) {
+      console.warn(`[texture] Mod '${modId}' rejected standIn on archive ${archive} (< ${MOD_TEXTURE_ARCHIVE_MIN})`);
+      continue;
+    }
+    const key = textureKey(archive, record, frame, map, dye);
+    const fileName = String(e.fileName || `${archive}_${record}-${frame}`);
+    const loadFn =
+      typeof e.load === 'function'
+        ? e.load
+        : () => (e.bytes instanceof Uint8Array ? e.bytes : new Uint8Array(e.bytes));
+    const entry = {
+      key,
+      modId,
+      origin: orig,
+      isMod: true,
+      archive,
+      record,
+      frame,
+      map,
+      dye,
+      fileName,
+      src: e.src || `mod:${modId}:${fileName}`,
+      load: loadFn,
+      lazy: e.lazy === true,
+      readOnly: e.readOnly === true,
+      standIn: wantStandIn,
+      cutout: e.cutout === true,
+      offset: e.offset ?? null,
+      priority: Number.isFinite(Number(e.priority)) ? Number(e.priority) : 100,
+      modOrder: order,
+    };
+    _modEntries.set(`${orig}:${modId}:${key}`, entry);
+    added++;
+  }
+  if (added > 0) commitModTextureChange();
+  return added;
+}
+
+export function unregisterModTexture(modId, key, { origin = 'plugin' } = {}) {
+  if (!modId || !key) return false;
+  const orig = origin === 'data' ? 'data' : 'plugin';
+  const deleted = _modEntries.delete(`${orig}:${modId}:${key}`);
+  if (deleted) commitModTextureChange();
+  return deleted;
+}
+
+export function clearModTexturesForMod(modId, { origin = 'plugin' } = {}) {
+  let changed = false;
+  for (const [k, v] of _modEntries.entries()) {
+    if (v.modId === modId && (origin === 'all' || v.origin === origin)) {
+      _modEntries.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) commitModTextureChange();
+}
+
+export function clearDataModTextures() {
+  let changed = false;
+  for (const [k, v] of _modEntries.entries()) {
+    if (v.origin === 'data') {
+      _modEntries.delete(k);
+      changed = true;
+    }
+  }
+  if (changed) commitModTextureChange();
+}
+
+export function _resetModTextures() {
+  _modEntries.clear();
+  _modBatchDepth = 0;
+  _modBatchDirty = false;
+  if (_modTier.size > 0) {
+    _modTier = new Map();
+    _modGen++;
+    tierChanged();
+  }
+}
+
+export const modTextureCount = () => _modTier.size;
+export const modTextureGeneration = () => _modGen;
+export const modTextureExists = (archive, record, frame = 0, map = 'Albedo', dye = null) =>
+  _modTier.size > 0 && _modTier.has(textureKey(archive, record, frame, map, dye));
+
+export function modTextureRecordsOf(archive) {
+  if (_modTier.size === 0) return [];
+  const a = Number(archive);
+  const out = [];
+  for (const e of _modTier.values()) {
+    if (e.archive === a && e.frame === 0 && e.map === 'Albedo' && e.dye == null) out.push(e.record);
+  }
+  return out.sort((x, y) => x - y);
+}
+
+export async function modTextureBytes(archive, record, frame = 0, map = 'Albedo', dye = null) {
+  if (_modTier.size === 0) return null;
+  const entry = _modTier.get(textureKey(archive, record, frame, map, dye));
+  if (!entry || typeof entry.load !== 'function') return null;
+  try {
+    const raw = await entry.load();
+    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+    return bytes && bytes.byteLength > 0 ? bytes : null;
+  } catch (e) {
+    console.warn(`[texture] mod replacement ${entry.modId}/${entry.fileName} would not load:`, e?.message ?? e);
+    return null;
+  }
+}
 
 /** Register a picked set; `load(fileName)` resolves to bytes. */
 export function setTextureReplacements(fileNames, load) {
@@ -316,7 +506,11 @@ export function clearVendorTextures() {
  *  back as a 1x1 nothing. The archive number cannot tell you; only the
  *  registration can, so it says. */
 export const isVendorArchive = (archive) => {
-  for (const e of _vendor.values()) if (e.standIn && e.archive === Number(archive)) return true;
+  const a = Number(archive);
+  for (const e of _vendor.values()) if (e.standIn && e.archive === a) return true;
+  if (_modTier.size > 0) {
+    for (const e of _modTier.values()) if (e.standIn && e.archive === a) return true;
+  }
   return false;
 };
 /** One past the highest RECORD vendored for an archive, off the
@@ -324,8 +518,12 @@ export const isVendorArchive = (archive) => {
  *  yet, or would not decode, must not shrink the archive underneath a
  *  caller that is about to ask for its record. */
 export function vendorRecordCount(archive) {
+  const a = Number(archive);
   let n = 0;
-  for (const e of _vendor.values()) if (e.standIn && e.archive === Number(archive)) n = Math.max(n, e.record + 1);
+  for (const e of _vendor.values()) if (e.standIn && e.archive === a) n = Math.max(n, e.record + 1);
+  if (_modTier.size > 0) {
+    for (const e of _modTier.values()) if (e.standIn && e.archive === a) n = Math.max(n, e.record + 1);
+  }
   return n;
 }
 /** DEX2 (bible/04-Characters/Enemy-Expansion.md section 6): THE FRAMES OF A STAND-IN'S RECORD, off the registry - frame 0
@@ -343,6 +541,13 @@ export function vendorFrameCount(archive, record) {
       if (!e.standIn || e.archive !== a || e.map !== 'Albedo') continue;
       if (!frames.has(e.record)) frames.set(e.record, new Set());
       frames.get(e.record).add(e.frame);
+    }
+    if (_modTier.size > 0) {
+      for (const e of _modTier.values()) {
+        if (!e.standIn || e.archive !== a || e.map !== 'Albedo') continue;
+        if (!frames.has(e.record)) frames.set(e.record, new Set());
+        frames.get(e.record).add(e.frame);
+      }
     }
     const counts = new Map();
     for (const [r, set] of frames) {
@@ -393,6 +598,12 @@ const vendorEntryOf = (archive, record, map = 'Albedo') => {
   if (bare) return bare;
   for (const e of _vendor.values())
     if (e.archive === Number(archive) && e.record === Number(record) && e.frame === 0 && e.map === map) return e;
+  if (_modTier.size > 0) {
+    const mb = _modTier.get(textureKey(archive, record, 0, map));
+    if (mb?.standIn) return mb;
+    for (const e of _modTier.values())
+      if (e.standIn && e.archive === Number(archive) && e.record === Number(record) && e.frame === 0 && e.map === map) return e;
+  }
   return null;
 };
 /** THUNDERLOCK-ART (AUDIT SD III; Mac: "The thunderlock/ammo also doesnt recieve proper artwork in slots like the
@@ -405,7 +616,9 @@ const vendorEntryOf = (archive, record, map = 'Albedo') => {
  *  every dye with itself. A record with any dyed entry (a dyed set) still answers by its dyes alone, as before. */
 const standInDye = (archive, record, frame, map, dye) => {
   if (!dyeToken(dye) || _vendor.has(textureKey(archive, record, frame, map, dye))) return dye;
-  const bare = _vendor.get(textureKey(archive, record, frame, map));
+  if (_modTier.size > 0 && _modTier.has(textureKey(archive, record, frame, map, dye))) return dye;
+  const bare = _vendor.get(textureKey(archive, record, frame, map))
+    ?? (_modTier.size > 0 ? _modTier.get(textureKey(archive, record, frame, map)) : null);
   if (!bare?.standIn) return dye;
   for (const e of _vendor.values())
     if (
@@ -417,6 +630,18 @@ const standInDye = (archive, record, frame, map, dye) => {
       !e.studio
     )
       return dye; // STUDIO1: a studio picture of one dye makes no dyed set of a stand-in
+  if (_modTier.size > 0) {
+    for (const e of _modTier.values())
+      if (
+        e.standIn &&
+        e.archive === bare.archive &&
+        e.record === bare.record &&
+        e.frame === bare.frame &&
+        e.map === bare.map &&
+        e.dye != null
+      )
+        return dye;
+  }
   return null;
 };
 const decodedOf = (archive, record) => {
@@ -431,6 +656,18 @@ const decodedOf = (archive, record) => {
       _decoded.has(k)
     )
       return _decoded.get(k);
+  if (_modTier.size > 0) {
+    for (const [k, e] of _modTier)
+      if (
+        e.standIn &&
+        e.archive === Number(archive) &&
+        e.record === Number(record) &&
+        e.frame === 0 &&
+        e.map === 'Albedo' &&
+        _decoded.has(k)
+      )
+        return _decoded.get(k);
+  }
   return null;
 };
 /** AUDIT DEX B5: a record's size, scale and box - its decoded picture's, or what a readOnly picture let go kept of it
@@ -449,6 +686,18 @@ const measuredOf = (archive, record) => {
       _released.has(k)
     )
       return _released.get(k);
+  if (_modTier.size > 0) {
+    for (const [k, e] of _modTier)
+      if (
+        e.standIn &&
+        e.archive === Number(archive) &&
+        e.record === Number(record) &&
+        e.frame === 0 &&
+        e.map === 'Albedo' &&
+        _released.has(k)
+      )
+        return _released.get(k);
+  }
   return null;
 };
 /** AUDIT DEX B5: A PICTURE ON ITS WAY - a readOnly frame let go once on the GPU and asked again (its GPU copy evicted).
@@ -646,12 +895,12 @@ export function textureReplacementRect(archive, record, frame = 0, map = 'Albedo
 /** WD3 (AUDIT WD3 T2): a vendored entry that YIELDS - the town mods' stand-ins for peers this port does not carry
  *  (DET's, the RMB Resource Pack's, Rosy's) - steps aside where the player's own replacement answers the same record
  *  (a loose file or an attached .dfmod: the real peer mod's own picture, which the stand-in only stands in for). */
-const ownPick = (key) => textureReplacementEnabled() && (_index.has(key) || _bundle.has(key));
+const ownPick = (key) => (textureReplacementEnabled() && (_index.has(key) || _bundle.has(key))) || (_modTier.size > 0 && _modTier.has(key));
 const vendorOf = (key) => {
   const v = _vendor.get(key);
   return v && !(v.yields && ownPick(key)) ? v : null;
 };
-const entryFor = (key) => _index.get(key) ?? vendorOf(key) ?? _bundle.get(key) ?? null;
+const entryFor = (key) => _index.get(key) ?? vendorOf(key) ?? (_modTier.size > 0 ? _modTier.get(key) : null) ?? _bundle.get(key) ?? null;
 
 export function clearTextureReplacements() {
   _looseGen++; // VE2
@@ -680,7 +929,17 @@ const srcOf = (e) => e?.src ?? e?.fileName ?? null;
  *  (decodedTexture). */
 const liveEntry = (key) => {
   const on = textureReplacementEnabled();
-  return (on && _load ? _index.get(key) : null) ?? vendorOf(key) ?? (on ? _bundle.get(key) : null) ?? null;
+  const loose = on && _load ? _index.get(key) : null;
+  if (loose) return loose;
+  const v = _vendor.get(key);
+  if (v && !v.yields && (!v.gate || v.gate() === true)) return v;
+  if (_modTier.size > 0) {
+    const m = _modTier.get(key);
+    if (m) return m;
+  }
+  const yv = vendorOf(key);
+  if (yv) return yv;
+  return on ? (_bundle.get(key) ?? null) : null;
 };
 /** The picture decoded for a key from `entry`, or null - a picture decoded from anything else is not this entry's. */
 const decodedFrom = (key, entry) =>
@@ -713,15 +972,15 @@ function putDecoded(key, entry, c32) {
   _released.delete(key); // AUDIT DEX B5: decoded again - its picture is here, not only on the GPU
   _decoded.set(key, c32);
   _decodedFrom.set(key, srcOf(entry));
-  if (entry.image) {
+  if (entry.image || entry.isMod) {
     const b = c32.width * c32.height * 4;
     _bundleBytesOf.set(key, b);
     _bundleBytes += b;
-  } // DFMOD3: what it holds
+  } // DFMOD3: what it holds (shared ceiling with native mod textures)
 }
 /** Some tier still registers an entry of the picture's source for its key (behind the gate or not, yielding or not). */
 const sourceRegistered = (key, src) =>
-  [_vendor.get(key), _index.get(key), _bundle.get(key)].some((e) => e && srcOf(e) === src);
+  [_vendor.get(key), _index.get(key), _modTier.size > 0 ? _modTier.get(key) : null, _bundle.get(key)].some((e) => e && srcOf(e) === src);
 /** Two registrations of a tier answer the same keys from the same sources. */
 function sameEntries(a, b) {
   if (a.size !== b.size) return false;
@@ -749,7 +1008,9 @@ export function hasTextureReplacement(archive, record, frame = 0, map = 'Albedo'
   dye = standInDye(archive, record, frame, map, dye); // THUNDERLOCK-ART: the port's own art takes no dye
   const key = textureKey(archive, record, frame, map, dye);
   const v = vendorOf(key);
-  if (v) return !v.gate || v.gate() === true; // DW3: a gated entry answers only while its switch is on
+  if (v && !v.yields && (!v.gate || v.gate() === true)) return true; // DW3: a gated entry answers only while its switch is on
+  if (_modTier.size > 0 && _modTier.has(key)) return true;
+  if (v) return !v.gate || v.gate() === true;
   if (!textureReplacementEnabled()) return false;
   return _index.has(key) || _bundle.has(key); // DFMOD1: an attached bundle's texture answers too
 }
@@ -882,6 +1143,21 @@ async function pictureColor32(entry, decode) {
     const img = await entry.image();
     return img ? toColor32(img) : null; // AUDIT VE R8: counted against the budget where it is kept (putDecoded), not here
   }
+  if (entry.isMod) {
+    if (_bundleBytes >= bundleBudgetBytes()) {
+      if (!_budgetWarned) {
+        _budgetWarned = true;
+        console.warn(
+          `[texture] texture mods reached their memory budget (${Math.round(bundleBudgetBytes() / 1048576)} MB) - further mod pictures draw classic this session; lower Texture detail to fit more`,
+        );
+      }
+      return null;
+    }
+    const raw = await entry.load();
+    const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+    if (!bytes || !bytes.byteLength) return null;
+    return toColor32(await decode(bytes));
+  }
   const bytes = await (entry.load ?? _load)(entry.fileName);
   if (!bytes || !bytes.byteLength) return null;
   return toColor32(await decode(bytes));
@@ -890,7 +1166,12 @@ async function pictureColor32(entry, decode) {
 /** The browser decode. Injectable because node has none of this, and
  *  the pins drive the cache rather than the DOM. */
 export async function decodePng(bytes) {
-  const blob = new Blob([bytes], { type: 'image/png' });
+  const isWebp =
+    bytes instanceof Uint8Array &&
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+  const blob = new Blob([bytes], { type: isWebp ? 'image/webp' : 'image/png' });
   const bmp = await createImageBitmap(blob);
   const canvas = new OffscreenCanvas(bmp.width, bmp.height);
   // FIELD 2026-09-27 (a player's console: "Canvas2D: Multiple readback operations using getImageData are faster with
@@ -925,7 +1206,8 @@ export async function preloadTextureArchive(archive, { decode = decodePng, concu
   // SURV2: the port's own art, ungated; then the loose pick and an attached bundle's, behind the gate - AUDIT VE R1: each
   // key decoded from the ONE entry that answers it now (decodedTexture's), and only if its picture is not that entry's
   const keys = new Set();
-  for (const tier of [_vendor, _index, _bundle]) for (const [k, e] of tier) if (e.archive === a) keys.add(k);
+  const tiers = _modTier.size > 0 ? [_vendor, _index, _modTier, _bundle] : [_vendor, _index, _bundle];
+  for (const tier of tiers) for (const [k, e] of tier) if (e.archive === a) keys.add(k);
   const todo = [];
   for (const key of keys) {
     const entry = liveEntry(key);
@@ -1011,6 +1293,10 @@ export function decodedTexture(archive, record, frame = 0, map = 'Albedo', dye =
 }
 /** The picture a key answers with now, kept where it is - decodedTexture's answer without its read (AUDIT DEX B5). */
 function decodedNow(key) {
+  if (_modTier.size > 0 && _modTier.has(key)) {
+    const e = liveEntry(key);
+    return e ? decodedFrom(key, e) : null;
+  }
   const v = vendorOf(key);
   // AUDIT VE R1/R8: the picture of the entry that answers now, never a stale one
   if (v) return !v.gate || v.gate() === true ? decodedFrom(key, liveEntry(key)) : null; // SURV2: the port's own, ungated - DW3: unless its registration gates it

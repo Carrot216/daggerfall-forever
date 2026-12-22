@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Prétendant à la gloire
 living.nemesis.archetype.grudge,Vengeur rancunier
 living.nemesis.archetype.marauder,Maraudeur chaotique
 rvn.page.off,Les revenants sont désactivés dans les paramètres.
+menu.mods.depError,Erreur de dépendance
+menu.mods.requires,Requiert
+menu.mods.sharedAssets,Ressources partagées

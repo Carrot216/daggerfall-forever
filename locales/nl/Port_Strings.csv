@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Roemuitdager
 living.nemesis.archetype.grudge,Wrok wreker
 living.nemesis.archetype.marauder,Chaotische plunderaar
 rvn.page.off,Revenants zijn uitgeschakeld in de instellingen.
+menu.mods.depError,Afhankelijkheidsfout
+menu.mods.requires,Vereist
+menu.mods.sharedAssets,Gedeelde bronnen

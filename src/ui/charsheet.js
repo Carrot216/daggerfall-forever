@@ -43,6 +43,7 @@ import { ActionTextBox } from './actionText.js';   // the mustDistributeBonusPoi
 import { OGHMA_BONUS_POOL } from '../systems/artifactEffects.js';   // AUDIT 39: the sheet's oghmaBonusPool (:44)
 import { drawText, measureText } from './text.js';
 import { playMwSpecialTrack } from '../systems/mwMusic.js';
+import { playModSpecialTrack } from '../systems/mods/modAudioRegistry.js';
 import { loadImg, nativeMetrics, drawImg, drawRect, shadowText } from './native/nativePanel.js';
 import { drawScreenDimBackdrop } from './chargenArt.js';
 import { drawPaperDoll, refreshPaperDoll, PAPERDOLL_ORIGIN } from './paperDoll.js';
@@ -117,7 +118,7 @@ export class LevelUpScreen {
    * default.
    */
   constructor(entity, rolls = Math.random, { fanfare = true } = {}) {
-    if (fanfare && !playMwSpecialTrack('triumph', { regionIndex: entity?.regionIndex ?? null })) {
+    if (fanfare && !playModSpecialTrack('triumph') && !playMwSpecialTrack('triumph', { regionIndex: entity?.regionIndex ?? null })) {
       audio.playOneShot(SOUND.LevelUp, 1);   // UpdatePlayerValues (:373) - the level-up fanfare
     }
     this.entity = entity;
@@ -438,7 +439,7 @@ export class CharSheet {
     // door makes too - that pool is Daggerfall's own.
     if (!e.oghmaLevelUp && usesVirtueLeveling(e)) return;
     this.leveling = true;
-    if (!playMwSpecialTrack('triumph', { regionIndex: e?.regionIndex ?? null })) {
+    if (!playModSpecialTrack('triumph') && !playMwSpecialTrack('triumph', { regionIndex: e?.regionIndex ?? null })) {
       audio.playOneShot(SOUND.LevelUp, 1);   // levelUpSound (:46, :373)
     }
     this.oghma = !!e.oghmaLevelUp;

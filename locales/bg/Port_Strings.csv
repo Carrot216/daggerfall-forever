@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Претендент за слава
 living.nemesis.archetype.grudge,Отмъстител
 living.nemesis.archetype.marauder,Хаотичен мародер
 rvn.page.off,Ревенантите са изключени в настройките.
+menu.mods.depError,Грешка в зависимостта
+menu.mods.requires,Изисква
+menu.mods.sharedAssets,Споделени ресурси
