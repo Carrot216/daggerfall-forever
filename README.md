@@ -6,7 +6,7 @@ A fork of DFO focused on modular single-player experience. The aim is to bring D
 
 ---
 
-Discord link: [https://discord.gg/HVGrJFmYa](https://discord.gg/RfuV5ADGh4)
+Discord link: https://discord.gg/RfuV5ADGh4 
 
 ---
 
