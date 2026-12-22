@@ -5,4 +5,4 @@
 > Format: `- [Area] Short idea — why it matters (where noticed)`
 
 ## Open Ideas
-- *(none)*
+- [Tamriel / Dungeons] Randomized dungeons outside the Iliac Bay (upstream `#1897` + `#1950`) — procedural names, layouts (1/25 huge), and daily dungeon/vault rerolls adapted offline via calendar-day seed (from JaeTheBae 12/21 update; revisit after Wave 3).
