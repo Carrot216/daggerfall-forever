@@ -25,7 +25,27 @@ import {
   advanceOfflineChaptersTo,
   buyOfflineSupplierStockSync,
   getOfflineChaptersState,
+  _resetOfflineChaptersForTests,
+  syncOfflineChaptersChar,
+  getOfflineChapterHeraldry,
+  OFFLINE_CHAPTERS_STORAGE_PREFIX,
+  offlineWeeksPerSeason,
 } from '../../src/systems/offlineChapters.js';
+import { SMITH_STOCK } from '../../src/net/professionLaw.js';
+import { whereIs } from '../../src/ui/settings/settingsMap.js';
+import { FEATURES, checkFeatures } from '../../src/systems/features.js';
+import { pieceOf } from '../../src/net/craftWritLaw.js';
+import { recipeById } from '../../src/net/recipeLaw.js';
+import { createProfBook } from '../../src/net/profBook.js';
+import {
+  OFFLINE_RAID_DURATION_MINUTES,
+  rollOfflineNearbyRaids,
+  spawnOfflineRaidNow,
+  listActiveOfflineRaids,
+} from '../../src/systems/raidingParties.js';
+import { restoreModSaveRecords } from '../../src/systems/modSaveData.js';
+import { appStorage } from '../../src/systems/appStorage.js';
+import { characterIdOf } from '../../src/systems/characterId.js';
 import { creditOfflineStore, createNewRecord, _resetOfflineProfessionsForTests } from '../../src/systems/offlineProfessions.js';
 import { executeConsoleLine } from '../../src/systems/consoleCommands.js';
 import { GUILDS } from '../../src/systems/guild/guilds.js';
@@ -256,4 +276,168 @@ test('Bug-Fix Pass regressions: noticeBook contract, DFU guildMemberships, auto 
   const buyOut = executeConsoleLine(`chapters buy ${first.key} 1`);
   assert.equal(typeof buyOut, 'string');
   assert.ok(!buyOut.includes('[object Promise]'));
+});
+
+test('Cold save load regression: restoreModSaveRecords is not overwritten by stale appStorage', () => {
+  _resetOfflineChaptersForTests();
+  const player = makePlayer(1000, [GUILD_FACTION_IDS.FightersGuild]);
+  const charId = characterIdOf(player);
+  const olderSave = {
+    version: 2,
+    heraldry: { field: 'azure', border: 'gold', device: 'dragon' },
+    pendingStipendGold: 0,
+    merit: {},
+  };
+  const newerCached = {
+    version: 2,
+    heraldry: { field: 'crimson', border: 'argent', device: 'skull' },
+    pendingStipendGold: 750,
+    merit: { [GUILD_FACTION_IDS.FightersGuild]: { week: 1, region: 17, earned: 400 } },
+  };
+  const store = appStorage();
+  const mem = new Map([[`${OFFLINE_CHAPTERS_STORAGE_PREFIX}${charId}`, JSON.stringify(newerCached)]]);
+  const prevGet = store?.getItem?.bind(store);
+  const prevSet = store?.setItem?.bind(store);
+  if (store) {
+    store.getItem = (k) => mem.get(k) ?? null;
+    store.setItem = (k, v) => { mem.set(k, String(v)); };
+  }
+  try {
+    // Simulate cold boot: restore older save BEFORE syncOfflineChaptersChar runs.
+    _resetOfflineChaptersForTests();
+    restoreModSaveRecords({ chapters: olderSave });
+    syncOfflineChaptersChar(player);
+
+    assert.deepEqual(getOfflineChapterHeraldry(), olderSave.heraldry);
+    assert.equal(getOfflineChaptersState().pendingStipendGold, 0);
+    assert.deepEqual(getOfflineChaptersState().merit, {});
+  } finally {
+    if (store) {
+      if (prevGet) store.getItem = prevGet;
+      if (prevSet) store.setItem = prevSet;
+    }
+    _resetOfflineChaptersForTests();
+  }
+});
+
+test('Playtest Round 1: Offline Guilds settings category, season length tiers, and dynamic weeks', () => {
+  const chPlace = whereIs('feat:dff-offline-chapters');
+  const slPlace = whereIs('feat:dff-chapter-season-length');
+  assert.equal(chPlace?.tab?.id, 'dff');
+  assert.equal(chPlace?.section?.id, 'offlineGuilds');
+  assert.equal(slPlace?.tab?.id, 'dff');
+  assert.equal(slPlace?.section?.id, 'offlineGuilds');
+  assert.deepEqual(
+    checkFeatures(FEATURES.filter((f) => f.id === 'dff-offline-chapters' || f.id === 'dff-chapter-season-length')),
+    [],
+  );
+
+  setPref('offlineChapterSeasonLength', 'week');
+  assert.equal(offlineWeeksPerSeason(), 1);
+  setPref('offlineChapterSeasonLength', 'month');
+  assert.equal(offlineWeeksPerSeason(), 4);
+  setPref('offlineChapterSeasonLength', 'quarter');
+  assert.equal(offlineWeeksPerSeason(), 12);
+  setPref('offlineChapterSeasonLength', 'year');
+  assert.equal(offlineWeeksPerSeason(), 48);
+});
+
+test('Playtest Round 1: Any-origin goods, SMITH_STOCK, tracks Map parity, and filtered commission recipes', async () => {
+  resetOfflineChaptersState();
+  _resetOfflineProfessionsForTests();
+  setPref('offlineChapters', true);
+  setPref('offlineProfessions', true);
+
+  // SMITH_STOCK included in OFFLINE_SUPPLIER_STOCK
+  for (const s of SMITH_STOCK) {
+    assert.ok(OFFLINE_SUPPLIER_STOCK.some((x) => x.key === s.key), `Expected smith stock ${s.key}`);
+  }
+
+  // offlineAnyGoods: counts gold-origin store items and walls nothing
+  const book = createProfBook({
+    door: {
+      state: async () => ({
+        ok: true,
+        data: {
+          stores: [{ material: 'iron', own: 1, bought: 2, loose: 3, gold: 4 }],
+          tracks: [],
+        },
+      }),
+    },
+    character: () => 'test-char',
+    offlineAnyGoods: true,
+  });
+  await book.refresh({ force: true });
+  assert.equal(book.storesHeld('iron'), 10);
+  assert.equal(book.walled('iron'), 0);
+
+  // Non-provenance Repair Kit (templateIndex: 692) matches with allowAnyOrigin
+  const kitItem = { templateIndex: 692, currentCondition: 100 };
+  assert.equal(pieceOf(kitItem, 'kit:iron', { allowAnyOrigin: true }), true);
+  assert.equal(pieceOf(kitItem, 'kit:iron', { allowAnyOrigin: false }), false);
+
+  // tracks Map parity + excluded online-only/spec recipes
+  const player = makePlayer(1000, [GUILD_FACTION_IDS.FightersGuild]);
+  const tracksMap = new Map([
+    ['smithing', { rank: 3, xp: 0 }],
+    ['tailoring', { rank: 3, xp: 0 }],
+    ['jewelcrafting', { rank: 3, xp: 0 }],
+  ]);
+  const comm = offlineRegionCommissions(17, 10, { playerEntity: player, worldMinutes: 12 * 1440, tracks: tracksMap });
+  assert.equal(comm.commissions.length, OFFLINE_COMMISSIONS_PER_DAY);
+  for (const c of comm.commissions) {
+    assert.ok(!c.recipeId.endsWith(':warforged'), `Excluded warforged leaked: ${c.recipeId}`);
+    assert.ok(!String(c.recipeId).includes(':standard'), `Excluded cloth:standard leaked: ${c.recipeId}`);
+  }
+
+  // findCommissionPackPieces matches non-provenance item by templateIndex + material
+  const target = comm.commissions[0];
+  const rec = recipeById(target.recipeId);
+  assert.ok(rec, `Expected recipe for ${target.recipeId}`);
+  player.items.push({ templateIndex: rec.templateIndex, nativeMaterialValue: rec.metal ?? 0, currentCondition: 100 });
+  assert.equal(findCommissionPackPieces(target, player).length, 1);
+});
+
+test('Playtest Round 1: Offline Raiding Parties proximity, 12h duration, and console commands', () => {
+  const day = 10;
+  const nowMin = day * 1440 + 600;
+  const regions = [
+    {
+      region: 17,
+      towns: [
+        { index: -1, name: 'NearTown', px: 105, py: 168 },
+        { index: -2, name: 'MidTown', px: 112, py: 170 },
+        { index: -3, name: 'FarTown', px: 500, py: 500 },
+      ],
+    },
+  ];
+  const rolled = rollOfflineNearbyRaids(day, regions, { x: 104, y: 168 }, { dummy: true }, nowMin);
+  assert.ok(rolled.length >= 1);
+  for (const r of rolled) {
+    assert.equal(Number.isInteger(r.type), true);
+    assert.equal(r.endMinute - r.startMinute, OFFLINE_RAID_DURATION_MINUTES);
+    assert.notEqual(r.locationName, 'FarTown');
+  }
+
+  const spawned = spawnOfflineRaidNow({
+    regionIndex: 17,
+    locationIndex: -99,
+    locationName: 'Testburg',
+    px: 104,
+    py: 168,
+    nowMinutes: nowMin,
+    type: 'orcs',
+  });
+  assert.equal(spawned.endMinute - spawned.startMinute, OFFLINE_RAID_DURATION_MINUTES);
+  const active = listActiveOfflineRaids(nowMin);
+  assert.ok(active.some((r) => r.locationName === 'Testburg'));
+
+  // Console commands return strings and never throw
+  const raidOut = executeConsoleLine('chapters raid');
+  assert.equal(typeof raidOut, 'string');
+  assert.match(raidOut, /Testburg|raids/i);
+  const giveWrit = executeConsoleLine('chapters give writ 0');
+  assert.equal(typeof giveWrit, 'string');
+  const giveComm = executeConsoleLine('chapters give comm 0');
+  assert.equal(typeof giveComm, 'string');
 });

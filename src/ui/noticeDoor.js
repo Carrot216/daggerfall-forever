@@ -27,7 +27,7 @@ export function closeNoticeDoor() {
  * @returns {any} the overlay, or null with no document
  */
 export function createNoticeOverlay(deps) {
-  noteFirstUse('notice-board'); // TUT1
+  if (!deps?.offline) noteFirstUse('notice-board'); // TUT1: online-only tutorial text
   if (typeof document === 'undefined') return null;
   _open?.dispose();
   let fired = false;

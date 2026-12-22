@@ -367,17 +367,33 @@ const bottleOf = (
   }
   return false;
 };
-/** A crafted piece's record answering a dish or kit writ, that may go. */
-export const pieceOf = (/** @type {any} */ rec, /** @type {string} */ product) =>
-  typeof rec?.provenance === 'string' && mayGo(rec) && pieceAnswers(product, rec?.recipe);
+/** A crafted piece's record answering a dish or kit writ, that may go (or any matching template when `allowAnyOrigin`). */
+export const pieceOf = (
+  /** @type {any} */ rec,
+  /** @type {string} */ product,
+  /** @type {{ allowAnyOrigin?: boolean }} */ { allowAnyOrigin = false } = {},
+) => {
+  if (!mayGo(rec)) return false;
+  if (typeof rec?.provenance === 'string' && pieceAnswers(product, rec?.recipe)) return true;
+  if (allowAnyOrigin) {
+    if (pieceAnswers(product, rec?.recipe)) return true;
+    const p = craftProductOf(product);
+    if (p?.kind === 'kit' && rec?.templateIndex === 692) return true;
+    if (p?.kind === 'dish' && Number.isInteger(rec?.templateIndex)) {
+      const r = recipeById(p.id);
+      if (r && rec.templateIndex === r.templateIndex) return true;
+    }
+  }
+  return false;
+};
 /**
  * THE PACK'S OWN GOODS FOR A WRIT, the records a delivery takes: for a potion writ `qty` bottles of its recipe, the plain
  * ones before the Potent (a stack gives part of itself); for a dish or kit writ the records of `pieces` (provenance ids,
  * exactly `qty`, each once). `{ at, n }[]` - each record's index and how many of it - or null where the pack holds too few.
  * @param {any[]} items @param {{ product: string, qty: number }} w @param {unknown} [pieces]
- * @param {{ allowSkyrimMix?: boolean }} [opts]
+ * @param {{ allowSkyrimMix?: boolean, allowAnyOrigin?: boolean }} [opts]
  */
-export function craftGoodsPick(items, w, pieces = null, { allowSkyrimMix = false } = {}) {
+export function craftGoodsPick(items, w, pieces = null, { allowSkyrimMix = false, allowAnyOrigin = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const key = writPotionKey(w.product);
   if (key != null) {
@@ -401,6 +417,29 @@ export function craftGoodsPick(items, w, pieces = null, { allowSkyrimMix = false
     }
     return left > 0 ? null : out;
   }
+  if (allowAnyOrigin) {
+    const out = [];
+    const used = new Set();
+    if (Array.isArray(pieces)) {
+      for (const pv of pieces) {
+        if (out.length >= w.qty) break;
+        if (typeof pv !== 'string' || !pv) continue;
+        const at = list.findIndex((rec, i) => !used.has(i) && rec?.provenance === pv && pieceOf(rec, w.product, { allowAnyOrigin: true }));
+        if (at >= 0) {
+          used.add(at);
+          out.push({ at, n: 1 });
+        }
+      }
+    }
+    for (let at = 0; at < list.length && out.length < w.qty; at++) {
+      if (used.has(at)) continue;
+      if (pieceOf(list[at], w.product, { allowAnyOrigin: true })) {
+        used.add(at);
+        out.push({ at, n: 1 });
+      }
+    }
+    return out.length === w.qty ? out : null;
+  }
   if (
     !Array.isArray(pieces) ||
     pieces.length !== w.qty ||
@@ -418,9 +457,9 @@ export function craftGoodsPick(items, w, pieces = null, { allowSkyrimMix = false
 }
 /** How many of a writ's goods the pack holds that may leave - bottles of its recipe, or pieces answering it (any make:
  *  the service's own record says which are this character's).
- * @param {any[]} items @param {{ product: string }} w @param {{ allowSkyrimMix?: boolean }} [opts]
+ * @param {any[]} items @param {{ product: string }} w @param {{ allowSkyrimMix?: boolean, allowAnyOrigin?: boolean }} [opts]
  */
-export function craftGoodsHeld(items, w, { allowSkyrimMix = false } = {}) {
+export function craftGoodsHeld(items, w, { allowSkyrimMix = false, allowAnyOrigin = false } = {}) {
   const list = Array.isArray(items) ? items : [];
   const key = writPotionKey(w.product);
   if (key != null) {
@@ -429,7 +468,7 @@ export function craftGoodsHeld(items, w, { allowSkyrimMix = false } = {}) {
       .filter((rec) => bottleOf(rec, key, writId, allowSkyrimMix))
       .reduce((s, rec) => s + recordCount(rec), 0);
   }
-  return list.filter((rec) => pieceOf(rec, w.product)).length;
+  return list.filter((rec) => pieceOf(rec, w.product, { allowAnyOrigin })).length;
 }
 /**
  * TAKE A WRIT'S GOODS OUT OF A SAVE, in place - the trade's own take (realmTradeLaw takeTradeGoods: the very records
@@ -510,7 +549,14 @@ export const craftPayText = (
       );
 /** What a card says the character holds toward a writ (craftWritHost.js held): "3 brewed by you, 5 in your pack" for a
  *  potion writ, "2 of your own in your pack" for a dish or kit writ. */
-export function craftHeldText(/** @type {{ kind: string }} */ w, /** @type {{ pack: number, made: number }} */ h) {
+export function craftHeldText(
+  /** @type {{ kind: string, qty?: number }} */ w,
+  /** @type {{ pack: number, made: number }} */ h,
+  { offline = false } = {},
+) {
+  if (offline) {
+    return t('prof.craftWrit.heldOffline', '{pack, number} in your pack', { pack: h.pack });
+  }
   return w.kind === 'potion'
     ? t('prof.craftWrit.heldPotion', '{made, number} brewed by you, {pack, number} in your pack', {
         made: h.made,
@@ -523,7 +569,13 @@ export function craftHeldText(/** @type {{ kind: string }} */ w, /** @type {{ pa
 export function craftShortText(
   /** @type {{ kind: string, qty: number }} */ w,
   /** @type {{ pack: number, made: number }} */ h,
+  { offline = false } = {},
 ) {
+  if (offline) {
+    return t('prof.craftWrit.shortCarry', 'Carry {n, number} more of these bottles in your pack', {
+      n: Math.max(0, w.qty - h.pack),
+    });
+  }
   if (w.kind === 'potion') {
     if (h.made < w.qty)
       return t(

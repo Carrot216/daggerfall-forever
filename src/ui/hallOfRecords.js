@@ -42,8 +42,9 @@ export function hallOfRecordsTokens(seat, rows, zero = null, armsOf = null, chap
   ]; // the blank row puts the face and the centring back
   const chapters = hallOfRecordsChapters(rows, seat, zero);
   const said = hallOfRecordsChapterLines(chapterBook); // CHAP4d
+  const isOfflineBook = Array.isArray(chapterBook?.offlineLines) || Array.isArray(chapterBook?.offlineArms);
   if (!chapters.length && !said.length) return [...out, text(HALL_OF_RECORDS_EMPTY), nl()];
-  if (!chapters.length) out.push(text(HALL_OF_RECORDS_EMPTY), nl(), nl()); // CHAP4d: the seat's empty, its region's chapters not
+  if (!chapters.length && !isOfflineBook) out.push(text(HALL_OF_RECORDS_EMPTY), nl(), nl()); // CHAP4d: the seat's empty, its region's chapters not
   for (const c of chapters) {
     if (c.heading) out.push({ formatting: RSC.JustifyCenter }, text(upper(c.heading)), nl(), nl());
     out.push({ formatting: RSC.JustifyLeft });
@@ -76,7 +77,7 @@ export const hallOfRecordsChaptersTitle = (/** @type {any} */ seat) =>
  *  no words for left out. */
 export function hallOfRecordsChapterLines(/** @type {any} */ chapters) {
   if (Array.isArray(chapters?.offlineLines) && chapters.offlineLines.length) {
-    return [...chapters.offlineLines];
+    return chapters.offlineLines.map((/** @type {string} */ s) => (s ? upper(s) : s));
   }
   if (!Array.isArray(chapters?.rows)) return [];
   return chapters.rows.map((/** @type {any} */ r) => chapterChronicleLine(r, chapters.zero ?? null)).filter(Boolean);

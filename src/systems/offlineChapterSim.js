@@ -12,6 +12,7 @@
 
 import { gateHash } from '../net/gate/gateLaw.js';
 import { REGION_NAMES } from '../formats/mapsTables.js';
+import { getPref } from './uiPrefs.js';
 import {
   STRENGTH_START,
   STRENGTH_MIN,
@@ -44,10 +45,17 @@ import {
 import { chapterCandidateName } from '../net/chapterEvents.js';
 
 export const OFFLINE_WEEKS_PER_SEASON = 4;
+export const SEASON_LENGTH_WEEKS = Object.freeze({ week: 1, month: 4, quarter: 12, year: 48 });
 export const OFFLINE_STIPEND_BASE = Object.freeze({ officer: 250, master: 500 });
 const NPC_MERIT_SALT = 0x71b3;
 const NPC_SPLIT_SALT = 0x71b9;
 const SUCCESSION_NPC_SALT = 0x50cc;
+
+/** Current configured Season length in in-game weeks (`1 | 4 | 12 | 48`, default `4`). */
+export function offlineWeeksPerSeason() {
+  const key = String(getPref('offlineChapterSeasonLength') ?? 'month');
+  return SEASON_LENGTH_WEEKS[/** @type {keyof typeof SEASON_LENGTH_WEEKS} */ (key)] ?? OFFLINE_WEEKS_PER_SEASON;
+}
 
 /**
  * Weekly gold stipend for a player holding a council chair (`officer` or `master`).
@@ -99,15 +107,19 @@ export function offlineSeatStipendGold(seat, strength) {
  */
 
 /** Season number (0-indexed) for a given 0-indexed game week. */
-export function offlineSeasonOfWeek(week) {
-  return Math.floor(Math.max(0, Math.trunc(Number(week) || 0)) / OFFLINE_WEEKS_PER_SEASON);
+export function offlineSeasonOfWeek(week, weeksPerSeason = offlineWeeksPerSeason()) {
+  const wps = Math.max(1, Math.trunc(Number(weeksPerSeason) || OFFLINE_WEEKS_PER_SEASON));
+  return Math.floor(Math.max(0, Math.trunc(Number(week) || 0)) / wps);
 }
 
-/** Position within the current Season (`0..3`; `2` is the 3rd Turning where Succession resolves). */
-export function offlineWeekInSeason(week) {
+/** Position within the current Season (`0..wps-1`). */
+export function offlineWeekInSeason(week, weeksPerSeason = offlineWeeksPerSeason()) {
+  const wps = Math.max(1, Math.trunc(Number(weeksPerSeason) || OFFLINE_WEEKS_PER_SEASON));
   const w = Math.max(0, Math.trunc(Number(week) || 0));
-  return ((w % OFFLINE_WEEKS_PER_SEASON) + OFFLINE_WEEKS_PER_SEASON) % OFFLINE_WEEKS_PER_SEASON;
+  return ((w % wps) + wps) % wps;
 }
+
+const capFirst = (/** @type {string} */ s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 
 /** Safe display name for a guild faction in chronicle entries. */
 function guildLabel(faction) {
@@ -299,10 +311,12 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
   let stipendGold = 0;
   if (!regionChapters.size) return { events, stipendGold };
 
-  const seasonClosing = offlineSeasonOfWeek(week);
-  const seasonNext = offlineSeasonOfWeek(week + 1);
-  const weekInSeason = offlineWeekInSeason(week);
+  const wps = offlineWeeksPerSeason();
+  const seasonClosing = offlineSeasonOfWeek(week, wps);
+  const seasonNext = offlineSeasonOfWeek(week + 1, wps);
+  const weekInSeason = offlineWeekInSeason(week, wps);
   const seasonEnding = seasonNext > seasonClosing;
+  const succTurn = Math.min(SUCCESSION_TURNING - 1, Math.max(0, wps - 1));
 
   // 1. Apply weekly Merit & Strength steps.
   for (const c of regionChapters.values()) {
@@ -355,7 +369,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
               region: c.region,
               faction: c.faction,
               kind: 'stipend',
-              text: `${guildLabel(c.faction)} in ${regionLabel(c.region)} issued a ${pay} gold stipend.`,
+              text: `${capFirst(guildLabel(c.faction))} in ${regionLabel(c.region)} issued a ${pay} gold stipend.`,
             });
           }
         }
@@ -371,8 +385,8 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
       }
     }
 
-    // 3rd Turning of Season resolves Succession heir.
-    if (c.event === 'succession' && c.heir === null && weekInSeason >= SUCCESSION_TURNING - 1) {
+    // 3rd Turning of Season (or final week of 1-week Season) resolves Succession heir.
+    if (c.event === 'succession' && c.heir === null && weekInSeason >= succTurn) {
       const npcPick = drawOf(gateHash(SUCCESSION_NPC_SALT, c.season, c.faction, c.region), SUCCESSION_CANDIDATES);
       c.heir = successionHeir(null, c.backed !== null ? c.backed : npcPick);
       if (!hallHidden(c.faction)) {
@@ -397,7 +411,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
         region: c.region,
         faction: c.faction,
         kind: 'band',
-        text: `${guildLabel(c.faction)} in ${regionLabel(c.region)} ${dir} to ${nextBand.name} (Strength ${nextStrength}).`,
+        text: `${capFirst(guildLabel(c.faction))} in ${regionLabel(c.region)} ${dir} to ${nextBand.name} (Strength ${nextStrength}).`,
       });
     }
   }
@@ -433,7 +447,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
           region: c.region,
           faction: winner.faction,
           kind: 'rivalry',
-          text: `${guildLabel(winner.faction)} won its rivalry against ${guildLabel(loser.faction)} in ${regionLabel(c.region)}.`,
+          text: `${capFirst(guildLabel(winner.faction))} won its rivalry against ${guildLabel(loser.faction)} in ${regionLabel(c.region)}.`,
         });
       }
     }
@@ -454,7 +468,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
             region: c.region,
             faction: c.faction,
             kind: 'schism',
-            text: `${guildLabel(c.faction)} in ${regionLabel(c.region)} settled its schism and holds to a new doctrine (${nextDoctrine}).`,
+            text: `${capFirst(guildLabel(c.faction))} in ${regionLabel(c.region)} settled its schism and holds to a new doctrine (${nextDoctrine}).`,
           });
         }
       } else if (c.event === 'crackdown') {
@@ -468,7 +482,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
             kind: 'crackdown',
             text: nextShut
               ? `The watch shut the halls of ${guildLabel(c.faction)} in ${regionLabel(c.region)} for the Season.`
-              : `${guildLabel(c.faction)} in ${regionLabel(c.region)} weathered the crackdown.`,
+              : `${capFirst(guildLabel(c.faction))} in ${regionLabel(c.region)} weathered the crackdown.`,
           });
         }
       } else if (c.event === 'succession' && c.heir === null) {

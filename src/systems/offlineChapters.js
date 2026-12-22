@@ -21,8 +21,9 @@ import { ensureFactionRep, changeReputation } from './faction/factionRep.js';
 import { totalGoldAmount, deductGold, addGold } from './court.js';
 import { heraldryOf, heraldryText } from '../net/heraldryLaw.js';
 import { chapterCandidateName } from '../net/chapterEvents.js';
-import { COURT_WRITS_PER_DAY, writRenown, WEAVERS_STOCK, APOTHECARY_STOCK, STOCK_MAX } from '../net/professionLaw.js';
-import { RECIPES } from '../net/recipeLaw.js';
+import { COURT_WRITS_PER_DAY, writRenown, WEAVERS_STOCK, APOTHECARY_STOCK, SMITH_STOCK, STOCK_MAX } from '../net/professionLaw.js';
+import { RECIPES, recipeById } from '../net/recipeLaw.js';
+import { isLocked } from './item/itemLock.js';
 import { regionWritTable, courtWrits } from '../net/nodeLaw.js';
 import {
   isRollFaction,
@@ -54,6 +55,7 @@ import {
 } from '../net/npcChapterLaw.js';
 import {
   OFFLINE_WEEKS_PER_SEASON,
+  offlineWeeksPerSeason,
   offlineSeasonOfWeek,
   offlineSeatStipendGold,
   createChapterRecord,
@@ -76,7 +78,7 @@ export const OFFLINE_PATRON_TAG = 'PAT'; // matches GUILD_TAG_RE /^[A-Z0-9]{2,4}
 export const OFFLINE_PATRON_COST_GOLD = 2500;
 export const DEFAULT_OFFLINE_HERALDRY = Object.freeze({ field: 'azure', border: 'gold', device: 'dragon' });
 export const OFFLINE_SUPPLIER_GOLD_PER_MARK = 5;
-export const OFFLINE_SUPPLIER_STOCK = Object.freeze([...WEAVERS_STOCK, ...APOTHECARY_STOCK]);
+export const OFFLINE_SUPPLIER_STOCK = Object.freeze([...WEAVERS_STOCK, ...APOTHECARY_STOCK, ...SMITH_STOCK]);
 export const OFFLINE_COMMISSIONS_PER_DAY = 3;
 export const OFFLINE_COMMISSION_MERIT = 50;
 const DUTY_FIRST_TODAY_MERIT_BONUS = 25;
@@ -119,6 +121,8 @@ const DEFAULT_CLIMATES_FALLBACK = Object.freeze([231, 232]); // Temperate Woodla
 let _state = createFreshState();
 /** @type {Set<() => void>} */
 const _resetListeners = new Set();
+/** @type {Set<() => void>} */
+const _changeListeners = new Set();
 /** @type {Map<string, any>} */
 const _drafts = new Map();
 let _noticeDraft = { subject: '', body: '', days: 3 };
@@ -126,6 +130,7 @@ let _noticeDraft = { subject: '', body: '', days: 3 };
 let _activeCharId = null;
 /** @type {any} */
 let _activePlayerEntity = null;
+let _restoredFromSave = false;
 
 function createFreshState() {
   return {
@@ -309,6 +314,23 @@ function saveToStorage(charId = _activeCharId) {
   }
 }
 
+/** Register a callback invoked whenever offline chapter state mutates (invalidates writ cache). */
+export function onOfflineChaptersChanged(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _changeListeners.add(fn);
+  return () => _changeListeners.delete(fn);
+}
+
+function notifyChaptersChanged() {
+  for (const fn of _changeListeners) {
+    try {
+      fn();
+    } catch {
+      /* listener error must not block mutations */
+    }
+  }
+}
+
 function loadFromStorage(charId) {
   if (!charId) return null;
   try {
@@ -347,8 +369,13 @@ export function syncOfflineChaptersChar(playerEntity) {
   const charId = characterIdOf(playerEntity);
   if (charId && charId !== _activeCharId) {
     _activeCharId = charId;
-    const stored = loadFromStorage(charId);
-    if (stored) _state = stored;
+    if (_restoredFromSave) {
+      _restoredFromSave = false;
+      saveToStorage(charId);
+    } else {
+      const stored = loadFromStorage(charId);
+      if (stored) _state = stored;
+    }
   }
   return charId;
 }
@@ -362,10 +389,22 @@ registerModSaveData(OFFLINE_CHAPTERS_VENDOR, {
   newSaveData: () => createFreshState(),
   getSaveData: () => getOfflineChaptersState(),
   restoreSaveData: (data) => {
+    _restoredFromSave = true;
     resetOfflineChaptersState(data);
+    if (_activePlayerEntity) {
+      _activeCharId = characterIdOf(_activePlayerEntity);
+      _restoredFromSave = false;
+      saveToStorage(_activeCharId);
+    }
   },
   newGame: () => {
+    _restoredFromSave = true;
     resetOfflineChaptersState(null);
+    if (_activePlayerEntity) {
+      _activeCharId = characterIdOf(_activePlayerEntity);
+      _restoredFromSave = false;
+      saveToStorage(_activeCharId);
+    }
   },
 });
 
@@ -373,6 +412,7 @@ registerModSaveData(OFFLINE_CHAPTERS_VENDOR, {
 export function _resetOfflineChaptersForTests() {
   _activeCharId = null;
   _activePlayerEntity = null;
+  _restoredFromSave = false;
   resetOfflineChaptersState(null);
 }
 
@@ -709,6 +749,7 @@ export function advanceOfflineChaptersTo(worldMinutes, { maps = null, logEvents 
   _state.lastTurnedWeek = targetWeek;
   appendChronicle(allEvents, logEvents);
   saveToStorage();
+  notifyChaptersChanged();
   return { weeksAdvanced, events: allEvents, stipendGold };
 }
 
@@ -754,6 +795,7 @@ export function forceOfflineChapterTurning(weeks = 1, { maps = null, region = nu
   if (stipendGold > 0) _state.pendingStipendGold = Math.max(0, (_state.pendingStipendGold | 0) + stipendGold);
   appendChronicle(allEvents, true);
   saveToStorage();
+  notifyChaptersChanged();
   return { weeksAdvanced: n, currentWeek: _state.lastTurnedWeek, currentSeason: offlineSeasonOfWeek(_state.lastTurnedWeek), events: allEvents, stipendGold };
 }
 
@@ -770,6 +812,7 @@ export function setOfflineChapterStrength(faction, region, strength, worldMinute
   if (!c) return null;
   c.strength = Math.max(0, Math.min(100, Math.round(Number(strength) || 0)));
   saveToStorage();
+  notifyChaptersChanged();
   return c;
 }
 
@@ -795,6 +838,7 @@ export function setOfflineChapterEvent(faction, region, eventId, worldMinutes = 
     c.rival = chapterRivalPick(rivals);
   }
   saveToStorage();
+  notifyChaptersChanged();
   return c;
 }
 
@@ -806,6 +850,7 @@ export function setOfflineChapterShut(faction, region, shut, worldMinutes = 0, m
   if (!c) return null;
   c.shut = Boolean(shut);
   saveToStorage();
+  notifyChaptersChanged();
   return c;
 }
 
@@ -817,6 +862,7 @@ export function setOfflineChapterMerit(faction, region, amount, worldMinutes = 0
   const earned = Math.max(0, Math.min(MERIT_CAP_WEEK, Math.round(Number(amount) || 0)));
   _state.merit[String(faction)] = { week, region, earned };
   saveToStorage();
+  notifyChaptersChanged();
   return { faction, region, week, earned, max: MERIT_CAP_WEEK };
 }
 
@@ -843,6 +889,7 @@ export function setOfflineChapterHeraldry(field, border, device) {
   if (!clean) return { ok: false, error: 'bad-heraldry' };
   _state.heraldry = clean;
   saveToStorage();
+  notifyChaptersChanged();
   return { ok: true, heraldry: { ...clean } };
 }
 
@@ -873,6 +920,7 @@ export function setOfflineChapterSeat(faction, region, seat, worldMinutes = 0, m
   if (!c) return null;
   c.playerSeat = seat === 'master' || seat === 'officer' ? seat : null;
   saveToStorage();
+  notifyChaptersChanged();
   return c;
 }
 
@@ -889,6 +937,7 @@ export function setOfflineChapterFocus(faction, region, focus, worldMinutes = 0,
   if (!chapterFocusOk(faction, focus)) return { ok: false, error: 'bad-focus' };
   c.focus = focus;
   saveToStorage();
+  notifyChaptersChanged();
   return { ok: true, data: { faction, region, focus } };
 }
 
@@ -925,6 +974,7 @@ export function sponsorOfflineChapterPatron(faction, region, worldMinutes = 0, p
     true,
   );
   saveToStorage();
+  notifyChaptersChanged();
   return { ok: true, data: { faction, region, cost: free ? 0 : OFFLINE_PATRON_COST_GOLD } };
 }
 
@@ -936,6 +986,7 @@ export function setOfflineChapterPatron(faction, region, on, worldMinutes = 0, m
   if (!c) return null;
   c.patron = Boolean(on);
   saveToStorage();
+  notifyChaptersChanged();
   return c;
 }
 
@@ -953,7 +1004,7 @@ export function offlineHallOfRecordsData(region, playerEntity = null) {
     if (c.patron) standing.push(`Current Patron of the ${gName}: ${patronNameOf(playerEntity)}.`);
   }
   const offlineLines = [...standing, ...lines];
-  const armsText = `${patronNameOf(playerEntity)} <${OFFLINE_PATRON_TAG}>: ${heraldryText(_state.heraldry)}.`;
+  const armsText = `${patronNameOf(playerEntity)}: ${heraldryText(_state.heraldry)}.`;
   return { rows: [], zero: null, offlineLines, offlineArms: [armsText] };
 }
 
@@ -978,6 +1029,7 @@ export function backOfflineChapterSide(faction, region, side, worldMinutes = 0, 
   if (c.event === 'succession' && c.heir !== null) return { ok: false, error: 'chapter-back' };
   c.backed = side;
   saveToStorage();
+  notifyChaptersChanged();
   return { ok: true, data: { faction, region, side } };
 }
 
@@ -1041,7 +1093,7 @@ export function createOfflineChapterSheet({ getWorldMinutes = () => 0, maps = nu
   };
 }
 
-export { OFFLINE_WEEKS_PER_SEASON, offlineSeasonOfWeek };
+export { OFFLINE_WEEKS_PER_SEASON, offlineWeeksPerSeason, offlineSeasonOfWeek };
 
 /**
  * Build the complete offline writ table + live Phase 2 chapter cards for a region and game day.
@@ -1182,9 +1234,10 @@ export function offlineRegionWritTable(region, gameDay, opts = {}) {
     .map((f) => getOfflineMeritRow(f, region, week));
 
   // 6. Daily Crafting Writs (3 per day)
-  const provRank = Math.max(0, Number(tracks?.provisioning?.rank ?? tracks?.alchemy?.rank ?? 0) || 0);
-  const smithRank = Math.max(0, Number(tracks?.smithing?.rank ?? 0) || 0);
-  const smithed = smithRank > 0 || (Number(tracks?.smithing?.xp ?? 0) > 0);
+  const provRank = Math.max(0, trackRankOf(tracks, 'provisioning') || trackRankOf(tracks, 'alchemy'));
+  const smithRank = Math.max(0, trackRankOf(tracks, 'smithing'));
+  const smithTrack = tracks instanceof Map ? tracks.get('smithing') : tracks?.smithing;
+  const smithed = smithRank > 0 || Number(smithTrack?.xp ?? 0) > 0;
   const rawCrafts = craftWritsFor(gameDay, charId, { provisioning: provRank, smithing: smithRank, smithed });
   const craftWritsList = rawCrafts.map((cw) => {
     const id = craftWritId(gameDay, charId, cw.slot);
@@ -1412,7 +1465,16 @@ function commHash(text) {
   return h >>> 0;
 }
 
-/** Craftable recipes eligible for NPC commissions (excludes siege kits and non-pack kits). */
+/** Read a profession track rank whether `tracks` is a `Map` (profBook.state.tracks) or plain object. */
+function trackRankOf(tracks, key) {
+  if (!tracks) return 0;
+  const t = tracks instanceof Map ? tracks.get(key) : tracks[key];
+  const r = Number(t?.rank ?? 0);
+  return Number.isFinite(r) ? r : 0;
+}
+
+/** Craftable recipes eligible for NPC commissions (excludes siege kits and online-only/spec-locked recipes). */
+const ONLINE_ONLY_INPUTS = new Set(['cloth:standard', 'ingot:warforged']);
 const COMMISSION_RECIPE_POOL = Object.freeze(
   RECIPES.filter(
     (r) =>
@@ -1422,7 +1484,10 @@ const COMMISSION_RECIPE_POOL = Object.freeze(
       typeof r.profession === 'string' &&
       r.kind !== 'kit' &&
       r.templateIndex !== 690 &&
-      !r.later,
+      !r.later &&
+      !r.spec &&
+      r.cloth !== 'cloth:standard' &&
+      !(Array.isArray(r.inputs) && r.inputs.some((inp) => ONLINE_ONLY_INPUTS.has(inp?.key))),
   ),
 );
 
@@ -1539,14 +1604,20 @@ export function isOfflineCommissionFilled(gameDay, commId) {
 export function findCommissionPackPieces(comm, playerEntity) {
   const items = Array.isArray(playerEntity?.items) ? playerEntity.items : [];
   if (!comm?.recipeId) return [];
-  return items.filter(
-    (it) =>
-      it &&
-      it.equipSlot == null &&
-      typeof it.provenance === 'string' &&
-      it.provenance.length > 0 &&
-      it.recipe === comm.recipeId,
-  );
+  const r = recipeById(comm.recipeId);
+  return items.filter((it) => {
+    if (!it || it.equipSlot != null || it.isQuestItem || isLocked(it)) return false;
+    if (it.recipe === comm.recipeId) return true;
+    // Offline single-player design: accept any matching item regardless of provenance/origin.
+    if (r && Number.isInteger(r.templateIndex) && it.templateIndex === r.templateIndex) {
+      if (r.metal != null) {
+        const mat = Number.isInteger(it.nativeMaterialValue) ? (it.nativeMaterialValue & 0xff) : it.material;
+        return mat === r.metal;
+      }
+      return true;
+    }
+    return false;
+  });
 }
 
 /**
@@ -1570,7 +1641,8 @@ export function offlineRegionCommissions(region, gameDay, opts = {}) {
 
   let maxCraftRank = 0;
   if (tracks && typeof tracks === 'object') {
-    for (const t of Object.values(tracks)) {
+    const vals = tracks instanceof Map ? tracks.values() : Object.values(tracks);
+    for (const t of vals) {
       const r = Number(t?.rank ?? 0);
       if (Number.isFinite(r) && r > maxCraftRank) maxCraftRank = r;
     }

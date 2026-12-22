@@ -29,25 +29,25 @@ export function createCraftWritHost({ player, session, checkpoint, saved, book, 
     const isOff = !!offline?.();
     const ok = isOff ? null : new Set(Array.isArray(w?.pieces) ? w.pieces : []);
     return (player()?.items ?? [])
-      .filter((it) => (isOff || ok?.has(it?.provenance)) && pieceOf(it, w.product))
-      .map((it) => String(it.provenance));
+      .filter((it) => (isOff || ok?.has(it?.provenance)) && pieceOf(it, w.product, { allowAnyOrigin: isOff }))
+      .map((it) => (typeof it?.provenance === 'string' && it.provenance ? String(it.provenance) : 'offline-item'));
   };
   return {
     /**
      * WHAT THE CHARACTER HOLDS TOWARD A WRIT: `pack` its goods in the pack that may go, `made` what the service counts as
-     * its own (a potion writ's witnessed brews not yet given, a piece writ's own pieces in the pack), `ready` whether
-     * both cover the count.
+     * its own (offline: any matching item regardless of origin counts!).
      * @param {any} w
      */
     held(w) {
-      const allowSkyrimMix = !!offline?.();
+      const isOff = !!offline?.();
       if (w?.kind === 'potion') {
-        const pack = craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix });
-        const made = Math.max(0, Number(w.brewed) || 0);
-        return { pack, made, ready: pack >= w.qty && made >= w.qty };
+        const pack = craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix: isOff });
+        const made = isOff ? pack : Math.max(0, Number(w.brewed) || 0);
+        return { pack, made, ready: isOff ? pack >= w.qty : pack >= w.qty && made >= w.qty };
       }
-      const made = piecesOf(w).length;
-      return { pack: craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix }), made, ready: made >= w.qty };
+      const pack = craftGoodsHeld(player()?.items ?? [], w, { allowSkyrimMix: isOff, allowAnyOrigin: isOff });
+      const made = isOff ? pack : piecesOf(w).length;
+      return { pack, made, ready: made >= w.qty };
     },
     /**
      * A WRIT DELIVERED: its goods picked from the pack as the service picks them from the record (craftWritLaw.js
@@ -64,7 +64,7 @@ export function createCraftWritHost({ player, session, checkpoint, saved, book, 
       const isOff = !s && !!offline?.();
       if ((!s && !isOff) || !Array.isArray(pack)) return { ok: false, error: 'realm-needed' };
       const pieces = w.kind === 'potion' ? null : piecesOf(w).slice(0, w.qty);
-      const pick = craftGoodsPick(pack, w, pieces, { allowSkyrimMix: isOff });
+      const pick = craftGoodsPick(pack, w, pieces, { allowSkyrimMix: isOff, allowAnyOrigin: isOff });
       if (!pick) return { ok: false, error: w.kind === 'potion' ? 'craft-goods-gone' : 'craft-pieces' };
       // AUDIT CRAFT-WRITS C9: the records out from the last index first, and back from the first - each where it stood
       const took = pick

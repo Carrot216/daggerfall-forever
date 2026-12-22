@@ -404,7 +404,7 @@ import { SHIPYARD as SHIPYARD_LAYOUT } from '../world/shipyardModel.js';   // SH
 import { withdrawIntoPack, materialLabel, materialCountLabel } from '../systems/professions/profItems.js';   // PROF1: a Stores material as DFU's own item
 import { oreMapTip } from '../ui/oreMapTip.js';   // ORE-MAP: the held map's word on a pixel's ore
 import { heldOf as bagHeldOf, roomFor as bagRoomFor, mintCarried, takeCarried, giveCarried, bagTakesOf } from '../systems/materialsBag.js';   // BAG1: the Materials Bag and the pack, the book's hands; UNCOUNTED: every material they hold
-import { stockOf, WEAVERS_STOCK, APOTHECARY_STOCK, professionName } from '../net/professionLaw.js';   // PROF2: a smelt's product, for its word; PROF4: a counter's; PROF5: the Weavers'
+import { stockOf, WEAVERS_STOCK, APOTHECARY_STOCK, SMITH_STOCK, professionName } from '../net/professionLaw.js';   // PROF2: a smelt's product, for its word; PROF4: a counter's; PROF5: the Weavers'
 import { createMarketBook } from '../net/marketBook.js';   // PROF5: the market's book
 import { createCardStakes } from '../net/card/cardStakes.js';   // CARDS6: a realm character's card stakes
 import { createIliacClaims } from '../net/iliac/iliacClaims.js';   // CARDS10: the ranked games' results carried to the service
@@ -1005,7 +1005,7 @@ import { setFirmamentTree, setFirmamentOnline, setFirmamentOffline } from '../sy
 import { isOfflineFirmamentActive, createOfflineFirmamentBook, initOfflineRenown, onOfflineFoeKilled, onOfflineQuestEnded, getActiveOfflineRecord, addOfflineRenownXp } from '../systems/offlineFirmament.js';
 import { recordQuestCompleted } from '../systems/apotheosis/apotheosisCore.js';
 import { isOfflineProfessionsActive, createOfflineProfBook, grantOfflineTrackXp } from '../systems/offlineProfessions.js';
-import { isOfflineChaptersActive, createOfflineNoticeBook, createOfflineChapterSheet, backOfflineChapterSide, onOfflineChaptersReset, recordOfflineDuty, offlineGameDay, OFFLINE_PATRON_GUILD_ID, offlineSeatRankHere, setOfflineChapterFocus, sponsorOfflineChapterPatron, claimOfflineChapterStipend, offlineHallOfRecordsData, offlineSupplierUnitGold, buyOfflineSupplierStock, offlineRegionCommissions, deliverOfflineCommission, getOfflineMyChaptersOverview, setOfflineChapterHeraldry, witnessOfflineRegionHalls } from '../systems/offlineChapters.js';
+import { isOfflineChaptersActive, createOfflineNoticeBook, createOfflineChapterSheet, backOfflineChapterSide, onOfflineChaptersReset, onOfflineChaptersChanged, recordOfflineDuty, offlineGameDay, OFFLINE_PATRON_GUILD_ID, offlineSeatRankHere, setOfflineChapterFocus, sponsorOfflineChapterPatron, claimOfflineChapterStipend, offlineHallOfRecordsData, offlineSupplierUnitGold, buyOfflineSupplierStock, offlineRegionCommissions, deliverOfflineCommission, getOfflineMyChaptersOverview, setOfflineChapterHeraldry, witnessOfflineRegionHalls } from '../systems/offlineChapters.js';
 import { awardAlchemyProgression, alchemyProgressionMode } from '../systems/alchemy/alchemyEngine.js';
 import { starsFor } from '../net/firmament/firmamentLaw.js';   // FIRM1: the Stars a Renown level brings, said with it
 import { withoutFirmament } from '../systems/firmamentPowers.js';   // FIRM1: a strike or a spell at a player - a duel's, a siege's, the Wrothgarian zone's - is rolled with the sky off
@@ -28872,6 +28872,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   // CRAFT-WRITS (bible/06-Systems/Professions-Arc.md section 49): the Work tab's crafting writs, their goods out of the pack and the record
   if (isOfflineChaptersActive()) {
     onOfflineChaptersReset(() => profBook?.forgetWrits?.());
+    onOfflineChaptersChanged(() => profBook?.forgetWrits?.());
   }
   const craftWrits = createCraftWritHost({
     player: () => playerEntity,
@@ -28981,6 +28982,7 @@ export async function bootWorld(canvas, renderer, params, status) {
         ? {
             weavers: WEAVERS_STOCK,
             apothecaries: APOTHECARY_STOCK,
+            smiths: SMITH_STOCK,
             stores: () => profBook?.state?.stores ?? new Map(),
             gold: () => totalGoldAmount(playerEntity),
             name: (k) => materialLabel(k),
@@ -38465,7 +38467,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
     // bodies, the duel walls and the gate's fire - an opaque pass that writes depth drawn after them painted over every
     // glow in front of it. AUDIT GUILD1d R1: the wind's own 0..1 (`strength01`), never the lab's 0..200 slider
     const frameBanners = () => {   // PERF-V8
-    if (hallBanners || seatBanners) {
+    if (hallBanners || seatBanners || chapterBanners) {
       const hung = bannersHung();   // SEAT1a: the seats' banners with the halls'
       if (hung.length && bannerPass.draw(hung, proj, view, wxEye32, now / 1000, {
         light: { sunDir: renderer._lightDir, amb: renderer._ambient, sunCol: renderer._sunColor, sunScale: renderer._sunScale, moonDir: renderer._moonDir, moonScale: renderer._moonScale, moonCol: renderer._moonColor },   // AUDIT GUILD1d R9: and the moon, as the grass takes it

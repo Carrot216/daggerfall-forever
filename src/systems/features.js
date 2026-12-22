@@ -197,6 +197,13 @@ const ALCHEMY_PROGRESSION_TIERS = Object.freeze([
   tier('professions', () => t('features.alchemyProgression.professions', 'Professions (Herbalism + Provisioning)')),
 ]);
 
+const CHAPTER_SEASON_LENGTH_TIERS = Object.freeze([
+  tier('week', () => t('features.dffChapterSeasonLength.week', '1 week')),
+  tier('month', () => t('features.dffChapterSeasonLength.month', '1 month (4 weeks)')),
+  tier('quarter', () => t('features.dffChapterSeasonLength.quarter', '1 quarter (12 weeks)')),
+  tier('year', () => t('features.dffChapterSeasonLength.year', '1 year (48 weeks)')),
+]);
+
 const LT_LOCATION_COOLDOWN_TIERS = Object.freeze([
   tier(120, () => t('features.ltLocationCooldown.2h', '2 Hours')),
   tier(480, () => t('features.ltLocationCooldown.8h', '8 Hours')),
@@ -3159,6 +3166,21 @@ export const FEATURES = Object.freeze([
       key: 'offlineChapters',
       initial: true,
       online: 'player',
+    }),
+  }),
+  Object.freeze({
+    id: 'dff-chapter-season-length',
+    group: 'character',
+    get title() { return t('features.dffChapterSeasonLength.title', 'Chapter Season Length'); },
+    get note() { return t('features.dffChapterSeasonLength.note', 'How long each offline guild chapter Season lasts in in-game time before events resolve and new events begin.'); },
+    get effect() { return t('features.effect.atOnce', 'Takes effect at once.'); },
+    kinds: Object.freeze(['enhanced', 'classic']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'offlineChapterSeasonLength',
+      initial: 'month',
+      online: 'player',
+      tiers: CHAPTER_SEASON_LENGTH_TIERS,
     }),
   }),
   Object.freeze({

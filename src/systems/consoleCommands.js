@@ -368,7 +368,8 @@ import {
   offlineGameDay,
   offlineCurrentTurnedWeek,
   offlineSeasonOfWeek,
-  OFFLINE_WEEKS_PER_SEASON,
+  offlineWeeksPerSeason,
+  offlineRegionWritTable,
   ensureRegionChapterRecords,
   forceOfflineChapterTurning,
   setOfflineChapterStrength,
@@ -388,6 +389,10 @@ import {
   offlineRegionCommissions,
   getOfflineMyChaptersOverview,
 } from './offlineChapters.js';
+import { mintPiece } from './smithItems.js';
+import { writPotionKey, craftProductOf } from '../net/craftWritLaw.js';
+import { createPotion } from './loot/loot.js';
+import { listActiveOfflineRaids, spawnOfflineRaidNow, raidTypeName } from './raidingParties.js';
 import { hallPosterName, chapterBandOf } from '../net/npcChapterLaw.js';
 import { createMortarAndPestle } from './mortarAndPestle.js';
 import { getModCustomItemMeta, isModDataSynced, syncModData } from './mods/modDataSync.js';
@@ -2961,8 +2966,8 @@ registerCommand('prof', 'Manage offline crafting and gathering professions: prof
 
 registerCommand(
   'chapters',
-  'Offline Guild Chapters: chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|history>',
-  'chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|history>',
+  'Offline Guild Chapters: chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|give|raid|history>',
+  'chapters <status|turn|season|set|merit|event|shut|duty|seat|focus|patron|heraldry|stipend|buy|commissions|overview|give|raid|history>',
   (args = []) => {
     const sub = String(args[0] || 'status').toLowerCase();
     const wm = worldMinutes();
@@ -2999,7 +3004,8 @@ registerCommand(
     if (sub === 'season') {
       const r = args[1] != null ? parseInt(args[1], 10) : curReg;
       const curW = offlineCurrentTurnedWeek(wm);
-      const rem = OFFLINE_WEEKS_PER_SEASON - (curW % OFFLINE_WEEKS_PER_SEASON);
+      const wps = offlineWeeksPerSeason();
+      const rem = wps - (curW % wps);
       const res = forceOfflineChapterTurning(rem, { region: Number.isInteger(r) ? r : curReg, worldMinutes: wm, playerEntity });
       const lines = [`Rolled over ${res.weeksAdvanced} week(s) -> Season ${res.currentSeason + 1} (Week ${res.currentWeek}).`];
       for (const e of res.events.slice(-12)) lines.push(`  - ${e.text}`);
@@ -3113,6 +3119,110 @@ registerCommand(
       for (const row of ov.rows.slice(0, 12)) {
         const tag = row.isHighMaster ? 'High Master' : row.playerSeat === 'master' ? 'Master' : row.playerSeat === 'officer' ? 'Councillor' : row.patron ? 'Patron' : row.isMember ? 'Member' : 'Tracked';
         lines.push(`  [${tag}] ${row.guildName} (${row.regionName}) | Str ${row.strength} (${row.band}) | Event: ${row.event} | Merit ${row.merit}/${row.meritMax}`);
+      }
+      return lines.join('\n');
+    }
+    if (sub === 'give') {
+      const kind = String(args[1] || '').toLowerCase();
+      const targetArg = String(args[2] ?? '0').toLowerCase();
+      const day = offlineGameDay(wm);
+      const rec = getActiveProfRecord();
+      const pickSlots = (arr) => {
+        if (targetArg === 'all') return arr;
+        const idx = parseInt(targetArg, 10);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= arr.length) return [];
+        return [arr[idx]];
+      };
+      const mkProv = (seed) => {
+        let h = (0x811c9dc5 ^ (seed | 0)) >>> 0;
+        let out = '';
+        for (let i = 0; i < 4; i++) {
+          h = Math.imul(h ^ (i + 17), 0x01000193) >>> 0;
+          out += h.toString(16).padStart(8, '0').slice(-4);
+        }
+        return out;
+      };
+      if (kind === 'writ') {
+        const tbl = offlineRegionWritTable(curReg, day, { playerEntity, tracks: rec?.tracks ?? {}, worldMinutes: wm });
+        const open = (tbl.writs ?? []).filter((w) => w.state === 'open');
+        const chosen = pickSlots(open);
+        if (!chosen.length) return 'Usage: chapters give writ <0..N|all> (no matching open writs).';
+        const lines = [];
+        for (const w of chosen) {
+          creditOfflineStore(w.material, w.qty, 'own');
+          lines.push(`Added ${w.qty} ${w.material} to Stores for ${w.kind} writ.`);
+        }
+        return lines.join('\n');
+      }
+      if (kind === 'craft') {
+        const tbl = offlineRegionWritTable(curReg, day, { playerEntity, tracks: rec?.tracks ?? {}, worldMinutes: wm });
+        const open = (tbl.crafts?.writs ?? []).filter((w) => w.state === 'open');
+        const chosen = pickSlots(open);
+        if (!chosen.length) return 'Usage: chapters give craft <0..N|all> (no matching open crafting writs).';
+        const lines = [];
+        chosen.forEach((cw, idx) => {
+          if (cw.kind === 'potion') {
+            const pKey = writPotionKey(cw.product);
+            for (let i = 0; i < cw.qty; i++) addItem(playerEntity.items, createPotion(pKey));
+            lines.push(`Added ${cw.qty}x ${cw.product} potion(s) to inventory.`);
+          } else {
+            const p = craftProductOf(cw.product);
+            const rid = p?.id ?? cw.product;
+            for (let i = 0; i < cw.qty; i++) {
+              const it = mintPiece({ recipe: rid, quality: 1, seed: day + i }, mkProv(day * 100 + idx * 10 + i));
+              if (it) addItem(playerEntity.items, it);
+            }
+            lines.push(`Added ${cw.qty}x ${rid} to inventory.`);
+          }
+        });
+        return lines.join('\n');
+      }
+      if (kind === 'comm') {
+        const data = offlineRegionCommissions(curReg, day, { tracks: rec?.tracks ?? {}, playerEntity, worldMinutes: wm });
+        const chosen = pickSlots(data.commissions ?? []);
+        if (!chosen.length) return 'Usage: chapters give comm <0..2|all>';
+        const lines = [];
+        chosen.forEach((cm, idx) => {
+          const it = mintPiece({ recipe: cm.recipeId, quality: 1, seed: day + idx }, mkProv(day * 300 + idx));
+          if (it) {
+            addItem(playerEntity.items, it);
+            lines.push(`Added ${cm.recipeName} (${cm.recipeId}) to inventory for ${cm.patronName}.`);
+          } else {
+            lines.push(`Could not mint ${cm.recipeId}.`);
+          }
+        });
+        return lines.join('\n');
+      }
+      return 'Usage: chapters give <writ|craft|comm> [slot|all]';
+    }
+    if (sub === 'raid') {
+      const action = String(args[1] || 'list').toLowerCase();
+      const ctx = getDebugSceneContext();
+      const curPx = ctx?.playerPixel?.() ?? null;
+      const mapsRef = ctx?.maps ?? null;
+      if (action === 'spawn') {
+        const loc = ctx?.currentLocation?.() ?? null;
+        const px = curPx?.x ?? loc?.px ?? 104;
+        const py = curPx?.y ?? loc?.py ?? 168;
+        const name = loc?.name ?? regName(curReg);
+        const r = spawnOfflineRaidNow({
+          regionIndex: curReg,
+          locationIndex: loc?.locationIndex ?? 0,
+          locationName: name,
+          px,
+          py,
+          nowMinutes: wm,
+          type: 'bandits',
+        });
+        return `Spawned 12h offline raid (${raidTypeName(r.type)}) at ${r.locationName} (${r.px}, ${r.py}) — 15 raiders, active for 720 game min.`;
+      }
+      const list = listActiveOfflineRaids(wm, curPx, mapsRef);
+      if (!list.length) return 'No offline raids scheduled yet. Advance time or run: chapters raid spawn';
+      const lines = [`Offline Raids (${list.length}):`];
+      for (const r of list) {
+        const stateLabel = r.cleansed ? 'CLEANSED' : r.active ? `ACTIVE (${Math.max(0, Math.round(r.endsInMin / 60 * 10) / 10)}h left)` : r.startsInMin > 0 ? `in ${Math.round(r.startsInMin / 60 * 10) / 10}h` : 'ended';
+        const trav = r.travelMin != null ? ` | travel ~${Math.round(r.travelMin / 60 * 10) / 10}h` : '';
+        lines.push(`  - ${r.locationName} (${regName(r.regionIndex)}) [${r.typeName ?? raidTypeName(r.type)}] — ${stateLabel}${trav}`);
       }
       return lines.join('\n');
     }

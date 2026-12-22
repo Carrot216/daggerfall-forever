@@ -154,7 +154,7 @@ const dayOf = (ms) => Math.floor(ms / 86_400_000);
  *   holds unlocked, and a take of them with its undo (systems/sigil/sigilBroker.js emberHands) - the pack's half of a
  *   work that spends them, as the Broker's sale takes its price.
  */
-export function createProfBook({ door, storage = null, character = () => null, now = () => Date.now(), rid = () => mintProfRid(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), carry = /** @type {CarryHands|null} */ (null), turnMs = 0 }) {
+export function createProfBook({ door, storage = null, character = () => null, now = () => Date.now(), rid = () => mintProfRid(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), carry = /** @type {CarryHands|null} */ (null), turnMs = 0, offlineAnyGoods = false }) {
   /** DAY-TURN (net/dayTurn.js): the day this book holds its answers for - the UTC day, turned at this page's moment past
    *  midnight (`turnMs`, the host's; 0 turns at midnight). An answer held is good while its day is not before it. */
   const heldDay = () => turnedDayOf(now(), turnMs);
@@ -500,13 +500,14 @@ export function createProfBook({ door, storage = null, character = () => null, n
     /** What a writ or the market may spend of it - never what gold bought (GOLD-MARKET's wall). BAG1: the Stores' and, for
      *  a carrying book, what the character carries and still holds of the service's count (bagLaw.js carriedUsable) - the
      *  shortfall put in the Stores before it spends (`ensureInStores`). A station reads `workable`. */
-    held(material) { return this.storesHeld(material) + this.carriedUsable(material); },
+    held(material) { return offlineAnyGoods ? this.storesHeld(material) + (carry ? heldAll(material) : 0) : this.storesHeld(material) + this.carriedUsable(material); },
     /** WRIT-WALL (FIELD BUGS 2026-10-13e, "Cant turn in writs"): WHAT OF A MATERIAL IS HELD AND NO WRIT MAY SPEND - `held`'s
      *  other side: the Stores' gold and loose units (WRIT_ORIGINS reads neither), and every unit the bag, the pack and the
      *  wagon hold past what `held` counts of them - looted, bought at a shop, given by another player (law 3: never
      *  counted, UNCOUNTED's units) or bought with gold (GOLD-MARKET's wall, counted carried as gold). A writ's card names
      *  them, so "0 held" beside a pack of 100 says why. */
     walled(material) {
+      if (offlineAnyGoods) return 0;
       const s = this.store(material);
       return (s.gold | 0) + (s[LOOSE_ORIGIN] | 0) + (carry ? Math.max(0, heldAll(material) - this.carriedUsable(material)) : 0);   // AUDIT TOWN-ECON 2 PRICE-2: a counter's pieces too
     },
@@ -517,7 +518,7 @@ export function createProfBook({ door, storage = null, character = () => null, n
     workable(material) { return this.storesWorkable(material) + this.carriedWorkable(material); },
     /** BAG1: what the Stores alone may spend of it - the Stores page's, and every act that reads the Stores alone (a writ,
      *  the market, the guild - never loose: AUDIT BAG-CRAFT A1). */
-    storesHeld(material) { const s = this.store(material); return s.own + s.bought; },
+    storesHeld(material) { const s = this.store(material); return offlineAnyGoods ? s.own + s.bought + (s[LOOSE_ORIGIN] | 0) + (s.gold | 0) : s.own + s.bought; },
     /** AUDIT BAG-CRAFT A1: what a station may spend of the Stores alone - their own and bought, and the loose units a
      *  station's put-in brought there (bagLaw.js STATION_ORIGINS). */
     storesWorkable(material) { const s = this.store(material); return s.own + s.bought + (s[LOOSE_ORIGIN] | 0); },
@@ -1135,7 +1136,7 @@ export function createProfBook({ door, storage = null, character = () => null, n
         // BAG1: the writ's units the Stores lack, from the bag and the pack first - a Court writ is filled from the Stores
         const asked = writCache.get(`${slot()}|${region}`)?.data?.writs?.find((x) => x.id === writId)
           ?? (card && typeof card.material === 'string' && Number.isSafeInteger(card.qty) && card.qty > 0 ? card : null);
-        const ready = asked ? await book.ensureInStores([{ key: asked.material, n: asked.qty }]) : { ok: true };
+        const ready = asked ? await book.ensureInStores([{ key: asked.material, n: asked.qty }], offlineAnyGoods ? { work: true } : undefined) : { ok: true };
         if (!ready.ok) { m.promise = null; return { ok: false, error: ready.error ?? 'materials-short', moved: ready.moved ?? 0 }; }   // AUDIT2 BAG1 K8
         const r = await ask(() => door.deliver(c, writId, m.id));
         m.promise = null;

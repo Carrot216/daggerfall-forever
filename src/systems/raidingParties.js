@@ -83,6 +83,7 @@
 // the town watch, so it is the one that answers the seams below.
 
 import { modSetting } from './modSettings.js';
+import { calculateTravelTime } from './travel/travel.js';
 import { registerModSaveData } from './modSaveData.js';
 import { eventNotice } from './eventNotices.js'; // EVENTS1: a raid's lines in the event board's news
 import { sharedClockOn, worldMinutes } from './worldTick.js';
@@ -201,6 +202,14 @@ export const raidingPartiesOn = () =>
 // ---- the mod's numbers ------------------------------------------------------
 /** `endMinute = startMinute + 120` [IL_0da1]. */
 export const RAID_DURATION_MINUTES = 120;
+/** Offline immersive raid window: 12 in-game hours so players can travel without teleporting. */
+export const OFFLINE_RAID_DURATION_MINUTES = 720;
+/** Offline max overland travel distance (1 in-game day, 1440 min; falls back to 2 days if sparse). */
+export const OFFLINE_RAID_MAX_TRAVEL_MINUTES = 1440;
+/** Offline advance warning lead time before a raid begins (3–6 in-game hours). */
+export const OFFLINE_RAID_LEAD_MIN = 180;
+export const OFFLINE_RAID_LEAD_MAX = 360;
+export const OFFLINE_RAID_COUNT = 3;
 /** `Random.Range(0, 1321)` [IL_0d3b]: a raid starts 00:00 to 22:00. */
 export const RAID_START_SPAN = 1321;
 /** `for (l < 23)` [IL_0dc5] - the mod's count, kept for the record; the pace is RAID_REGION_REAL_HOURS's. */
@@ -414,6 +423,180 @@ export function rollRaids(day, regions, count, random, parties = undefined) {
  *  dayRng for the raids' salt - the relay's one copy), the count off the pace. */
 export const raidsForDay = (day, regions) =>
   rollRaids(day, regions, raidsPerDay(regions?.length ?? 0), raidDayRandom(day));
+
+/**
+ * Offline immersive raid scheduler: picks reachable towns within 1 in-game day overland travel
+ * (via `calculateTravelTime`, fallback 2 days / nearest 6 towns) with 3–6h advance warning
+ * and a 12-hour active window so players never need teleportation to catch a raid.
+ * @param {number} day
+ * @param {ReadonlyArray<any>} regions
+ * @param {{ x: number, y: number } | null} playerPx
+ * @param {any} maps
+ * @param {number} nowMinutes
+ */
+export function rollOfflineNearbyRaids(day, regions, playerPx = null, maps = null, nowMinutes = day * MINUTES_PER_DAY) {
+  if (!Array.isArray(regions) || !regions.length) return [];
+  if (!playerPx || !Number.isInteger(playerPx.x) || !Number.isInteger(playerPx.y) || !maps) {
+    return raidsForDay(day, regions).slice(0, OFFLINE_RAID_COUNT).map((r) => ({
+      ...r,
+      endMinute: r.startMinute + OFFLINE_RAID_DURATION_MINUTES,
+    }));
+  }
+
+  /** @type {Array<{ region: number, town: any, distPx: number, travelMin: number }>} */
+  const candidates = [];
+  for (const reg of regions) {
+    if (!reg || isWildRegion(reg.region)) continue;
+    for (const town of reg.towns ?? []) {
+      if (!town || !Number.isInteger(town.px) || !Number.isInteger(town.py)) continue;
+      const distPx = Math.max(Math.abs(town.px - playerPx.x), Math.abs(town.py - playerPx.y));
+      if (distPx > 140) continue;
+      candidates.push({ region: reg.region, town, distPx, travelMin: 0 });
+    }
+  }
+  if (candidates.length < 2) {
+    candidates.length = 0;
+    for (const reg of regions) {
+      if (!reg || isWildRegion(reg.region)) continue;
+      for (const town of reg.towns ?? []) {
+        if (!town || !Number.isInteger(town.px) || !Number.isInteger(town.py)) continue;
+        const distPx = Math.max(Math.abs(town.px - playerPx.x), Math.abs(town.py - playerPx.y));
+        candidates.push({ region: reg.region, town, distPx, travelMin: 0 });
+      }
+    }
+  }
+  candidates.sort((a, b) => a.distPx - b.distPx);
+  const sample = candidates.slice(0, 60);
+  for (const c of sample) {
+    try {
+      const t = calculateTravelTime(playerPx, { x: c.town.px, y: c.town.py }, { maps, cautious: false, inns: false, horse: false });
+      c.travelMin = Number.isFinite(t) && t >= 0 ? Math.round(t) : c.distPx * 30;
+    } catch {
+      c.travelMin = c.distPx * 30;
+    }
+  }
+
+  let pool = sample.filter((c) => c.travelMin <= OFFLINE_RAID_MAX_TRAVEL_MINUTES);
+  if (pool.length < 2) pool = sample.filter((c) => c.travelMin <= OFFLINE_RAID_MAX_TRAVEL_MINUTES * 2);
+  if (pool.length < 2) pool = sample.slice(0, Math.min(6, sample.length));
+  if (!pool.length) return [];
+
+  const rng = raidDayRandom(day);
+  const picked = [];
+  const used = new Set();
+  const targetCount = Math.min(OFFLINE_RAID_COUNT, pool.length);
+  for (let i = 0; i < targetCount; i++) {
+    let idx = Math.floor(rng() * pool.length);
+    let tries = 0;
+    while (used.has(idx) && tries < pool.length) {
+      idx = (idx + 1) % pool.length;
+      tries++;
+    }
+    used.add(idx);
+    const chosen = pool[idx];
+    const lead = OFFLINE_RAID_LEAD_MIN + Math.floor(rng() * (OFFLINE_RAID_LEAD_MAX - OFFLINE_RAID_LEAD_MIN + 1));
+    const st = Math.max(0, Math.floor(nowMinutes) + lead + i * 90);
+    const ty = Math.floor(rng() * 3);
+    const tg = 15 + Math.floor(rng() * 11);
+    picked.push({
+      regionIndex: chosen.region,
+      locationIndex: chosen.town.index,
+      startDay: day,
+      locationName: chosen.town.name,
+      type: ty,
+      startMinute: st,
+      endMinute: st + OFFLINE_RAID_DURATION_MINUTES,
+      killed: 0,
+      attackAmount: tg,
+      cleansed: false,
+      announced: false,
+      struck: false,
+      px: chosen.town.px,
+      py: chosen.town.py,
+      sacked: false,
+      safe: 0,
+      lost: 0,
+    });
+  }
+  return picked;
+}
+
+/**
+ * List currently tracked offline raids with timing & optional overland travel estimate.
+ * @param {number} [nowMinutes]
+ * @param {{ x: number, y: number } | null} [playerPx]
+ * @param {any} [maps]
+ */
+export function listActiveOfflineRaids(nowMinutes = (host().now ?? worldMinutes)(), playerPx = null, maps = null) {
+  return (state.raids ?? []).map((r) => {
+    let travelMin = null;
+    if (playerPx && maps && Number.isInteger(r.px) && Number.isInteger(r.py)) {
+      try {
+        const t = calculateTravelTime(playerPx, { x: r.px, y: r.py }, { maps, cautious: false, inns: false, horse: false });
+        travelMin = Number.isFinite(t) && t >= 0 ? Math.round(t) : null;
+      } catch {
+        travelMin = null;
+      }
+    }
+    return {
+      locationName: r.locationName,
+      regionIndex: r.regionIndex,
+      px: r.px,
+      py: r.py,
+      type: r.type,
+      typeName: raidTypeName(r.type),
+      startMinute: r.startMinute,
+      endMinute: r.endMinute,
+      cleansed: !!r.cleansed,
+      active: raidActive(r, nowMinutes),
+      startsInMin: Math.round(r.startMinute - nowMinutes),
+      endsInMin: Math.round(r.endMinute - nowMinutes),
+      travelMin,
+    };
+  });
+}
+
+/**
+ * QA/Console helper: spawn an active 12-hour offline raid immediately at the given town.
+ * @param {{ regionIndex: number, locationIndex?: number, locationName: string, px: number, py: number, nowMinutes?: number, type?: number|'orcs'|'bandits'|'knights' }} args
+ */
+export function spawnOfflineRaidNow({
+  regionIndex,
+  locationIndex = 0,
+  locationName,
+  px,
+  py,
+  nowMinutes = (host().now ?? worldMinutes)(),
+  type = 1,
+}) {
+  const day = Math.floor(nowMinutes / MINUTES_PER_DAY);
+  const ty = Number.isInteger(type) ? type : type === 'knights' ? 0 : type === 'orcs' ? 2 : 1;
+  const raid = {
+    regionIndex,
+    locationIndex,
+    startDay: day,
+    locationName,
+    type: ty,
+    startMinute: Math.floor(nowMinutes),
+    endMinute: Math.floor(nowMinutes) + OFFLINE_RAID_DURATION_MINUTES,
+    killed: 0,
+    attackAmount: 15,
+    cleansed: false,
+    announced: false,
+    struck: false,
+    px,
+    py,
+    sacked: false,
+    safe: 0,
+    lost: 0,
+  };
+  state.lastSelectedDay = day;
+  state.raids = [...(state.raids ?? []).filter((r) => !(r.px === px && r.py === py && !r.cleansed)), raid];
+  cancelPending();
+  scheduleNextSpawn(0);
+  scheduleNextDefender();
+  return raid;
+}
 /** WW6: A LANE'S DAY - its own generator (raidDayRandom's lane), its pace (half a raid an area, raidLaw.js raidLaneCount),
  *  its own parties - off its towns (raidLaneGroups). FRONTS: none on a day off its province's turn (raidLaneStands) -
  *  online alone (`fronted`): the turns are the shared clock's, and an offline save's days are its own (AUDIT FRONTS B6).
@@ -544,6 +727,7 @@ export function restoreRaidSaveData(data) {
       startDay: r.startDay,
       locationName: String(r.locationName ?? ''),
       type: r.type,
+      typeName: raidTypeName(r.type),
       startMinute: r.startMinute,
       endMinute: r.endMinute,
       killed: r.killed,
@@ -1027,7 +1211,11 @@ export function raidFrame(dt = 0) {
     expire(now, home);
     for (const r of state.raids) routRaid(r);
     state.lastSelectedDay = day;
-    state.raids = raidsForDay(day, regions).filter((r) => !isWildRegion(r.regionIndex)); // PVPDUNGEONS (the owner: "Do not spawn world events in the PVP zone!"): every client drops the zone's towns from the day's roll alike
+    state.raids = (
+      sharedClockOn()
+        ? raidsForDay(day, regions)
+        : rollOfflineNearbyRaids(day, regions, h.playerPixel?.() ?? null, h.maps?.() ?? null, now)
+    ).filter((r) => !isWildRegion(r.regionIndex)); // PVPDUNGEONS (the owner: "Do not spawn world events in the PVP zone!"): every client drops the zone's towns from the day's roll alike
     cancelPending();
     scheduleNextSpawn(-1);
     scheduleNextDefender();

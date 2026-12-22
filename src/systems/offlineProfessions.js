@@ -267,6 +267,7 @@ export function createOfflineProfBook({
     now,
     carry,
     turnMs: 0,
+    offlineAnyGoods: true,
   });
 
   _activeProfBook = book;

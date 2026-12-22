@@ -223,7 +223,7 @@ function deductFromStore(record, material, qty) {
   const s = record.stores[material];
   if (!s) return false;
   let remaining = qty;
-  for (const origin of ['loose', 'bought', 'own']) {
+  for (const origin of ['gold', 'loose', 'bought', 'own']) {
     const avail = s[origin] | 0;
     const take = Math.min(avail, remaining);
     s[origin] = avail - take;
@@ -245,7 +245,7 @@ function deductFromStore(record, material, qty) {
 function storeHas(record, material, qty) {
   const s = record.stores?.[material];
   if (!s) return false;
-  const total = (s.own | 0) + (s.bought | 0) + (s.loose | 0);
+  const total = (s.own | 0) + (s.bought | 0) + (s.loose | 0) + (s.gold | 0);
   return total >= qty;
 }
 
@@ -995,8 +995,8 @@ export function createLocalProfDoor(playerEntity, deps) {
         const pid = p?.id ?? '';
         rec.brewCounts ??= {};
         const brewed = Math.max(0, rec.brewCounts[pid] | 0);
-        if (!pid || brewed < cw.qty) return { ok: false, error: 'craft-writ-brews' };
-        rec.brewCounts[pid] = brewed - cw.qty;
+        // Offline single-player design: accept any matching bottle regardless of origin.
+        if (pid && brewed > 0) rec.brewCounts[pid] = Math.max(0, brewed - cw.qty);
       } else {
         if (!Array.isArray(pieces) || pieces.length !== cw.qty) return { ok: false, error: 'craft-pieces' };
       }
