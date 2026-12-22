@@ -112,6 +112,24 @@ function thin(list, max, rand) {
   return Array.from({ length: max }, (_, k) => list[Math.min(list.length - 1, Math.floor(off + k * step))]);
 }
 
+/** A mask cell's middle pixel on the world: where a hall on that cell stands. @param {any} mask @param {number} cx @param {number} cy */
+const hallPixelOf = (mask, cx, cy) => maskWorld(mask, cx + 0.5, cy + 0.5).map(Math.floor);
+/** The cells the day's halls are picked from: the mask's box, or its whole grid. @param {any} mask */
+const hallCellBox = (mask) => mask.box ?? { x0: 0, y0: 0, x1: mask.width - 1, y1: mask.height - 1 };
+
+/**
+ * Could one of the day's halls stand on world map pixel (x, y)? Only inside the pixels of the cells the picks read
+ * (wildHallPicks), so a pixel far from the tiers answers without the day's picks, which read a few hundred kernels.
+ * @param {any} mask @param {number} x @param {number} y
+ */
+export function wildHallMayStand(mask, x, y) {
+  if (!mask?.depth || !mask.maxDepth) return false;
+  const box = hallCellBox(mask);
+  const [left, top] = hallPixelOf(mask, box.x0, box.y0),
+    [right, bottom] = hallPixelOf(mask, box.x1, box.y1);
+  return x >= left && x <= right && y >= top && y <= bottom;
+}
+
 /**
  * THE DAY'S HALLS. `free(x, y)` says a world map pixel may hold one (land, dry, no place on it or beside it - the host's
  * map files answer); `day` the relay's day. Returns `[{ x, y, ring, key }]` - each hall on the middle pixel of its cell

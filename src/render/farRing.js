@@ -341,11 +341,12 @@ export class BuiltPixels extends Map {
   constructor(entries) {
     super();
     this.changes = 0;
+    this.revision = 0;
     if (entries) for (const [k, v] of entries) this.set(k, v);
   }
-  set(k, v) { if (!this.has(k)) this.changes++; return super.set(k, v); }
-  delete(k) { const had = super.delete(k); if (had) this.changes++; return had; }
-  clear() { if (this.size) this.changes++; super.clear(); }
+  set(k, v) { if (!this.has(k)) this.changes++; this.revision++; return super.set(k, v); }
+  delete(k) { const had = super.delete(k); if (had) { this.changes++; this.revision++; } return had; }
+  clear() { if (this.size) { this.changes++; this.revision++; } super.clear(); }
 }
 
 /** RED-MOUNTAIN F2: the widest square about (holeX, holeY), within the hole, whose every pixel the host has built

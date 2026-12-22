@@ -12938,3 +12938,5 @@ rvn.page.off,설정에서 레버넌트가 꺼져 있습니다.
 menu.mods.depError,종속성 오류
 menu.mods.requires,필수
 menu.mods.sharedAssets,공유 에셋
+travelView.bandAvoided,떠도는 적 무리를 피했습니다.
+travelView.ok,확인

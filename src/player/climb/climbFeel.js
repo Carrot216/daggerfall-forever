@@ -26,6 +26,7 @@
 //     toward its side, an up leap looks up; the WALL RUN looks up the wall.
 
 import { PARKOUR_GRIP_LOW, PARKOUR_HAND_SPAN } from '../parkour.js';
+import { LEAP_TURN_S } from './leapSteer.js';
 import { ClimbSounds } from './climbSounds.js'; // the ear's half, framed with the eye's
 import { stepTechniqueFx, techniqueView, resetTechniqueFx } from '../../combat/technique/techniqueFx.js'; // TECH-FX: a technique's camera rides the climb's view step
 import { combatSlowFovDeg, resetCombatFeel } from '../../combat/combatFeel.js';
@@ -72,7 +73,7 @@ export const FEEL = Object.freeze({
   WALLRUN_FOV: 4,
   // view turns
   TURN_TAU: 0.12, // the turn's time constant (s): most of it within three of them
-  EJECT_TURN_S: 0.3,
+  EJECT_TURN_S: LEAP_TURN_S,
 });
 
 const DEG = Math.PI / 180;

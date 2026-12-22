@@ -381,6 +381,22 @@ export function claimMagicRounds(fromMinute, toMinute) {
 }
 
 /**
+ * The sun's one burn for one magic round: the first call hurts through `sinks`, and every later call that round does
+ * nothing. The curse, the Damage from Sunlight pick and each worn User Takes Damage item all burn through it, so their
+ * burns never stack.
+ * @param {{ hurt?: (amount: number) => void } | null | undefined} sinks
+ * @returns {(amount: number) => void}
+ */
+function roundSunBurn(sinks) {
+  let hasBurned = false;
+  return (amount) => {
+    if (hasBurned) return;
+    hasBurned = true;
+    sinks?.hurt?.(amount);
+  };
+}
+
+/**
  * ONE SUBSCRIBER'S OnNewMagicRound HANDLER across a claimed window -
  * EntityEffectManager.DoMagicRound, which every entity in the scene has one of.
  *
@@ -454,9 +470,10 @@ export function runMagicRoundsFor(entity, from, to, { sinks, rolls = Math.random
     // get it, the wave-32 one-broker law. hurtSelf routes the round
     // damage (UserTakesDamage/HealthLeech) through the caller's own
     // damage sink so death fires.
+    const burnInSun = roundSunBurn(sinks);
     enchantmentMagicRound(entity, r + 1, {
       nowMinutes: r + 1,
-      ctx: { ...(enchantCtx ?? {}), hurtSelf: (n) => sinks?.hurt?.(n), say },
+      ctx: { ...(enchantCtx ?? {}), hurtSelf: (n) => sinks?.hurt?.(n), burnInSun, say },
     });
     // RF1: the entity's modifier folds ride the same round, AFTER the
     // enchant fold - the equip listener keeps them current between
@@ -465,7 +482,7 @@ export function runMagicRoundsFor(entity, from, to, { sinks, rolls = Math.random
     // V2c: PassiveSpecials rides the same round, AFTER the enchant
     // fold - its magery arm SUMS the two producers into the one
     // maxMagickaModifier the accessor reads. Player-gated inside.
-    passiveSpecialsMagicRound(entity, { nowMinutes: r + 1, clockMinutes: sky, sinks });   // DISC10-D V1: the cadence off the round, the sky off the clock (LIVED1: the world's)
+    passiveSpecialsMagicRound(entity, { nowMinutes: r + 1, clockMinutes: sky, sinks, burnInSun });   // DISC10-D V1: the cadence off the round, the sky off the clock (LIVED1: the world's)
     for (const fn of _roundHooks.values()) fn(entity, { nowMinutes: r + 1, sinks, say });   // RR1: EntityEffectBroker.OnNewMagicRound's other subscribers (a mod's, by name)
     emitModEvent('magicRound', { entity, nowMinutes: r + 1, sinks, say });
     rounds++;

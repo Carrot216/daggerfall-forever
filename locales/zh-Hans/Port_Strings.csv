@@ -12938,3 +12938,5 @@ rvn.page.off,复仇怨灵已在设置中关闭。
 menu.mods.depError,依赖错误
 menu.mods.requires,需要
 menu.mods.sharedAssets,共享资源
+travelView.bandAvoided,你避开了一伙游荡的敌人。
+travelView.ok,确定

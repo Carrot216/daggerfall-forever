@@ -37,6 +37,7 @@ test('A2-WHOLE: the refusal is at the ONE door both pickers store through, BEFOR
   assert.ok((src.match(/await finishIngest\(entries, msg\)/g) ?? []).length >= 2, 'both the folder and the zip arm store through finishIngest');
   const at = src.indexOf('export async function ensureArena2');
   const gate = src.slice(at, src.indexOf('fetch(`', at));   // up to the server probe - the stored-set arm is everything above it
-  assert.match(gate, /for \(const n of REQUIRED_ARENA2\) if \(!\(await idbHas\(d, n\)\)\)/, 'a stored manifest is checked against the set under it');
-  assert.match(gate, /if \(whole\) return;[\s\S]*await clearStoredData\(\);/, 'and an incomplete stored set is wiped, so the picker comes back');
+  const whole = src.slice(src.indexOf('async function storedSetWhole'), src.indexOf('export async function warmStoredBytes'));
+  assert.match(whole, /for \(const name of REQUIRED_ARENA2\) if \(!\(await idbHas\(database, name\)\)\) return false;/, 'a stored manifest is checked against the set under it');
+  assert.match(gate, /if \(await storedSetWhole\(d\)\) return;[\s\S]*await clearStoredData\(\);/, 'and an incomplete stored set is wiped, so the picker comes back');
 });

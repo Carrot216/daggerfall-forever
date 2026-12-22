@@ -12938,3 +12938,5 @@ rvn.page.off,Ревенанты отключены в настройках.
 menu.mods.depError,Ошибка зависимости
 menu.mods.requires,Требует
 menu.mods.sharedAssets,Общие ресурсы
+travelView.bandAvoided,Вы избежали встречи с бродячим отрядом врагов.
+travelView.ok,ОК

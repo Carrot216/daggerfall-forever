@@ -207,6 +207,9 @@ export function openWorldDataPack(pack, env) {
       if (base?.[0] === 'f') baseTargets.add(base[1]);
     }
   const onRebuilt = typeof env.onRebuilt === 'function' ? env.onRebuilt : null;
+  /** A file made ahead (the front door's warm-up, townFilesWarm.js): `take(name, maps)` answers { json, sha } once,
+   *  or null - the JSON this thread would make of the same pack over the same BLOCKS.BSA and the asking reader's maps. */
+  const take = typeof env.take === 'function' ? env.take : null;
 
   function classicBlockJson(index, wantName = null) {
     let j = classicJson.get(index);
@@ -331,6 +334,12 @@ export function openWorldDataPack(pack, env) {
     const kept = keptFiles.get(name);
     if (kept) return kept;
     if (!Object.hasOwn(rawFiles, name)) throw new Error(`world-data pack: ${pack.vendor} has no ${name}`);
+    const ahead = take?.(name, maps);
+    if (ahead?.json) {
+      if (baseTargets.has(name)) keptFiles.set(name, ahead.json);
+      onRebuilt?.(name, ahead.json, ahead.sha ?? fileEntry(name)[0]);
+      return ahead.json;
+    }
     const [sha, base, ops] = fileEntry(name);
     // WD-OWNED: a location's base is made here for this file alone (locationToDfuJson over a fresh read of the town), so
     // the edits are laid on it; a block's (classicJson) and a file's (keptFiles) are kept for the next, so laid on a copy

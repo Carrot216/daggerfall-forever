@@ -43,6 +43,7 @@
 
 import { PIXELIFY_FIVE_FACE, PIXEL_FONT_CSS } from './pixelifyFive.js';
 import { isTextEntryTarget } from './input.js';
+import { swallowPresses } from './ownPresses.js';
 import { registerOverlay } from './enhanced/enhancedOverlays.js';   // PX28b: Tab puts it away, as it puts away every enhanced window
 import { DECOR_KINDS, DECOR_SIZES, decorSize, filterDecor } from '../systems/decor/decorCatalogue.js';
 import { loadDecorFavourites, toggleDecorFavourite } from '../systems/decor/decorFavourites.js';
@@ -435,11 +436,6 @@ const maker = (doc) => (tag, cls, text) => {
   if (cls) n.className = cls;
   if (text != null) n.textContent = text;
   return n;
-};
-/** A press on a surface is the surface's - never a swing or a look. */
-const swallowPresses = (node) => {
-  const swallow = (e) => e.stopPropagation();
-  for (const t of ['pointerdown', 'mousedown', 'click', 'touchstart', 'wheel', 'contextmenu']) node.addEventListener(t, swallow);
 };
 
 /**

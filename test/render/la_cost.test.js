@@ -410,7 +410,7 @@ test('LA-COST1: THE LAW, READ OFF THE SOURCE - every field the four gated frame 
   const stamping = new Set([...methods].filter(([, b]) => /this\._frameStamp\+\+/.test(b)).map(([n]) => n));
   const callsStamping = (b) => [...stamping].some((n) => b.includes(`this.${n}(`));
   // the setters that must stamp themselves, by name - the list LA-COST1 wrote the word into
-  for (const n of ['setExposure', 'setContact', 'setVolumetrics', '_syncAir', '_forgetTextureShadows', 'setMoonlight', 'setAmbientTrilight', 'setFog', 'setWaterFog', 'setPointLights', 'setFlashLight', 'setIndirectLight', 'setLightDir', 'beginFrame', 'endPanelFrame', 'renderCharacterSpriteImage', 'setSnowFrame', 'setWet']) {
+  for (const n of ['setExposure', 'setContact', 'setVolumetrics', '_syncAir', '_forgetTextureShadows', 'setMoonlight', 'setAmbientTrilight', 'setFog', 'setWaterFog', 'setPointLights', 'setFlashLight', 'setIndirectLight', 'setLightDir', 'beginFrame', 'endPanelFrame', '_drawSpriteImage', 'setSnowFrame', 'setWet']) {
     assert.ok(stamping.has(n), `${n} moves the stamp`);
   }
   const BIRTH = new Set(['constructor']);
@@ -458,8 +458,8 @@ test('LA-COST1: THE LAW, READ OFF THE SOURCE - every field the four gated frame 
     assert.ok(covered(n) || (n.startsWith('_') && callers.length > 0 && callers.every(covered)), `${n} writes a gated block's input and does not move the stamp`);
   }
   // ...and the only draw inside a borrow of the light is the character's (the studio's and the viewmodel's)
-  for (const n of ['renderCharacterSpriteImage', 'renderCharacterSprite']) assert.doesNotMatch(methods.get(n), /this\.draw(?!Character)[A-Z]\w*\(/, `${n} draws no other gated program under its borrow`);
-  assert.match(methods.get('renderCharacterSpriteImage'), /if \(studio\) this\._studioDepth--;\s*\n\s*if \(studio\) this\._frameStamp\+\+;/, 'the studio put the bare eye on a unit every lane program reads: every block binds its own again');
+  for (const n of ['_drawSpriteImage', 'renderCharacterSprite']) assert.doesNotMatch(methods.get(n), /this\.draw(?!Character)[A-Z]\w*\(/, `${n} draws no other gated program under its borrow`);
+  assert.match(methods.get('_drawSpriteImage'), /if \(studio\) this\._studioDepth--;\s*\n\s*if \(studio\) this\._frameStamp\+\+;/, 'the studio put the bare eye on a unit every lane program reads: every block binds its own again');
 });
 
 test('LA-COST2: THE CUTOUT PASS SORTS BY BUCKET, IN THE STRING SORT\'S OWN ORDER - over 300 random passes (a handful of keys or hundreds, records that carry their frame, animated frames, three archives) sortByKey leaves every batch where the stable `(a, b) => (a._bbKey < b._bbKey ? -1 : a._bbKey > b._bbKey ? 1 : 0)` sort put it - keys ascending as strings, one key\'s batches in the order they came, since an exact depth tie keeps its FIRST-drawn flat and so the order is the picture; the id is interned with the key and re-minted with it; the renderer binds each texture once, in that order (mutants: the buckets left in first-seen order; the placement unstable; the slot table not reset between passes)', () => {

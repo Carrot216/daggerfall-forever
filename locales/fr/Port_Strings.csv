@@ -12938,3 +12938,5 @@ rvn.page.off,Les revenants sont désactivés dans les paramètres.
 menu.mods.depError,Erreur de dépendance
 menu.mods.requires,Requiert
 menu.mods.sharedAssets,Ressources partagées
+travelView.bandAvoided,Vous avez évité une bande d'ennemis itinérante.
+travelView.ok,OK

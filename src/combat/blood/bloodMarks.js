@@ -58,9 +58,8 @@ import {
   GIB_COUNT,
   DRIP_SPLASH_RATE,
 } from './bloodGibs.js'; // BLOOD1b: what a warhammer leaves of a body, and what a ceiling lets go of
+import { madeBloodAtlas, prewarmMadeBloodAtlas } from './bloodAtlasAhead.js'; // the atlas the front door's worker made, or made here
 import {
-  bloodAtlas,
-  prewarmBloodAtlas,
   bloodDropletArt,
   BLOOD_DROP_RECORD,
   pickCell,
@@ -251,7 +250,7 @@ export function createBloodMarks({
   // is twenty cells of atan2 and hypot per texel, seventy milliseconds
   // on the boot path, and it was paid with blood switched OFF.
   let _atlas = null;
-  const atlas = () => (_atlas ??= bloodAtlas());
+  const atlas = () => (_atlas ??= madeBloodAtlas());
   /** The pool's clock, for drying: seconds ticked since it was built. */
   let _clock = 0;
   let _dryDue = DRY_TICK;
@@ -1104,7 +1103,7 @@ export function createBloodMarks({
   // BLOOD5: and the sheet is grown in the page's idle time when blood is
   // on, so the first mark finds it made (a browser's idle callback; a
   // pin's stub world has none and builds it at the first mark, as ever)
-  if (renderer?.createDecalBatch && on()) prewarmBloodAtlas();
+  if (renderer?.createDecalBatch && on()) prewarmMadeBloodAtlas();
 
   return {
     place,

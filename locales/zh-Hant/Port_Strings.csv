@@ -12938,3 +12938,5 @@ rvn.page.off,復仇怨靈已在設定中關閉。
 menu.mods.depError,相依性錯誤
 menu.mods.requires,需要
 menu.mods.sharedAssets,共用資源
+travelView.bandAvoided,你避開了一夥遊蕩的敵人。
+travelView.ok,確定

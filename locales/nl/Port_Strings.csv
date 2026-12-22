@@ -12938,3 +12938,5 @@ rvn.page.off,Revenants zijn uitgeschakeld in de instellingen.
 menu.mods.depError,Afhankelijkheidsfout
 menu.mods.requires,Vereist
 menu.mods.sharedAssets,Gedeelde bronnen
+travelView.bandAvoided,Je hebt een rondtrekkende vijandelijke groep ontweken.
+travelView.ok,OK

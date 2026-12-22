@@ -4588,18 +4588,44 @@ export class Renderer {
    *  to leave the GPU as an image. Y is flipped on the way out (GL rows
    *  run bottom-up); the RT is borrowed and returned exactly as above. */
   renderCharacterSpriteImage(mesh, modelMatrix, proj, view, pw, ph, { studio = true } = {}) {
-    this._close2D();   // PERF-2D: the baseline back, before anything that needs it
+    this._drawSpriteImage(mesh, modelMatrix, proj, view, pw, ph, studio);
     const gl = this.gl;
-    // PX23 (Mac: the new sprites and the character display are quite
-    // dark in the inventory): THE IMAGE IS LIT BY A STUDIO, NOT BY THE
-    // WORLD. The sprite pass reads the frame's lighting - a dungeon's
-    // ambient, a night's sun - which is right for a body standing in
-    // that world and wrong for a picture on a UI panel. So the UI
-    // read-back borrows the frame's light state, sets a neutral studio
-    // (a bright even ambient, a full key light from the camera's own
-    // direction, no point lights, no indirect) and returns every value
-    // afterward, the same borrow-and-return the sprite RT already does
-    // for the clear colour.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this._charSpriteRT().fbo);
+    const raw = new Uint8Array(pw * ph * 4);
+    // AUDIT 65 RS-2: the read-back's own bind is returned in a finally
+    // for the same reason the sprite pass's is - this one runs under
+    // itemIcon's catch too.
+    try { gl.readPixels(0, 0, pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, raw); }
+    finally { gl.bindFramebuffer(gl.FRAMEBUFFER, this._frameFbo ?? null); }   // EL4
+    return this._topRowFirst(raw, pw, ph);
+  }
+
+  /** renderCharacterSpriteImage for a caller that can wait: drawn now, its pixels collected on a later frame, so the page
+   *  never stops for the GPU. `readLater` is pixelReadback.js's readPixelsLater, handed in by the caller: the renderer is in
+   *  the page's first load, which takes on no file it can do without. The mesh and its textures may be let go as soon as
+   *  this returns.
+   *  @returns {Promise<{ width: number, height: number, data: Uint8ClampedArray }|null>} null when the context is lost */
+  async renderCharacterSpriteImageLater(readLater, mesh, modelMatrix, proj, view, pw, ph, { studio = true } = {}) {
+    this._drawSpriteImage(mesh, modelMatrix, proj, view, pw, ph, studio);
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this._charSpriteRT().fbo);
+    let pixels;
+    try { pixels = readLater(gl, pw, ph); }
+    finally { gl.bindFramebuffer(gl.FRAMEBUFFER, this._frameFbo ?? null); }
+    const raw = await pixels;
+    return raw && this._topRowFirst(raw, pw, ph);
+  }
+
+  /** GL's pixels, the bottom row first, as a picture's. */
+  _topRowFirst(raw, pw, ph) {
+    const out = new Uint8ClampedArray(pw * ph * 4);
+    for (let y = 0; y < ph; y++) out.set(raw.subarray(y * pw * 4, (y + 1) * pw * 4), (ph - 1 - y) * pw * 4);
+    return { width: pw, height: ph, data: out };
+  }
+
+  /** A character drawn into the sprite target for a picture on a panel, lit by a STUDIO and not by the world. */
+  _drawSpriteImage(mesh, modelMatrix, proj, view, pw, ph, studio) {
+    this._close2D();   // PERF-2D: the baseline back, before anything that needs it
     const saved = studio ? {
       lightDir: this._lightDir, ambient: this._ambient, sunScale: this._sunScale,
       sunColor: this._sunColor, pointLights: this._pointLights, indirect: this._indirect,
@@ -4628,17 +4654,6 @@ export class Renderer {
       // every frame block binds the eye's own image again at its next draw
       if (studio) this._frameStamp++;
     }
-    const cs = this._charSpriteRT();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, cs.fbo);
-    const raw = new Uint8Array(pw * ph * 4);
-    // AUDIT 65 RS-2: the read-back's own bind is returned in a finally
-    // for the same reason the sprite pass's is - this one runs under
-    // itemIcon's catch too.
-    try { gl.readPixels(0, 0, pw, ph, gl.RGBA, gl.UNSIGNED_BYTE, raw); }
-    finally { gl.bindFramebuffer(gl.FRAMEBUFFER, this._frameFbo ?? null); }   // EL4
-    const out = new Uint8ClampedArray(pw * ph * 4);
-    for (let y = 0; y < ph; y++) out.set(raw.subarray(y * pw * 4, (y + 1) * pw * 4), (ph - 1 - y) * pw * 4);
-    return { width: pw, height: ph, data: out };
   }
 
   /** Composite the sprite into the world: camera-facing quad at the

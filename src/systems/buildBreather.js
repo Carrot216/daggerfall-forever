@@ -39,6 +39,10 @@ export const BUILD_STREAM_AGE_MS = 2000;
 export const BUILD_OVERWORLD_FRAME_MS = 1000 / 30;
 /** OW-BUILD: the most an Overworld slice lends - a light frame still draws at 30 a second or better. */
 export const BUILD_SLICE_OVERWORLD_MS = 20;
+/** The least a slice lends while ground round the player or in view is owed (`landOwed`, scenes/landFirst.js), when
+ *  frameFitBudget sizes it as under the Overworld: on a slow machine the frame's own script leaves no room, and the land
+ *  the player looks at comes before the frame rate. */
+export const BUILD_SLICE_LAND_OWED_MS = 12;
 /** Slice budget while a loading screen covers the canvas so builds do not stall at 6 ms/frame. */
 export const BUILD_SLICE_LOADING_MS = 40;
 
@@ -67,14 +71,15 @@ export const BUILD_SLICE_LOADING_MS = 40;
  * 30 a second leaves past the frame's own script and the margin, up to BUILD_SLICE_OVERWORLD_MS, and never less than
  * the whole ordinary slice: the stream builds up to three times as fast, and a light frame gives up its rate to 30 for
  * it while ground is owed. A frame heavy enough to leave less is sized as an old stream always was.
- * @param {{ intervalMs: number, busyMs: number, streamingMs?: number, awaited?: boolean, overworld?: boolean, loading?: boolean }} frame
+ * @param {{ intervalMs: number, busyMs: number, streamingMs?: number, awaited?: boolean, overworld?: boolean, loading?: boolean, landOwed?: boolean }} frame
  * @returns {number} this slice's milliseconds
  */
-export function frameFitBudget({ intervalMs, busyMs, streamingMs = 0, awaited = false, overworld = false, loading = false }) {
+export function frameFitBudget({ intervalMs, busyMs, streamingMs = 0, awaited = false, overworld = false, loading = false, landOwed = false }) {
   if (loading) return BUILD_SLICE_LOADING_MS;
-  if (overworld) {
+  if (overworld || landOwed) {
+    const least = overworld ? BUILD_SLICE_MS : BUILD_SLICE_LAND_OWED_MS;
     const left = BUILD_OVERWORLD_FRAME_MS - busyMs - BUILD_SLICE_MARGIN_MS;
-    return Number.isNaN(left) ? BUILD_SLICE_MS : Math.max(BUILD_SLICE_MS, Math.min(BUILD_SLICE_OVERWORLD_MS, left));
+    return Number.isNaN(left) ? least : Math.max(least, Math.min(BUILD_SLICE_OVERWORLD_MS, left));
   }
   if (awaited || streamingMs > BUILD_STREAM_AGE_MS) return BUILD_SLICE_MS;
   const left = intervalMs - busyMs - BUILD_SLICE_MARGIN_MS;
@@ -128,6 +133,16 @@ export function breathFrame(
   };
   doc?.addEventListener?.('visibilitychange', onChange);
   raf((t) => settle(t));
+}
+
+/**
+ * The next frame as a promise, woken as `breathFrame` wakes a breath; at once where no frame runs (Node, a test). For
+ * work broken across frames outside the stream's own breather.
+ * @returns {Promise<void>}
+ */
+export function waitForFrame() {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+  return new Promise((resolve) => breathFrame(() => resolve()));
 }
 
 /**

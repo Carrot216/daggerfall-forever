@@ -12938,3 +12938,5 @@ rvn.page.off,I revenant sono disattivati nelle impostazioni.
 menu.mods.depError,Errore di dipendenza
 menu.mods.requires,Richiede
 menu.mods.sharedAssets,Risorse condivise
+travelView.bandAvoided,Hai evitato una banda errante di nemici.
+travelView.ok,OK

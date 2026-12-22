@@ -10,6 +10,8 @@ import {
 } from '../../../src/systems/travel/travelBands.js';
 import { seededRng } from '../../../src/systems/wind/wind.js';
 import { NATIVE_PER_M } from '../../../src/systems/travel/travelDungeons.js';
+import { createBandTrailLost } from '../../../src/systems/travel/bandTrailLost.js';
+import { TRAVEL_VIEW_TEXT } from '../../../src/scenes/travelView.js';
 import { hostText } from '../../hostText.mjs';   // HOST-SPLIT 2 (AUDIT, the second read): its negatives read the host whole
 
 const land = () => true;
@@ -192,7 +194,7 @@ test('TV7 host: the bands about the traveller kept a life and a pixel; made once
   assert.match(w, /if \(!up \|\| _bandChase\.size >= 2 \|\| bandPeerChase\(b\.id\)\) continue;/, 'only under the view does a band first see me; two chasers at most; never a band a peer\'s chase holds (TV7b)');
   assert.match(w, /if \(!wildBands\.step\(b\.id, \{ distM: d, reachM: sight, stealth, scaledDt: sdt, now: now \/ 1000 \}\)\.alerted\) continue;/, 'WILD-ALERT: within its sight, a band chases only once it has noticed me (systems/wild/wildAlert.js)');
   assert.match(w, /for \(const \[id, c\] of _bandChase\) \{\n\s*const s = bandChaseStep\(\{ pos: c\.pos, feet, dt, scale: worldTimeScale\(\), contact: up \? BAND_CONTACT_M : BAND_STAND_M, gainAt: c\.gainAt, now: _bandClock, best: c\.best \}\);\n\s*c\.pos = s\.pos; c\.best = s\.best; c\.gainAt = s\.gainAt; c\.dist = s\.dist;/, 'every chase stepped on its own band (AUDIT OW3 T7-2), the journey\'s pace, the view\'s reach or the stand-off, the last gain fed back (T7-3), on the chases\' own clock (AUDIT OW5b B4), where it is kept (B2)');
-  assert.match(w, /else if \(s\.what === 'contact' && !\(c\.retryAt > now\)\) \{\n(?:\s*\/\/[^\n]*\n)*\s*const mk = bandMake\(c\.band\);\n\s*const met = bandRoom\(mk\) \? journeyMet\(\) : null;\n\s*if \(met === 'avoided'\) \{ _bandChase\.delete\(id\); bandSpend\(id\); continue; \}\n\s*if \(met === 'ignored'\) \{ c\.retryAt = now \+ BAND_STAND_RETRY_MS; continue; \}\n\s*c\.yaw \?\?= bandYaw\(c\.pos\);[^\n]*\n\s*if \(bandStand\(mk, c\.yaw, c\.dist\) \|\| \+\+c\.tries >= BAND_STAND_TRIES\) \{ _bandChase\.delete\(id\); bandSpend\(id\); \}[^\n]*\n\s*else c\.retryAt = now \+ BAND_STAND_RETRY_MS;/, 'contact asks the journey first (AUDIT OW5b E1), then stands the band, once - spent only once it stood, or its tries are spent (AUDIT OW3 T7-1)');
+  assert.match(w, /else if \(s\.what === 'contact' && !\(c\.retryAt > now\)\) \{\n(?:\s*\/\/[^\n]*\n)*\s*const mk = bandMake\(c\.band\);\n\s*const met = bandRoom\(mk\) \? journeyMet\(\{ sought: bandAttacked\(id\), silentAvoid: true \}\) : null;\n\s*if \(met === 'avoided'\) \{ _bandChase\.delete\(id\); wildBands\.forget\(id\); bandTrailLost\.lose\(c\.band, c\.pos\); sayBandAvoided\(\); continue; \}\n\s*if \(met === 'ignored'\) \{ c\.retryAt = now \+ BAND_STAND_RETRY_MS; continue; \}\n\s*c\.yaw \?\?= bandYaw\(c\.pos\);[^\n]*\n\s*if \(bandStand\(mk, c\.yaw, c\.dist\) \|\| \+\+c\.tries >= BAND_STAND_TRIES\) \{ _bandChase\.delete\(id\); bandSpend\(id\); \}[^\n]*\n\s*else c\.retryAt = now \+ BAND_STAND_RETRY_MS;/, 'contact asks the journey first (AUDIT OW5b E1), never slipping past a band I chose to attack, then stands the band, once - spent only once it stood, or its tries are spent (AUDIT OW3 T7-1); one slipped past is never spent: it loses the trail, walks back and I am told');
   assert.match(w, /if \(s\.what === 'lost'\) \{ _bandChase\.delete\(id\); bandSpend\(id\); \}/, 'a lost trail: the band is gone for its life');
   assert.match(w, /_bandChase\.set\(b\.id, \{ band: b, pos: \{ x: p\.x, z: p\.z \}, gainAt: _bandClock, best: d, dist: d, tries: 0, retryAt: 0 \}\);/, 'a chase keeps its band');
   assert.match(w, /if \(_bandSpent\.has\(b\.id\) \|\| _bandChase\.has\(b\.id\)\) continue;/);
@@ -264,6 +266,15 @@ test('TV7b host: the band word rides my cell\'s foes frame (a chase asks for a f
   // PIN MOVED (AUDIT OW-REVISITED L4-2): a welcome row's age taken from the word's stand (`at: now - aged`)
   assert.match(w, /_bandPeer\.set\(id, \{ x, z, at: now - aged, from, hold \}\);\n\s*if \(_bandChase\.has\(id\) && chaseYields\(online\?\.id \?\? '', from\)\) \{ _bandChase\.delete\(id\); wildBands\.forget\(id\); \}/, 'one band, one chaser (WILD-ALERT-FIX: its notice of me with it)');
   assert.match(w, /const pc = bandPeerChase\(b\.id\);\n\s*if \(pc\) return pc;/, 'a peer\'s chase shown where it runs');
+  assert.match(w, /if \(pc\) return pc;\n\s*const walkingBack = bandTrailLost\.placeOf\(b\.id\);\n\s*if \(walkingBack\) return walkingBack;\n\s*const k = _bandPos\.get\(b\.id\);/, 'a band that lost my trail shown on its walk back, before its wander');
+  assert.match(w, /const bandTrailLost = createBandTrailLost\(\{ wanderPlaceOf: \(band\) => wanderAt\(band, bandNowMs\(\), bandOk\) \}\);/, 'it walks back to where its shared wander has it now');
+  assert.match(w, /bandTrailLost\.prune\(\(id\) => bandLifeOf\(id\) >= life - 1\);/, 'forgotten with its life');
+  assert.match(w, /_bandSpentAt\.length = 0; bandTrailLost\.clear\(\);/, 'and by a load');
+  assert.match(w, /_bandClock \+= dt \* 1000;\n\s*bandTrailLost\.step\(dt, worldTimeScale\(\)\);/, 'it walks on the frames the chases step, at the journey\'s scale');
+  assert.match(w, /if \(!bandAttacked\(b\.id\) && !bandTrailLost\.mayNotice\(b\.id, d, sight\)\) continue;[^\n]*\n\s*if \(!wildBands\.step\(/, 'it notices me again only once I have left its sight - unless I attack it');
+  assert.match(w, /const bandAttacked = \(id\) => _tvAttack\?\.kind === 'band' && _tvAttack\.id === id;/, 'the band I chose to fight');
+  assert.match(w, /function sayBandAvoided\(\) \{\n\s*const line = TRAVEL_VIEW_TEXT\.bandAvoided;\n\s*if \(travelView\?\.active && showTravelViewConfirm\(\{ rows: \[line\], yes: TRAVEL_VIEW_TEXT\.ok, no: null \}\)\) return;\n\s*messageBox\(\[line\]\);\n\s*\}/, 'told in the Overworld\'s own box with the view up, the game\'s message box with it down');
+  assert.equal(TRAVEL_VIEW_TEXT.bandAvoided, 'You have avoided a travelling band of enemies.', 'the words the owner chose');
   assert.match(w, /if \(performance\.now\(\) - p\.at > p\.hold\) \{ _bandPeer\.delete\(id\); return null; \}/, 'a word gone stale: the band wanders on');
   assert.match(w, /function bandHear\(from, raw, hold = BAND_WORD_MS, aged = 0\) \{/, 'a cell\'s word stands BAND_WORD_MS');   // PIN MOVED (AUDIT OW-REVISITED L4-2): a welcome row's age
 });
@@ -298,7 +309,10 @@ const bandHost = async (over = {}) => {
     standOk: () => true, standCalls: [], online: { id: 'b' }, playerTravelPixel: () => ({ x: 0, y: 499 }),
     cam: { yaw: Math.PI / 4 }, fieldOfView: () => 0.5, renderer: { _camPos: [0, 0, 0] },   // AUDIT FB1031 B1 (PIN MOVED): a view turned off every bearing a band here tries, so each keeps its own
     largeHudWorldAspect: (w, h) => w / h, canvas: { clientWidth: 16, clientHeight: 9 },   // AUDIT FB1031 II K6: the frame's shape (PIN MOVED)
-    met: null, metCalls: 0, journeyMet: () => { d.metCalls++; d.order?.push('met'); return typeof d.met === 'function' ? d.met() : d.met; },   // AUDIT OW5b E1: no journey walks, unless a pin says one does
+    met: null, metCalls: 0, metAsked: [], journeyMet: (options) => { d.metCalls++; d.metAsked.push(options); d.order?.push('met'); return typeof d.met === 'function' ? d.met(options) : d.met; },   // AUDIT OW5b E1: no journey walks, unless a pin says one does
+    // a band the traveller chose to attack, and the bands that lost the trail walking back to where `wanderOf` puts them
+    attacked: null, bandAttacked: (id) => d.attacked === id, said: [], sayBandAvoided: () => d.said.push('band avoided'),
+    bandTrailLost: createBandTrailLost({ wanderPlaceOf: (band) => d.wanderOf?.(band) ?? band.at }),
     owed: [], owSaySpent: (id) => d.owed.push(id),   // OW6L: a spend is owed to the cell's ledger
     // WILD-ALERT: a band within its sight notices on a stealth check (systems/wild/wildAlert.js) - these runs stand a band that
     // always notices, as every band within sight did before; test/scenes/wildalert.test.js runs the check itself
@@ -421,7 +435,7 @@ test('AUDIT OW4 B10 host run: a peer\'s word - only a band about me (in the band
 // AUDIT OW5b E1 (Mac, 2026-09-28: "Need to get pullout of fast travel little sooner for encounters. U run thru them"):
 // THE CONTACT IS THE ENCOUNTER - the journey is asked at the band's contact, before a member stands, never left to the
 // members' senses a load and a real-time classic tick later (the traveller ran on at the journey's scale).
-test('AUDIT OW5b E1 host run: the contact asks the walking journey FIRST, then stands the band; a won roll - the band loses the trail, never stood, spent; a won roll\'s grace - the chase runs on and asks again BAND_STAND_RETRY_MS on', async () => {
+test('AUDIT OW5b E1 host run: the contact asks the walking journey FIRST, then stands the band; a won roll - the band loses the trail, never stood, never spent; a won roll\'s grace - the chase runs on and asks again BAND_STAND_RETRY_MS on', async () => {
   const chaseAt = (h, zM) => h.d._bandChase.set('b1.1.5', { band: bandAt('b1.1.5', 0, zM), pos: { x: 0, z: zM * NATIVE_PER_M }, gainAt: 0, best: zM, tries: 0, retryAt: 0 });
   for (const met of ['stopped', null]) {
     const h = await bandHost({ met, order: [] });
@@ -434,8 +448,11 @@ test('AUDIT OW5b E1 host run: the contact asks the walking journey FIRST, then s
   chaseAt(won, 10);
   won.bandFrame(1000);
   assert.deepEqual(won.d.order, ['met'], 'a won roll: never stood');
-  assert.ok(won.d._bandSpent.has('b1.1.5') && !won.d._bandChase.size, 'the band lost the trail - spent, for everyone');
-  assert.deepEqual(won.d._bandSpentAt, ['b1.1.5'], 'and said');
+  assert.deepEqual(won.d.metAsked, [{ sought: false, silentAvoid: true }], 'asked as a band nobody chose to fight, the panel left quiet');
+  assert.ok(!won.d._bandChase.size && !won.d._bandSpent.has('b1.1.5'), 'the band lost the trail - no chase, and never spent');
+  assert.deepEqual([won.d._bandSpentAt, won.d.owed], [[], []], 'nothing said: it stays on the map for everyone');
+  assert.deepEqual(won.d.bandTrailLost.placeOf('b1.1.5'), { x: 0, z: 10 * NATIVE_PER_M }, 'it walks back from where it caught me');
+  assert.deepEqual(won.d.said, ['band avoided'], 'and the traveller is told, in a box');
   const grace = await bandHost({ met: 'ignored', order: [] });
   chaseAt(grace, 10);
   grace.bandFrame(1000);
@@ -451,6 +468,38 @@ test('AUDIT OW5b E1 host run: the contact asks the walking journey FIRST, then s
   chaseAt(far, 200);
   far.bandFrame(1000);
   assert.equal(far.d.metCalls, 0, 'no contact, no question');
+});
+
+test('A BAND SLIPPED PAST STAYS host run: it walks back to its wander at the chase\'s pace and notices me again only once I have left its sight; a band I chose to attack is met, never slipped past, and may notice me at once', async () => {
+  const chaseAt = (h, zM) => h.d._bandChase.set('b1.1.5', { band: bandAt('b1.1.5', 0, zM), pos: { x: 0, z: zM * NATIVE_PER_M }, gainAt: 0, best: zM, tries: 0, retryAt: 0 });
+  const won = await bandHost({ met: 'avoided', order: [], wanderOf: () => ({ x: 0, z: 100 * NATIVE_PER_M }) });
+  chaseAt(won, 10);
+  won.bandFrame(1000);
+  won.d.list = [bandAt('b1.1.5', 0, 10)];   // it stands beside me, well inside its sight
+  won.bandFrame(1100);
+  assert.ok(Math.abs(won.d.bandTrailLost.placeOf('b1.1.5').z / NATIVE_PER_M - (10 + BAND_CHASE_MPS * 0.1)) < 1e-9, 'it walks home at the chase\'s pace');
+  for (let t = 1200; t <= 31_000; t += 100) won.bandFrame(t);
+  assert.equal(won.d._bandChase.size, 0, 'it never notices me again while I stay in its sight');
+  assert.equal(won.d.bandTrailLost.placeOf('b1.1.5'), null, 'home: on its own wander again');
+  won.d.list = [bandAt('b1.1.5', 0, 400)];   // past its 320 m of sight by day
+  won.bandFrame(31_100);
+  won.d.list = [bandAt('b1.1.5', 0, 200)];
+  won.bandFrame(31_200);
+  assert.ok(won.d._bandChase.has('b1.1.5'), 'back in its sight after leaving it: it may notice me again');
+
+  const chosen = await bandHost({ attacked: 'b1.1.5', met: (options) => (options.sought ? 'stopped' : 'avoided'), order: [] });
+  chaseAt(chosen, 10);
+  chosen.bandFrame(1000);
+  assert.deepEqual(chosen.d.order, ['met', 'stand'], 'the band I chose to attack is met, and stands');
+  assert.deepEqual([chosen.d.metAsked[0].sought, chosen.d.said], [true, []], 'asked as a chosen fight; nothing slipped past to tell');
+
+  const turned = await bandHost({ met: 'avoided', order: [] });
+  chaseAt(turned, 10);
+  turned.bandFrame(1000);
+  turned.d.attacked = 'b1.1.5';
+  turned.d.list = [bandAt('b1.1.5', 0, 10)];
+  turned.bandFrame(1100);
+  assert.ok(turned.d._bandChase.has('b1.1.5'), 'a band I slipped past and then attack notices me at once');
 });
 
 test('AUDIT OW5b E1 host run: A JOURNEY AT x40 IS STOPPED THE FRAME THE BAND REACHES IT - walking or riding straight at a band that chases, the traveller stops within the contact with the band still ahead, never run through; with the contact left to the foes\' senses it walked on', async () => {

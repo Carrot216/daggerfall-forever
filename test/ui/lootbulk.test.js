@@ -14,7 +14,9 @@ import { SMALL_CART_TEMPLATE } from '../../src/systems/inventorySession.js';
 import { ITEM_TEMPLATES } from '../../src/characters/paperdoll/paperdoll.js';
 import { _resetForTests } from '../../src/systems/uiPrefs.js';
 import { RARITIES, applyRarity } from '../../src/systems/loot/lootRarity.js';
-import { itemNameParts } from '../../src/systems/item/itemInfo.js';
+import { itemNameParts, itemLongName } from '../../src/systems/item/itemInfo.js';
+import { lockedText } from '../../src/systems/item/itemLock.js';
+import { destroyEnhancedNotice } from '../../src/ui/enhanced/enhancedNotice.js';
 import { isStolen } from '../../src/systems/stolenGoods.js';   // STOLEN-GOODS: a take off someone else's keeping
 import { TEMPLATES } from '../../src/systems/useItem.js';
 import { setValue, _resetForTests as resetSettings } from '../../src/systems/settings/settings.js';
@@ -51,7 +53,7 @@ function withLoot(items, lootItems, fn, { wagon = null, stolenFrom = null } = {}
       if (wagon) {
         [...host.querySelectorAll('button')].find((b) => b.onclick && /cart|wagon/i.test(textOf(b)) && !b.closest('.loot-win .remotelist')).onclick();
       }
-      return fn({ host, e, press, rarity, material, rows, lootItems });
+      return fn({ dom, host, e, press, rarity, material, rows, lootItems });
     } finally { view.unmount(); }
   });
 }
@@ -212,6 +214,27 @@ test('LOOT-BULK Stash all: the button sits under the pack list; a summoned piece
     assert.ok(e.items.includes(stay), 'the mace that does not fit stays');
     assert.ok(e.items.includes(light), 'the arrows under it stay');
   }, { wagon });
+});
+
+test('LOOT-BULK Stash all leaves every locked piece in the pack and moves the rest; a page of locked pieces moves nothing and says why (mutants: the lock read only over the ground)', () => {
+  const locked = mk('Dagger', 'Weapons', { locked: true });
+  const mace = mk('Mace');
+  const held = [];
+  withLoot([cart(), locked, mace], null, ({ press, e }) => {
+    press('Stash all');
+    assert.deepEqual(held.map((it) => it.name), ['Mace'], 'the unlocked mace goes into the wagon');
+    assert.ok(e.items.includes(locked), 'the locked dagger stays in the pack');
+  }, { wagon: held });
+
+  const only = mk('Dagger', 'Weapons', { locked: true });
+  const empty = [];
+  destroyEnhancedNotice();
+  withLoot([cart(), only], null, ({ press, e, dom }) => {
+    press('Stash all');
+    assert.deepEqual(empty, [], 'nothing went into the wagon');
+    assert.ok(e.items.includes(only), 'the locked dagger stays in the pack');
+    assert.ok(textOf(dom.body).includes(lockedText(itemLongName(only))), 'and the window says why');
+  }, { wagon: empty });
 });
 
 test('LOOT-BULK + STOLEN-GOODS: Take all off a stranger\'s cupboard marks every piece of the owner\'s it takes, as a single take does, and not the player\'s own piece put there (mutants: the walk\'s transfer without the owner\'s keeping)', () => {

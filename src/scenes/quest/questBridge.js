@@ -121,6 +121,7 @@ import { createQuestlineOffers, setLineBoard } from './questlineOffers.js';   //
 import { positionHash, staticNpcData, layoutNpcData } from '../../characters/staticNpc.js';
 import { festivalQuestEnded } from '../../systems/festival/festivalClient.js';   // WITCH1: a quest done asks a find
 import { passQuestEnded } from '../../systems/pass/passClient.js';   // STOREFRONT: and a Battle Pass find
+import { repairMainStory, mendedAnything } from '../../systems/quest/storyRepair.js';
 import { setEscortQuestAway, setEscortQuestGone } from '../../ui/hud/hudEscortFaces.js';   // QUEST-SHELF-FACES: a quest set aside shows no faces; RPT1026-MISC FACE-ORPHAN: nor one gone
 
 export { positionHash, staticNpcData, layoutNpcData };
@@ -1149,6 +1150,9 @@ export function createQuestBridge(ctx, { label = 'host' } = {}) {
       // STORY-AGAIN (#982): a save from before the story's record reads it off the journal's archive, once
       machine.seedStory(notebook.getFinishedQuests().map((e) => e[0]?.render).filter((r) => r?.kind === 'quest'));
       machine.seedSpine(notebook.getFinishedQuests().map((e) => e[0]?.render));   // MAIN-SPINE: ...and an opener it files began in this game
+      // the main story a fault doubled or stalled, mended on the record just read (storyRepair.js)
+      const mended = repairMainStory(machine);
+      if (mendedAnything(mended)) console.warn(`[quest] main story mended at load: ${JSON.stringify(mended)}`);
       // AUDIT JOURNAL-CLEAN F3: ...and at the load, before any new quest can take a uid a stale id names
       notebook?.pruneHiddenQuests?.([...machine.quests.values()].filter((q) => !q.questComplete).map((q) => q.uid));
       questLists.oneTimeQuestsAccepted = data.oneTimeQuestsAccepted ? [...data.oneTimeQuestsAccepted] : null;

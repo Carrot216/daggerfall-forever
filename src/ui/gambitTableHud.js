@@ -54,6 +54,7 @@ import { paintFace, SUIT_CROWNS, RANK_KING } from '../render/cardFaces.js';
 import { cardCanvasCopy } from './card/cardBinderPage.js';
 import { cardPanelChromeCss, dressCardPanel, foldWords } from './card/cardPanelKit.js';
 import { PIXELIFY_FIVE_FACE } from './pixelifyFive.js';
+import { swallowPresses } from './ownPresses.js';
 import { noteFirstUse } from '../systems/tutorials.js';
 import { DPAD_CODES } from './plus/plusPad.js';
 import {
@@ -752,13 +753,6 @@ ${cardPanelChromeCss('.dfgambit')}
 }
 @media (prefers-reduced-motion:reduce){.dfgambit *{transition:none}}
 `;
-
-/** A press on the panel is the panel's - never a swing, a look or a step off the seat (the other two panels' law). */
-const swallowPresses = (/** @type {any} */ node) => {
-  const swallow = (/** @type {any} */ e) => e.stopPropagation();
-  for (const k of ['pointerdown', 'mousedown', 'click', 'touchstart', 'wheel', 'contextmenu'])
-    node.addEventListener(k, swallow);
-};
 
 /**
  * The panel in the page. `onPress(id, value)`: 'regular', 'stake', 'crown', 'unit' (a roster id), 'remove' (an army

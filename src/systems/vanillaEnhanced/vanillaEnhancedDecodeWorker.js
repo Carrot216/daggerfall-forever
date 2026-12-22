@@ -11,16 +11,20 @@
 // - `unsupported` when this browser has no OffscreenCanvas in a worker, and the page decodes on its own thread instead.
 import { resampleRgba, mipFitSize } from '../../formats/resample.js';
 
+async function fetchBlob(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  return response.blob();
+}
+
 globalThis.onmessage = async (ev) => {
-  const { id, url, maxSize = Infinity } = ev.data ?? {};
+  const { id, url, bytes, maxSize = Infinity } = ev.data ?? {};
   try {
     if (typeof OffscreenCanvas !== 'function' || typeof createImageBitmap !== 'function') {
       globalThis.postMessage({ id, error: 'no OffscreenCanvas in a worker', unsupported: true });
       return;
     }
-    const r = await fetch(url);
-    if (!r.ok) throw new Error(`${url}: ${r.status}`);
-    const bmp = await createImageBitmap(await r.blob());
+    const bmp = await createImageBitmap(bytes ? new Blob([bytes], { type: 'image/png' }) : await fetchBlob(url));
     const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d', { willReadFrequently: true });
     ctx.drawImage(bmp, 0, 0);
     const img = ctx.getImageData(0, 0, bmp.width, bmp.height);

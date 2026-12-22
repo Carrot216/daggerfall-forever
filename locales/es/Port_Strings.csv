@@ -12938,3 +12938,5 @@ rvn.page.off,Los revenants están desactivados en los ajustes.
 menu.mods.depError,Error de dependencia
 menu.mods.requires,Requiere
 menu.mods.sharedAssets,Recursos compartidos
+travelView.bandAvoided,Has evitado una banda errante de enemigos.
+travelView.ok,Aceptar

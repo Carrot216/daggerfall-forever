@@ -30,6 +30,7 @@ import { smoothstep } from '../systems/mathf.js';   // GRASS2: the host's blade 
 import { buildTuftMips, buildTuftSheet, pixelGrass, PX_RAMP_STEPS, PX_TINT_BANDS, PX_BLADES_PER_TUFT } from './grassPixelArt.js';   // GRASS-PX: the tuft sheet and the pixel style's numbers
 import { meadowGrass, buildMeadowMips, meadowCardCorners, meadowCardIndices, MEADOW_SLOTS, MEADOW_CARDS, MEADOW_CARDS_FAR, MEADOW_NEAR_AT, MEADOW_BLADES_PER_TUFT, MEADOW_VARIANTS, MEADOW_LUSH, MEADOW_SHARES, MEADOW_PATCH_SCALE,
   MEADOW_FACE, meadowArtGround, MEADOW_GREEN, MEADOW_SHIFT, MEADOW_GREEN_EDGE, MEADOW_TOP, MEADOW_REACH, MEADOW_WIND_REACH, MEADOW_BOXES, MEADOW_SEED, MEADOW_NEAR_BAND, MEADOW_SLOPE_FLOOR, MEADOW_CELL, MEADOW_BUSH, MEADOW_FLOWERS, MEADOW_DRY, MEADOW_SHORT, MEADOW_TALL } from './grassMeadow.js';   // MEADOW1: the owner's sprites on crossed cards
+import { LAB_GRASS, GRASS_CELL, grassCellSeed, grassClump, bakedTint, placeLabGrassCell, beginGrassCell, stepGrassCell } from './grassPlacer.js';   // the placement law, pure, shared with the grass worker
 import { buildProgram } from './glProgram.js';   // AUDIT 68 S17-gl-program-dup: the one compile and link
 import { FOG_GLSL } from './fogGlsl.js';   // AUDIT 68 S17-fog-glsl-dup: fogFactorAt's one home - the terrain's own text, not a tenth copy
 import { CLOUD_SHADOW_GLSL } from './cloudShadow.js';   // GRASS-LIT: the deck's shadow, the reader the terrain takes
@@ -1046,8 +1047,7 @@ export function grassLit(ground, t, light, lane = false, adapt = 1, tones = null
 // correctly - it just churns cells it did not need to, which is the
 // hitch GR5 was built to remove. The lab's 210 was a multiple by luck
 // (420 = 14 x 30); this one is by intent.
-/** @type {Readonly<{ density: number, height: number, range: number, span: number, densitySpan: number, seed: number }>} */
-export const LAB_GRASS = Object.freeze({ density: 1200000, height: 38, range: 300, span: 315, densitySpan: 210, seed: 0x2f6e2b1 });
+export { LAB_GRASS };
 
 /**
  * GR2 (Mac: there is no wind movement). The lab's wind is a SLIDER,
@@ -1106,7 +1106,7 @@ export function placeLabGrass(opts) {
 // The blade laws are unchanged: the same height, lean, tint, width and
 // phase draws, in the same order per blade, so the field LOOKS the same
 // - only where the randomness is anchored moved.
-export const GRASS_CELL = 30;
+export { GRASS_CELL };
 
 
 /** PERF10 (2026-09-19): THE CELL'S KEY AS A NUMBER, pieceKey's law one
@@ -1199,13 +1199,7 @@ function discSweep(radius, cell, steps) {
 }
 
 /** One cell's seed, from its coordinates - the anchor. */
-export function grassCellSeed(cx, cz, seed = LAB_GRASS.seed) {
-  let h = (seed ^ 0x9e3779b9) >>> 0;
-  h = Math.imul(h ^ (cx * 0x85ebca6b | 0), 0xc2b2ae35) >>> 0;
-  h = Math.imul(h ^ (cz * 0x27d4eb2f | 0), 0x165667b1) >>> 0;
-  h ^= h >>> 15;
-  return (h || 1) >>> 0;
-}
+export { grassCellSeed, grassClump, bakedTint, placeLabGrassCell, beginGrassCell, stepGrassCell };
 
 /** GRASS5 (2026-09-19): THE BLADE, PACKED.
  *
@@ -1280,45 +1274,7 @@ export const WIDTH_SPAN = 0.055;
 export const heightFloor = (height = LAB_GRASS.height) => 0.22 * (height / 34);
 export const heightSpan = (height = LAB_GRASS.height) => 0.42 * (height / 34);
 
-/** GRASS4: the map pixel's key as a NUMBER, not a string.
- *
- *  `pieceIndex` is asked once per blade candidate - six thousand a cell,
- *  two cells a frame while the eye walks - and it was building a fresh
- *  template string for every one of them. Twelve thousand strings a
- *  frame, each one hashed, looked up and thrown away: the allocation is
- *  the work, and the answer never needed it. Measured on the placer,
- *  the key alone was 0.42 ms of its 1.83 ms a cell.
- *
- *  px * 65536 + py is injective for any integer px and |py| < 32768,
- *  which the Daggerfall map (1000 x 500 pixels) is nowhere near, and it
- *  is one multiply and one add with nothing left behind. */
-export const pieceKey = (px, py) => px * 65536 + py;
-
-/** PERF8: THE PIECE UNDER A POINT, BY ARITHMETIC. The placer asks
- *  `keep(x, z)` and `ground(x, z)` once per blade - six thousand a
- *  cell, two cells a frame while the eye walks - and each answered by
- *  scanning every streamed pixel for the one whose square holds the
- *  point: fifty pixels, three hundred thousand bounds tests a cell. The
- *  pixels are a grid: every translation is a whole number of
- *  TERRAIN_SIZE from every other (streamingWorld.pixelTranslation adds
- *  one shared compensation to `(px - origin) * TERRAIN_SIZE`), so the
- *  pixel under a point is one floor away from any reference piece.
- *  Same answer as the scan - the squares do not overlap and a point
- *  outside every piece is null either way - at one Map read.
- *  @param {Array<{p:{px:number,py:number}, t:number[]}>} pieces the near pixels with their translations
- *  @param {number} size TERRAIN_SIZE
- *  @returns {(x:number, z:number) => object|null} the piece holding (x, z), or null */
-export function pieceIndex(pieces, size) {
-  if (!pieces.length) return () => null;
-  const ref = pieces[0];
-  const byKey = new Map();
-  for (const piece of pieces) byKey.set(pieceKey(piece.p.px, piece.p.py), piece);
-  return (x, z) => {
-    const px = ref.p.px + Math.floor((x - ref.t[0]) / size);
-    const py = ref.p.py - Math.floor((z - ref.t[2]) / size);   // z runs the other way: t[2] = -(py - origin) * size + c
-    return byKey.get(pieceKey(px, py)) ?? null;
-  };
-}
+export { pieceKey, pieceIndex } from './grassGround.js';
 
 /** How many blades a cell holds, from the lab's density over the span
  *  that density was MEASURED over - never over the window in force. The
@@ -1375,145 +1331,6 @@ export function grassVnoise(x, z) {
   const a = grassHash(ix, iz), b = grassHash(ix + 1, iz), c = grassHash(ix, iz + 1), d = grassHash(ix + 1, iz + 1);
   return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
 }
-/** the patch at a position: two octaves, ~18 m and ~59 m across.
- *  GRASS AUDIT 1: sampled OFF the lattice corner - hash(0,0) is exactly
- *  0 in the prelude and here alike, so both octaves bottomed out at the
- *  scene origin and a patch 25 m across sat 11% darker at a corner of
- *  whatever map pixel the player was in (GRASS2 had it too; the GPU
- *  hash is 0 there as well). The offsets are arbitrary fractions of a
- *  lattice cell, so no lattice corner of either octave lands on 0. */
-export function grassClump(x, z) {
-  // OW-HITCH (2026-10-21, the owner: "Theres still a lot of hitching in the overworld"): grassVnoise of each octave with
-  // its four grassHash corners written out in it - the same operations in the same order, so the same number to the
-  // bit (test/render/owhitch.test.js holds it to `grassVnoise(...) * 0.66 + grassVnoise(...) * 0.34`). Asked once a
-  // blade that stands, the ten calls under it were each a number made and dropped (a call's answer is an object unless
-  // it is inlined, and the placer's loop is past the inliner's budget): a fifth of a gigabyte a field's refill.
-  let sum = 0;
-  for (let o = 0; o < 2; o++) {
-    const vx = o === 0 ? x * 0.055 + 0.317 : x * 0.017 + 0.531, vz = o === 0 ? z * 0.055 + 0.713 : z * 0.017 + 0.279;
-    const ix = Math.floor(vx), iz = Math.floor(vz);
-    let fx = vx - ix, fz = vz - iz;
-    fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
-    let a = 0, b = 0, c = 0, d = 0;
-    for (let k = 0; k < 4; k++) {   // grassHash at (ix, iz), (ix + 1, iz), (ix, iz + 1), (ix + 1, iz + 1)
-      let px = (ix + (k & 1)) * 123.34, pz = (iz + (k >> 1)) * 456.21;
-      px -= Math.floor(px); pz -= Math.floor(pz);
-      const dd = px * (px + 45.32) + pz * (pz + 45.32);
-      px += dd; pz += dd;
-      const pp = px * pz, h = pp - Math.floor(pp);
-      if (k === 0) a = h; else if (k === 1) b = h; else if (k === 2) c = h; else d = h;
-    }
-    const v = (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
-    sum = o === 0 ? v * 0.66 : sum + v * 0.34;
-  }
-  return sum;
-}
-/** the lane's tint: the lab's per-blade random, pulled 0.55 of the way to its patch */
-export const bakedTint = (rnd, x, z) => Math.max(0, Math.min(1, rnd + (grassClump(x, z) - rnd) * 0.55));
-
-/**
- * One cell's blades, padded to `perCell` with zero-height blades so the
- * slot is always full. The laws are placeLabGrassSteps' own, per blade.
- *
- * PERF-EXT21: `originX`/`originZ` are where the field's cell (0, 0)
- * stands in the scene - 0 until the floating origin first moves under a
- * field, and at 0 every lane is byte for byte what it was. A blade is
- * placed in the FIELD's frame exactly as before (the same doubles, so
- * the same GRASS6 tint), and only its scene position - what keep() and
- * ground() are asked about, and what the slot stores - adds the origin.
- *
- * PERF-EXT22: it is beginGrassCell and stepGrassCell below, run end to
- * end - the one loop, which a field on the move runs a slice at a time.
- */
-export function placeLabGrassCell(cx, cz, opts) {
-  const st = beginGrassCell(cx, cz, opts);   // OW-HITCH: `opts.reuse` - a spent cell's arrays, placed into again
-  stepGrassCell(st, st.perCell, opts);
-  return { inst: st.inst, inst2: st.inst2, rootY: st.rootY, ground: st.ground, slope: st.slope, count: st.count, perCell: st.perCell };
-}
-
-/**
- * PERF-EXT22 (2026-09-25, the players: "fps issues in the exterior but
- * fine in the interior", "me too my friend.. don't know why. I got a
- * RX6600"): A CELL CAN BE PLACED IN SLICES. A cell is 6,122 candidate
- * blades - ~1.6-2 ms of keep() and ground() and noise - and a walking
- * eye brings one in on 5-9% of frames (17% at 15 m/s), each a spike of
- * 4-8 ms on the frame that pays it. The placer's whole state between two
- * candidates is the xorshift word, the candidate index and the count of
- * blades kept, so the loop can stop after any candidate and go on later
- * with nothing lost: `beginGrassCell` is everything before the loop,
- * `stepGrassCell` runs `budget` more candidates of it - the body word
- * for word - and says when the cell is done. However the loop is cut,
- * the lanes are the same bytes (pinned at 1, 1,500 and the whole cell).
- * The arrays are the cell's own, handed to writeSlot when it is done,
- * exactly as placeLabGrassCell's were.
- *
- * OW-HITCH (2026-10-21, the owner: "Theres still a lot of hitching in the overworld"): `reuse` - a cell's state whose
- * arrays writeSlot has already packed and let go - is placed into again, zeroed first, so a cell begun on it is the
- * bytes a new one is. The five arrays are 343 KB a cell at the shipped density, and a field filling after a teleport or
- * the Overworld's landing places some 360 cells: 120 MB of garbage the collector then stopped frames for. The field
- * keeps two (createGrassField: the cell placed whole, and the rim cell in slices); a caller that keeps what it was
- * handed (a test's recorder) passes none and is handed new arrays as before.
- */
-export function beginGrassCell(cx, cz, { perCell, seed = LAB_GRASS.seed, cell = GRASS_CELL, originX = 0, originZ = 0, reuse = null }) {
-  const again = reuse && reuse.perCell === perCell;
-  if (again) { reuse.inst.fill(0); reuse.inst2.fill(0); reuse.rootY.fill(0); reuse.ground.fill(0); reuse.slope.fill(0); }
-  return {
-    cx, cz, cell, originX, originZ, perCell,
-    s: grassCellSeed(cx, cz, seed),   // the xorshift word
-    i: 0,                             // the next candidate
-    n: 0,                             // the blades that stood so far
-    count: 0,                         // writeSlot's name for n
-    inst: again ? reuse.inst : new Float32Array(perCell * 4), inst2: again ? reuse.inst2 : new Float32Array(perCell * 4),
-    rootY: again ? reuse.rootY : new Float32Array(perCell), ground: again ? reuse.ground : new Float32Array(perCell * 3),
-    slope: again ? reuse.slope : new Float32Array(perCell * 2),   // GRASS-LIT2: the ground normal's x and z under each root (0, 0: level)
-  };
-}
-
-/** OW-HITCH: stepGrassCell's xorshift word while a slice runs (one slice at a time: the placer is synchronous). */
-const _xs = new Uint32Array(1);
-/** PERF-EXT22: `budget` more candidates of a begun cell; true once the
- *  last one is placed. `keep`/`ground` are this frame's - a slice asks
- *  the world as it stands when the slice runs. */
-export function stepGrassCell(st, budget, { keep, ground = null, slope = null, height = LAB_GRASS.height }) {
-  const { inst, inst2, rootY, cell, originX, originZ } = st;
-  const groundCol = st.ground;
-  // OW-HITCH (2026-10-21, the owner: "Theres still a lot of hitching in the overworld"): THE WORD IN A TYPED SLOT. A
-  // `let` a closure writes lives in the closure's context, and a context holds a number past a small integer as an
-  // object - so every step of the xorshift (four writes a draw, ten draws a candidate, 6,122 candidates a cell) made one:
-  // some 2 MB a cell of garbage, a field's refill after the Overworld 0.7 GB of it. The word lives in a Uint32Array
-  // now and the steps are the same integer operations on the same number: the same draws, bit for bit.
-  _xs[0] = st.s;
-  const rnd = () => { let s = _xs[0]; s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; _xs[0] = s; return s / 4294967296; };
-  const ox = st.cx * cell, oz = st.cz * cell;
-  let n = st.n;
-  const end = Math.min(st.perCell, st.i + budget);
-  for (let i = st.i; i < end; i++) {
-    const px = rnd() * cell, pz = rnd() * cell;
-    const a = rnd() * 6.283, rr = rnd() * rnd() * 0.55;
-    const fx = ox + px + Math.cos(a) * rr, fz = oz + pz + Math.sin(a) * rr;   // PERF-EXT21: in the field's frame
-    const x = fx + originX, z = fz + originZ;   // PERF-EXT21: in the scene's
-    const h = (0.22 + rnd() * 0.42) * (height / 34);
-    const phase = rnd() * 6.283;
-    const lx = (rnd() - 0.5) * 0.5, lz = (rnd() - 0.5) * 0.5;
-    const tRnd = rnd();   // GRASS6: the lab's tint random, drawn HERE so the stream is the lab's
-    const w = 0.052 + rnd() * 0.055;
-    const y = keep(x, z);
-    if (y === null || y === undefined) continue;
-    const tint = bakedTint(tRnd, fx, fz);   // GRASS6: pulled toward the patch it stands in; GRASS AUDIT 1: only for a blade that STANDS - the noise is 0.43 ms a cell and a road cell refuses most of its candidates; PERF-EXT21: the FIELD's patch, which no shift moves
-    inst[n * 4] = x; inst[n * 4 + 1] = z; inst[n * 4 + 2] = h; inst[n * 4 + 3] = phase;
-    inst2[n * 4] = lx; inst2[n * 4 + 1] = lz; inst2[n * 4 + 2] = tint; inst2[n * 4 + 3] = w;
-    rootY[n] = y;
-    const gc = ground ? ground(x, z) : null;
-    groundCol[n * 3] = gc ? gc[0] : 0.10; groundCol[n * 3 + 1] = gc ? gc[1] : 0.145; groundCol[n * 3 + 2] = gc ? gc[2] : 0.065;
-    const gn = slope ? slope(x, z) : null;   // GRASS-LIT2: the ground's normal under the root, from the host that knows the surface
-    st.slope[n * 2] = gn ? gn[0] : 0; st.slope[n * 2 + 1] = gn ? gn[2] : 0;
-    n++;
-  }
-  st.s = _xs[0]; st.i = end; st.n = n; st.count = n;
-  // the pad: height 0 draws nothing (the vertex stage collapses h=0)
-  return end >= st.perCell;
-}
-
 /** PERF-EXT22: how many candidate blades a rim cell places a frame -
  *  ~0.3-0.5 ms, a quarter of a cell. */
 export const GRASS_SLICE = 1500;
@@ -1535,6 +1352,9 @@ export const GRASS_FRAME_SHARE = GRASS_FRAME_MS * 60 / 1000;
 export const GRASS_FRAME_GAP_MS = 50;
 /** FB1021B: candidates between two reads of that clock - the most a budget is overrun by, past a pack. */
 export const GRASS_STEP = 250;
+/** The cells a field keeps out on the worker at once: enough that it never waits, few enough that a turn of the eye
+ *  leaves little placed for nothing. */
+export const GRASS_JOBS_AHEAD = 4;
 
 /**
  * The field: which cells stand around the eye, each in its own slot.
@@ -1548,9 +1368,10 @@ export const GRASS_STEP = 250;
 /**
  * @param {LabGrassRenderer} renderer
  * @param {{ keep: (x: number, z: number) => number | null | undefined, ground?: any, slope?: any, span?: number, density?: number,
- *   height?: number, seed?: number, cell?: number, range?: number, perFrame?: number, slots?: number, frameMs?: number, clock?: () => number }} o
+ *   height?: number, seed?: number, cell?: number, range?: number, perFrame?: number, slots?: number, frameMs?: number, clock?: () => number,
+ *   placer?: any }} o `placer` places cells as jobs on a worker while it has one (grassPlaceClient.js createGrassPlacer)
  */
-export function createGrassField(renderer, { keep, ground = null, slope = null, span = LAB_GRASS.span, density = LAB_GRASS.density, height = LAB_GRASS.height, seed = LAB_GRASS.seed, cell = GRASS_CELL, range = LAB_GRASS.range, perFrame = 2, slots: slotsOverride = 0, frameMs = GRASS_FRAME_MS, clock = () => performance.now() }) {   // FB1021B: `clock` a test seam - the game passes neither
+export function createGrassField(renderer, { keep, ground = null, slope = null, span = LAB_GRASS.span, density = LAB_GRASS.density, height = LAB_GRASS.height, seed = LAB_GRASS.seed, cell = GRASS_CELL, range = LAB_GRASS.range, perFrame = 2, slots: slotsOverride = 0, frameMs = GRASS_FRAME_MS, clock = () => performance.now(), placer = null }) {   // FB1021B: `clock` a test seam - the game passes neither
   const perCell = grassPerCell(density);   // GRASS2: the RATE, off the lab's own span - `span` below is the window, and the two are not the same question
   // PERF10 (2026-09-19, Mac: "when youre further out in the wilderniss
   // it loaded many chunks and grass the performance still degrades"):
@@ -1620,6 +1441,85 @@ export function createGrassField(renderer, { keep, ground = null, slope = null, 
     const dz = Math.max(cz * cell + gz - ez, 0, ez - ((cz + 1) * cell + gz));
     return dx * dx + dz * dz;
   };
+  const frameBudget = (t0) => {
+    const gap = Number.isFinite(lastT) ? Math.min(t0 - lastT, GRASS_FRAME_GAP_MS) : 0;
+    lastT = t0;
+    return Math.max(frameMs, gap * GRASS_FRAME_SHARE);
+  };
+  const slotNearer = (d, take, ex, ez) => {
+    if (free.length) return take ? free.pop() : free[free.length - 1];
+    let far = null, farKey = 0, farD = d;
+    for (const [k, held] of live) {
+      const hd = nearSq(held.cx, held.cz, ex, ez);
+      if (hd > farD) { farD = hd; far = held; farKey = k; }
+    }
+    if (!far) return undefined;
+    if (take) { renderer.clearSlot(far.slot); live.delete(farKey); }
+    return far.slot;
+  };
+  const posted = new Map(), landed = new Map();
+  const letGoLanded = (key) => {
+    const cellLanded = landed.get(key);
+    if (!cellLanded) return;
+    landed.delete(key);
+    placer.recycle(cellLanded.landing);
+  };
+  const letGoJobs = () => {
+    posted.clear();
+    for (const key of [...landed.keys()]) letGoLanded(key);
+  };
+  const postCell = ({ cx, cz, key }) => {
+    const job = { cx, cz, key };
+    posted.set(key, job);
+    placer.place({ cx, cz, perCell, seed, cell, originX: gx, originZ: gz, height }).then((landing) => {
+      if (posted.get(key) !== job) { placer.recycle(landing); return; }
+      posted.delete(key);
+      landed.set(key, { cx, cz, key, landing });
+    }, () => {
+      if (posted.get(key) === job) posted.delete(key);
+    });
+  };
+  const updateOnWorker = (ex, ez) => {
+    const keepR2 = span * span, fillR2 = range * range;
+    const k = Math.ceil(range / cell) + 1;
+    const ecx = Math.floor((ex - gx) / cell), ecz = Math.floor((ez - gz) / cell);
+    for (const [key, held] of live) {
+      if (nearSq(held.cx, held.cz, ex, ez) > keepR2) { renderer.clearSlot(held.slot); live.delete(key); free.push(held.slot); }
+    }
+    for (const [key, job] of posted) if (nearSq(job.cx, job.cz, ex, ez) > fillR2) posted.delete(key);
+    for (const [key, cellLanded] of [...landed]) if (nearSq(cellLanded.cx, cellLanded.cz, ex, ez) > fillR2) letGoLanded(key);
+    const want = [];
+    for (let cz = ecz - k; cz <= ecz + k; cz++) for (let cx = ecx - k; cx <= ecx + k; cx++) {
+      const d = nearSq(cx, cz, ex, ez);
+      if (d > fillR2) continue;
+      const key = cellKey(cx, cz);
+      if (!live.has(key) && !posted.has(key) && !landed.has(key)) want.push({ d, cx, cz, key });
+    }
+    want.sort((a, b) => a.d - b.d);
+    const missing = want.length + posted.size + landed.size;
+    const t0 = clock();
+    const budgetMs = frameBudget(t0);
+    lastX = ex; lastZ = ez;
+    const ready = [...landed.values()].map((cellLanded) => ({ d: nearSq(cellLanded.cx, cellLanded.cz, ex, ez), cellLanded }));
+    ready.sort((a, b) => a.d - b.d);
+    let written = 0;
+    for (const { d, cellLanded } of ready) {
+      if (written > 0 && clock() - t0 > budgetMs) break;
+      landed.delete(cellLanded.key);
+      const slot = slotNearer(d, true, ex, ez);
+      if (slot !== undefined) {
+        renderer.writeSlot(slot, placer.finish(cellLanded.landing));
+        live.set(cellLanded.key, { slot, cx: cellLanded.cx, cz: cellLanded.cz });
+        written++;
+      }
+      placer.recycle(cellLanded.landing);
+    }
+    for (const item of want) {
+      if (posted.size >= GRASS_JOBS_AHEAD || slotNearer(item.d, false, ex, ez) === undefined) break;
+      postCell(item);
+    }
+    return missing;
+  };
   return {
     perCell, slots, live,
     /** PERF-EXT21: the floating origin moved by `offset` (streamingWorld's
@@ -1632,6 +1532,7 @@ export function createGrassField(renderer, { keep, ground = null, slope = null, 
       lastX += offset[0]; lastZ += offset[2];   // FB1021B: the eye moved with the scene - a shift is no step
       renderer.shiftSlots(offset);
       pending = null;   // PERF-EXT22: a half-placed cell holds scene positions of the old frame - it starts again in the new one
+      if (placer) { letGoJobs(); placer.shiftOrigin(offset); }
     },
     /** PERF-EXT22: the rim cell in progress, for a probe or a pin. */
     get pending() { return pending; },
@@ -1664,6 +1565,14 @@ export function createGrassField(renderer, { keep, ground = null, slope = null, 
       const cz0 = Math.floor((z0 - gz) / cell), cz1 = Math.floor((z1 - gz) / cell);
       // PERF-EXT22: a cell half placed from the data this rect replaces starts again
       if (pending && pending.cx >= cx0 && pending.cx <= cx1 && pending.cz >= cz0 && pending.cz <= cz1) pending = null;
+      if (placer) {
+        placer.invalidate(x0, z0, x1, z1);
+        for (const [key, job] of [...posted, ...landed]) {
+          if (job.cx < cx0 || job.cx > cx1 || job.cz < cz0 || job.cz > cz1) continue;
+          posted.delete(key);
+          letGoLanded(key);
+        }
+      }
       for (let cz = cz0; cz <= cz1; cz++) for (let cx = cx0; cx <= cx1; cx++) {
         const key = cellKey(cx, cz);
         const held = live.get(key);
@@ -1674,6 +1583,8 @@ export function createGrassField(renderer, { keep, ground = null, slope = null, 
       }
     },
     update(ex, ez, keepNow = keep, groundNow = ground, slopeNow = slope) {
+      if (placer?.onWorker) return updateOnWorker(ex, ez);
+      if (posted.size || landed.size) letGoJobs();
       const keepR2 = span * span;      // PERF10: held out to here
       const fillR2 = range * range;    // PERF10: placed only inside here
       const k = Math.ceil(range / cell) + 1;
@@ -1755,21 +1666,9 @@ export function createGrassField(renderer, { keep, ground = null, slope = null, 
       // FIELD HOLDS THE NEAREST `slots` CELLS, which no bound can
       // break. FB1021B: asked before a cell is begun as well as when
       // it is written, so no slice is spent on a cell no slot takes.
-      const slotFor = (d, take) => {
-        if (free.length) return take ? free.pop() : free[free.length - 1];
-        let far = null, farKey = 0, farD = d;
-        for (const [k, held] of live) {
-          const hd = nearSq(held.cx, held.cz, ex, ez);
-          if (hd > farD) { farD = hd; far = held; farKey = k; }
-        }
-        if (!far) return undefined;
-        if (take) { renderer.clearSlot(far.slot); live.delete(farKey); }
-        return far.slot;
-      };
+      const slotFor = (d, take) => slotNearer(d, take, ex, ez);
       const t0 = clock();
-      const gap = Number.isFinite(lastT) ? Math.min(t0 - lastT, GRASS_FRAME_GAP_MS) : 0;   // the frame, measured
-      lastT = t0;
-      const budgetMs = Math.max(frameMs, gap * GRASS_FRAME_SHARE);   // the time the due may take this frame
+      const budgetMs = frameBudget(t0);   // the time the due may take this frame
       let budget = perFrame, wholeMs = 0;   // the cells written this frame, at most; what its last whole cell cost, placed and written
       const write = ({ key, cx, cz }, slot, placed) => {
         budget--;

@@ -21,3 +21,13 @@ export function makeInView(proj, view, multiply) {
     return nx >= -1 && nx <= 1 && ny >= -1 && ny <= 1;
   };
 }
+
+/**
+ * Half the angle a camera sees across the screen, from its vertical field of view and the frame's shape.
+ * @param {number} verticalFov the whole vertical field of view, in radians
+ * @param {number} aspect the frame's width over its height
+ * @returns {number} the horizontal half-angle, in radians
+ */
+export function horizontalHalfView(verticalFov, aspect) {
+  return Math.atan(Math.tan(verticalFov / 2) * aspect);
+}

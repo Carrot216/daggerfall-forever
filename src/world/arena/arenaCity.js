@@ -36,7 +36,8 @@ import { configureLayoutPins, layoutLocationKeyOfMapId } from '../../systems/lay
 import { LOCATION_TYPES, DUNGEON_TYPES } from '../../formats/mapsFile.js';
 import { registerCustomModel } from '../customModels.js';
 import { ARENA_TEXT } from '../../systems/arena/arenaText.js';
-import { ARENA_MODEL_ID, buildArenaModel, withStairRamps, sealArenaSeams, sealArenaSeamsSliced } from './arenaModel.js';
+import { ARENA_MODEL_ID, buildArenaModel, withStairRamps, sealArenaSeams } from './arenaModel.js';
+import { keptArenaSeal } from './arenaSealKept.js';
 import { registerArenaPlaques } from './arenaPlaques.js'; // ARENA5: the Hall of Champions' plaque wall
 import { ARENA_GROUND_MODEL, arenaGroundModel, SAND_R } from './arenaFloor.js'; // AUDIT PRE-MERGE 1003 W1: the city's ground under the floor's instance; ARENA-MAP: the sand the town map leaves open
 import { BUILDING_TYPES } from '../buildingNames.js'; // ARENA-MAP: the byte the town map draws the colosseum in
@@ -367,8 +368,8 @@ export const arenaRecordDisplaced = (rec, keyOfMapId = layoutLocationKeyOfMapId)
 export const arenaDrawnModel = (built) => withStairRamps(sealArenaSeams(built));
 /** AUDIT PRE-MERGE 1003 W6: the same, its seal a breath at a time (world/arena/arenaModel.js sealArenaSeamsSliced) - the bytes
  *  arenaDrawnModel makes, for a build that breathes (world/customModels.js customModelBuilt). */
-export const arenaDrawnModelSliced = async (built, breathe) =>
-  withStairRamps(await sealArenaSeamsSliced(built, breathe));
+export const arenaDrawnModelSliced = async (built, breathe, store) =>
+  withStairRamps(await keptArenaSeal(built, breathe, store));
 
 /** Where the colosseum's binary is served from (the build emits it beside the bundle). */
 export const ARENA_MODEL_BIN_URL = new URL('../../../vendor/daggerfall-arena/Models/864102.bin', import.meta.url).href;

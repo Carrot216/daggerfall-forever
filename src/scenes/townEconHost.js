@@ -18,19 +18,20 @@ import { accountTowns, accountRefusalText } from '../net/accountClient.js';
 import { appStorage } from '../systems/appStorage.js';
 import { inBay } from '../world/tamriel/tamrielFrame.js'; // WW7-10: a Bay port's lanes the Bay's
 
+/** @typedef {{ a: { px: number, py: number }, b: { px: number, py: number } }} CountedLane a lane as its ports count it */
 /** AUDIT TOWN-ECON 2 LIV-8: the market bands kept, a town a living-world day. */
 export const MARKET_BANDS_MAX = 4096;
 
 /**
  * @param {{ online: () => boolean, townOf: (mapId: number) => any, seatAt: (mapId: number) => any, seats: () => (any[]|null),
  *   raidedAt: (px: number, py: number) => boolean, nowMs: () => number, locAt?: (x: number, y: number) => any,
- *   portLanes?: () => (ReadonlyArray<{ a: { px: number, py: number }, b: { px: number, py: number } }> | null),
+ *   portLanes?: () => (ReadonlyArray<CountedLane> | null), bayLanes?: (() => (ReadonlyArray<CountedLane> | null)) | null,
  *   door?: any, storage?: any, chapters?: any, clockHeard?: () => boolean, seatsHeard?: () => boolean, onBandsReady?: () => void,
  *   regionHere?: () => (number|null) }} host
  *   `townOf` a town's row by its map id (`{ name, px, py, region, location, type }`); `nowMs` the relay's clock (a
  *   shared day's, and a tick's life); `locAt` the MAPS location at a map pixel (its `mapTableData`: `mapId`,
  *   `locationType`), or null; `portLanes` the map's sea lanes (systems/naval/seaLanes.js laneNetwork), null until the
- *   map is read - SEA-TRADE; `door` the towns' door
+ *   map is read - SEA-TRADE; `bayLanes` the Bay's lanes alone (worldLanes.js `bay`), a Bay port's; `door` the towns' door
  *   (net/accountClient.js accountTowns - the page's own online, none offline); `chapters` the chapter sheet
  *   (net/chapterSheet.js - TE3: the area's chapters' patrons on the card); AUDIT TOWN-ECON 2: `clockHeard` whether the
  *   relay's clock has been heard (CLI-6: a tick's life is the relay's, never this device's), `seatsHeard` whether the
@@ -40,6 +41,7 @@ export const MARKET_BANDS_MAX = 4096;
 export function createTownEconHost({
   locAt = () => null,
   portLanes = () => null,
+  bayLanes = null,
   storage = appStorage(),
   door = undefined,
   chapters = null,
@@ -69,32 +71,40 @@ export function createTownEconHost({
    *  WW7-10 (bible/03-World/World-Wide.md): the world's lanes (scenes/naval/worldLanes.js `all`), counted again whenever
    *  they move (the lanes past the Bay are made again as the world's ports do); a Bay port's are the Bay's alone - a lane
    *  across the edge is no Bay port's, so its economy is every client's whatever land it stands - and a port past the Bay's
-   *  every lane it runs, past the Bay and across its edge. */
-  /** @type {Map<string, number>} */ let laneCounts = new Map();
-  /** @type {any} */ let countedOf = null;
-  const lanesAt = (/** @type {number} */ px, /** @type {number} */ py) => {
-    let lanes = null;
-    try {
-      lanes = portLanes();
-    } catch {
-      lanes = null;
-    } // the map unread, or the host's lanes not yet stood
-    if (lanes !== countedOf) {
-      countedOf = lanes;
-      laneCounts = new Map();
-      for (const l of lanes ?? []) {
-        for (const [p, q] of [
-          [l.a, l.b],
-          [l.b, l.a],
-        ]) {
-          if (inBay(p.px, p.py) && !inBay(q.px, q.py)) continue; // WW7-10: the Bay's end of a lane across the edge
-          const k = `${p.px},${p.py}`;
-          laneCounts.set(k, (laneCounts.get(k) ?? 0) + 1);
+   *  every lane it runs, past the Bay and across its edge. A list is counted again whenever it is another array. */
+  const laneCounter = (/** @type {() => any} */ lanesOf) => {
+    /** @type {Map<string, number>} */ let counts = new Map();
+    /** @type {any} */ let countedOf = null;
+    return () => {
+      let lanes = null;
+      try {
+        lanes = lanesOf();
+      } catch {
+        lanes = null;
+      } // the map unread, or the host's lanes not yet stood
+      if (lanes !== countedOf) {
+        countedOf = lanes;
+        counts = new Map();
+        for (const lane of lanes ?? []) {
+          for (const [port, farPort] of [
+            [lane.a, lane.b],
+            [lane.b, lane.a],
+          ]) {
+            if (inBay(port.px, port.py) && !inBay(farPort.px, farPort.py)) continue; // WW7-10: the Bay's end of a lane across the edge
+            const portKey = `${port.px},${port.py}`;
+            counts.set(portKey, (counts.get(portKey) ?? 0) + 1);
+          }
         }
       }
-    }
-    return laneCounts.get(`${px},${py}`) ?? 0;
+      return counts;
+    };
   };
+  const worldLaneCounts = laneCounter(portLanes);
+  const bayLaneCounts = bayLanes ? laneCounter(bayLanes) : worldLaneCounts;
+  // a Bay port counts the Bay's lanes alone: the lanes past the Bay never reach it, and a lane across the edge is counted
+  // at its far end, so the Bay's list answers the same as the world's without making the world's
+  const lanesAt = (/** @type {number} */ px, /** @type {number} */ py) =>
+    (inBay(px, py) ? bayLaneCounts() : worldLaneCounts()).get(`${px},${py}`) ?? 0;
   const econ = createTownEcon({
     ...reading,
     players: (mapId) => book?.shareOf(mapId) ?? 0,

@@ -353,17 +353,29 @@ export function rebuildEquipState(entity) {
   return slots;
 }
 
+/** The equip table's slots: every place EQUIP_SLOTS names but None. */
+const TABLE_SLOTS = new Set(Object.values(EQUIP_SLOTS).filter((slot) => slot !== EQUIP_SLOTS.None));
+
+/**
+ * Whether `slot` is a place in the equip table (0 to 26). A worn mark that names anything else, such as -1, wears the
+ * piece nowhere: isEquipped still reads it as worn, so the pack hides it, and no doll panel shows it.
+ * @param {unknown} slot
+ * @returns {boolean}
+ */
+export const isEquipTableSlot = (slot) => TABLE_SLOTS.has(/** @type {number} */ (slot));
+
 /** THE TABLE'S FILL, one home: every slot emptied, then each item that
  *  carries an `equipSlot` put in it - the first of two claiming one slot
- *  wins, and the loser's mark is dropped. rebuildEquipState is this plus
- *  the armor values and the listeners; MW-EARLY's save-side read of the
- *  worn set (weaponRig.js saveArmsEntity) is this alone, over a save's
- *  items, with no entity to fold armor into and no listener to tell. */
+ *  wins, and the loser's mark is dropped, as is a mark that names no slot
+ *  (isEquipTableSlot), so the piece is back in the pack. rebuildEquipState
+ *  is this plus the armor values and the listeners; MW-EARLY's save-side
+ *  read of the worn set (weaponRig.js saveArmsEntity) is this alone, over
+ *  a save's items, with no entity to fold armor into and no listener to tell. */
 export function fillEquipTable(slots, items) {
   slots.fill(null);
   for (const it of items ?? []) {
     if (it.equipSlot == null) continue;
-    if (slots[it.equipSlot]) { delete it.equipSlot; continue; }   // two items claiming one slot: the first wins
+    if (!isEquipTableSlot(it.equipSlot) || slots[it.equipSlot]) { delete it.equipSlot; continue; }   // a slot that does not exist, or a second claim on one: the first wins
     slots[it.equipSlot] = it;
   }
   return slots;

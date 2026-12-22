@@ -749,6 +749,50 @@ const bookOf = (entity) => (Array.isArray(entity?.spells) ? entity.spells : []);
 /** A spell this slot can hold: one with the numeric index that is the
  *  port's name for it. Everything the book can contain has one. */
 const keyedSpell = (sp) => !!sp && typeof sp === 'object' && Number.isFinite(sp.index);
+/** A book entry's name as a slot keeps it: the stored name, never the shown one. @param {any} sp */
+const storedName = (sp) => String(sp?.name ?? '');
+/** Whether every stock spell of the book has its record: until then a name can point at the wrong entry. */
+const bookSettled = (entity) => !entity?.spellsPending?.length;
+
+/**
+ * The book entry a spell slot names, or null for a spell the book no longer holds. Two entries can share an index (a
+ * spell bought twice and one renamed), and the realm gives a made spell a new index when its own was another's. So
+ * the entry at the slot's index with the slot's name comes first, then the one entry in the book with that name, then
+ * the first at the index (a spell renamed since it was slotted).
+ * @param {any[]} book @param {{ index: number, name: string }} slot @param {boolean} [settled] bookSettled's answer
+ * @returns {any} the book entry, or null
+ */
+function slotSpellOf(book, slot, settled = true) {
+  const atIndex = book.filter((sp) => keyedSpell(sp) && sp.index === slot.index);
+  const exact = atIndex.find((sp) => storedName(sp) === slot.name);
+  if (exact || !settled) return exact ?? atIndex[0] ?? null;
+  const named = book.filter((sp) => keyedSpell(sp) && storedName(sp) === slot.name);
+  return named.length === 1 ? named[0] : (atIndex[0] ?? null);
+}
+
+/**
+ * Points `slot` at the index and name `spell` has now, so the save and the readied light follow a spell the book
+ * moved or renamed. @param {{ index: number, name: string }} slot @param {any} spell
+ * @returns {boolean} whether the slot changed
+ */
+function refitSpellSlot(slot, spell) {
+  if (!spell || (slot.index === spell.index && slot.name === storedName(spell))) return false;
+  slot.index = spell.index;
+  slot.name = storedName(spell);
+  return true;
+}
+
+/**
+ * Whether the cast engine holds slot `r`'s spell: that very entry, or one at its index when no other entry shares
+ * the index (a load readies a spell by its index alone).
+ * @param {any} magic @param {{ index: number, spell: any }} r @param {any[]} book
+ * @returns {boolean}
+ */
+function inHand(magic, r, book) {
+  const held = magic?.readied?.();
+  if (held && held === r.spell) return true;
+  return magic?.readiedIndex?.() === r.index && book.filter((sp) => sp?.index === r.index).length < 2;
+}
 /** HB-LYCFREE (2026-09-30, Mac: "Lycanthropy costs to cast from hotbar when it shouldnt"): the books' own law - the
  *  curse's spell readies with DFU's noSpellPointCost (DaggerfallSpellBookWindow: `Tag == lycanthropySpellTag`), so
  *  from the slot and the bar as from the book it costs nothing. */
@@ -775,7 +819,8 @@ export function clearSpellQuickslot() {
  *  refusal can say which one it was. */
 export function resolveSpellQuickslot(entity) {
   if (!spellState) return null;
-  const spell = bookOf(entity).find((sp) => sp?.index === spellState.index) ?? null;
+  const spell = slotSpellOf(bookOf(entity), spellState, bookSettled(entity));
+  refitSpellSlot(spellState, spell);
   return { index: spellState.index, name: shownSpellName(spell) || shownSpellName(spellState), spell }; // L10N3e: drawn, so as shown
 }
 
@@ -824,15 +869,16 @@ function spellQuickslotPressNow({ entity = null, magic = null, say = null } = {}
   // fire on the host's next frame through the engine's own attack-click
   // door (interceptAttack -> firePending), with the live aim and every
   // law the click has. A CasterOnly spell has already cast at the ready.
+  const book = bookOf(entity);
   if (hotbarCasting) {
     // AUDIT CONTRIB H3: a ready the engine REFUSED (silence, no spell points, the hands mid-cast) is a refusal - the
     // hotbar flashed it as a cast
-    const took = magic?.readiedIndex?.() === r.index ? true : magic?.readySpell?.(r.spell, freeReady(r.spell));
-    const armed = magic?.readiedIndex?.() === r.index;
+    const took = inHand(magic, r, book) ? true : magic?.readySpell?.(r.spell, freeReady(r.spell));
+    const armed = inHand(magic, r, book);
     const fired = armed && magic?.interceptAttack?.(true, CAST_PRESS) === true; // SPELL-HAND: the hotbar's press is a cast's own
     return { kind: fired ? 'cast' : took === false ? 'refused' : 'pressed', name: r.name, readied: armed };
   }
-  if (magic?.readiedIndex?.() === r.index) {
+  if (inHand(magic, r, book)) {
     const put = magic.abortReadySpell?.() === true;
     if (put) say?.(QUICKSLOT_TEXT.unreadied(r.name));
     // `readied` is the state AFTER the press, as QS4's `lit` is.
@@ -844,7 +890,7 @@ function spellQuickslotPressNow({ entity = null, magic = null, say = null } = {}
   // CasterOnly spell readies and CASTS in the same breath (DFU's
   // SetReadySpell :350-351), so it is spent rather than held. Which of
   // those two happened is the engine's to say, and it has said it.
-  return { kind: 'pressed', name: r.name, readied: magic?.readiedIndex?.() === r.index };
+  return { kind: 'pressed', name: r.name, readied: inHand(magic, r, book) };
 }
 
 // ── THE CYCLE ─────────────────────────────────────────────────────
@@ -872,12 +918,12 @@ export function consumableCandidates(entity, slot) {
 
 /** The book, as the spell slot's candidate list. */
 export const spellCandidates = (entity) => {
-  // HOTSLOT: ONE entry per spell index. A bought stock spell, a classic
-  // import and the vampire/lycanthrope gifts each push a record without
-  // asking whether the book holds it, and findIndex on a doubled book
-  // always lands on the first copy - the cycle stuck on one spell.
+  // HOTSLOT: ONE entry per spell, by index and name. Two spells of other names under one index are still two.
   const seen = new Set();
-  return bookOf(entity).filter((sp) => keyedSpell(sp) && !seen.has(sp.index) && (seen.add(sp.index), true));
+  return bookOf(entity).filter((sp) => {
+    const key = `${sp?.index}|${storedName(sp)}`;
+    return keyedSpell(sp) && !seen.has(key) && (seen.add(key), true);
+  });
 };
 
 /** The slots a hold can cycle - the two consumables and the spell. The
@@ -908,7 +954,8 @@ export function cycleQuickslot(slot, { entity = null, dir = 1 } = {}) {
   if (slot === 'spell') {
     const list = spellCandidates(entity);
     if (!list.length) return null;
-    const at = spellState ? list.findIndex((sp) => sp.index === spellState.index) : -1;
+    const now = spellState ? slotSpellOf(bookOf(entity), spellState, bookSettled(entity)) : null;
+    const at = now ? list.findIndex((sp) => sp.index === now.index && storedName(sp) === storedName(now)) : -1;
     const next = at < 0 ? (step > 0 ? 0 : list.length - 1) : (at + step + list.length) % list.length;
     setSpellQuickslot(list[next]);
     cycling = { slot, ms: QUICK_CYCLE_LINGER_MS };
@@ -1320,7 +1367,7 @@ const sameEntry = (a, b) =>
   !!b &&
   a.type === b.type &&
   (a.type === 'spell'
-    ? a.index === b.index
+    ? a.index === b.index && a.name === b.name // two spells of other names may share an index
     : a.type === 'kit'
       ? a.kit?.id === b.kit?.id && a.kit?.pick === b.kit?.pick
       : a.key === b.key);
@@ -1483,7 +1530,7 @@ function rekeyOldBooks(entity) {
   }
 }
 
-function resolveBarEntries(entries, { book, byKey, lit, readiedIndex, size }) {
+function resolveBarEntries(entries, { book, settled = true, byKey, lit, readiedIndex, size }) {
   return entries.slice(0, size).map((e, i) => {
     if (!e) return { slot: i, empty: true };
     if (e.type === 'kit')
@@ -1498,7 +1545,8 @@ function resolveBarEntries(entries, { book, byKey, lit, readiedIndex, size }) {
         active: false,
       }; // PVP-SET
     if (e.type === 'spell') {
-      const spell = book.find((sp) => sp?.index === e.index) ?? null;
+      const spell = slotSpellOf(book, e, settled);
+      if (refitSpellSlot(e, spell)) hotbarRev++;
       return {
         slot: i,
         type: 'spell',
@@ -1565,6 +1613,7 @@ function scanPackForBars(entity, barLists) {
 export function hotbarViews(entity, pages, { readiedIndex = null, size = HOTBAR_SIZE } = {}) {
   if (_oldBookKeys) rekeyOldBooks(entity);
   const book = bookOf(entity);
+  const settled = bookSettled(entity);
   const lit = entity?.lightSource ?? null;
   const pageList = Array.isArray(pages) ? pages : [activeBarIndex];
   const arrays = pageList.map((p) => barArrayFor(p));
@@ -1572,7 +1621,7 @@ export function hotbarViews(entity, pages, { readiedIndex = null, size = HOTBAR_
   const out = new Map();
   pageList.forEach((p, idx) => {
     const cap = Math.min(size, arrays[idx].length);
-    out.set(p, resolveBarEntries(arrays[idx], { book, byKey, lit, readiedIndex, size: cap }));
+    out.set(p, resolveBarEntries(arrays[idx], { book, settled, byKey, lit, readiedIndex, size: cap }));
   });
   return out;
 }
@@ -1584,9 +1633,10 @@ export function hotbarViewAt(entity, page, { readiedIndex = null, size = HOTBAR_
 export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY } = {}) {
   if (_oldBookKeys) rekeyOldBooks(entity);
   const book = bookOf(entity);
+  const settled = bookSettled(entity);
   const lit = entity?.lightSource ?? null;
   const byKey = scanPackForBars(entity, [hotbar]);
-  return resolveBarEntries(hotbar, { book, byKey, lit, readiedIndex, size: Math.min(size, hotbar.length) });
+  return resolveBarEntries(hotbar, { book, settled, byKey, lit, readiedIndex, size: Math.min(size, hotbar.length) });
 }
 
 /** UI2: which slots show their piece's wear - the kinds that wear in use (a weapon, a shield, a light), and of the worn

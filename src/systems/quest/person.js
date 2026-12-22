@@ -51,6 +51,8 @@ const OPTIONS =
   /named (?<individualNPCName>[a-zA-Z0-9'_.-]+)|face (?<faceIndex>\d+)|(factionType|factiontype) (?<factionType>[a-zA-Z0-9'_.-]+)|faction (?<factionAlliance>[a-zA-Z0-9'_.-]+)|group (?<careerAlliance>[a-zA-Z0-9'_.-]+)|(?<gender>female|male)|(?<locationScope>local|remote)|(?<atHome>atHome|athome)/g;
 
 const FACE_COUNT = 10; // Person.cs:35
+/** The Quests-Places kind a home falls back to (AssignHomeTown): any house. */
+const HOUSE_PLACE = 'house';
 
 /** The zero faction record a failed lookup leaves behind: C#'s
  *  default(FactionData) is EVERY int field 0 (FactionFile.cs:640-672)
@@ -757,7 +759,6 @@ export class Person extends QuestResource {
    *  individual falls to the IsIndividualNPC return like any other.
    *  Reading the live atHome local here would resurrect the arm. */
   _assignHomeTown(world, scopeString) {
-    const HOUSE = 'house';
     const symbolName = `_${this.symbol.name}_home_`;
 
     if (this.isQuestor || (this.isIndividualNPC && this.isIndividualAtHome)) {
@@ -773,7 +774,8 @@ export class Person extends QuestResource {
     }
     if (this.isIndividualNPC) return;
 
-    if (!scopeString) {
+    const isScopeRolled = !scopeString;
+    if (isScopeRolled) {
       const loc = world.currentLocation?.();
       if (loc?.loaded && (loc.exterior?.buildings?.length ?? 0) > 0) {
         scopeString = this._rolls()() < 0.5 ? 'local' : 'remote';
@@ -782,7 +784,7 @@ export class Person extends QuestResource {
       }
     }
 
-    let buildingTypeString = HOUSE;
+    let buildingTypeString = HOUSE_PLACE;
     if (this.factionTableKey) {
       const fTable = factionsTable();
       const p1 = questParseInt(fTable.getValue('p1', this.factionTableKey));
@@ -800,10 +802,22 @@ export class Person extends QuestResource {
         nearTowns: false,
       });
     } catch {
-      homePlace = new Place(this.parentQuest, `Place ${symbolName} ${scopeString} ${HOUSE}`);
+      homePlace = this._houseHome(symbolName, scopeString, isScopeRolled);
     }
     this.homePlaceSymbol = homePlace.symbol.clone();
     this.parentQuest.addResource(homePlace);
+  }
+
+  /** Person.cs's fallback home: a house, in the scope the first ask was made in. A home the 50/50 roll put in this town
+   *  that finds no free house there is a house of the region instead, the roll's other half: DFU throws there, and the
+   *  quest never starts. A stated `local` still throws. Answers the home's Place. */
+  _houseHome(symbolName, scopeString, isScopeRolled) {
+    try {
+      return new Place(this.parentQuest, `Place ${symbolName} ${scopeString} ${HOUSE_PLACE}`);
+    } catch (error) {
+      if (!isScopeRolled || scopeString !== 'local') throw error;
+      return new Place(this.parentQuest, `Place ${symbolName} remote ${HOUSE_PLACE}`);
+    }
   }
 
   // ---- the save envelope (Q4-iv; Person.cs:1108-1190) ----

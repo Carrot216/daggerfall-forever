@@ -18,6 +18,7 @@
 import { seededRng } from '../wind/wind.js';
 import { NATIVE_PER_M } from './travelDungeons.js'; // one home: native units a metre
 import { worldPixelOk } from '../../net/wire.js'; // ETHER-OW: a chaser's place is a pixel of the world (TV-BEYOND's law)
+import { horizontalHalfView } from '../../player/cameraView.js'; // one home: a view's half-width across the screen
 
 /** The band's world: a cell of this many map pixels square has one chance of a band a life. */
 export const BAND_CELL_PX = 2;
@@ -76,7 +77,7 @@ export function bandStandBearing(
   spacingM = 0,
   backM = 0,
 ) {
-  const half = (Math.atan(Math.tan((fovDegrees * Math.PI) / 360) * (aspect > 0 ? aspect : 1)) * 180) / Math.PI;
+  const half = (horizontalHalfView((fovDegrees * Math.PI) / 180, aspect > 0 ? aspect : 1) * 180) / Math.PI;
   const spread = (Math.asin(Math.min(1, spacingM / nearM)) * 180) / Math.PI;
   // AUDIT FB1031 III W1: the eye stands `backM` behind the feet in third person (11.4 m zoomed out), so the edge turns out
   // by the law of sines till the nearest member clears it from the eye: at 21:9 zoomed out 96% of bands stood one in view

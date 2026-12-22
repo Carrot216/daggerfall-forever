@@ -292,12 +292,13 @@
 
 import { Parser } from './parser.js';
 import { globalVarsTable } from './tables.js'; // STORY-AGAIN (AUDIT QA3): a step's globals, by name
-import { spineOwed, spineRecord, SPINE, SPINE_OPENER, SPINE_CHECK_TICKS } from './mainSpine.js'; // MAIN-SPINE: the main quest's backbone kept
+import { spineOwed, spineRecord, SPINE, SPINE_OPENER, SPINE_CURSE, SPINE_CHECK_TICKS } from './mainSpine.js'; // MAIN-SPINE: the main quest's backbone kept
+import { rivalStanding, heldWords, settleRivalSteps, HELD_WORDS_GAP_TICKS } from './rivalSteps.js'; // the Robe and Blackmail, one at a time
 import { defaultActionTemplates, heldPromptPlaces } from './actions.js'; // AUDIT QA3 A1: a box up here, asked in the envelope
 import { receivedState, mergeSharedState, freshState, QL_STAMP } from '../questlines/qlState.js'; // QL1: a shared copy's questline state (decision 7); AUDIT QUESTLINES BRANCH-14: a restart's stamp
 import { QuestResourceBehaviour } from './resourceBehaviour.js';
 import { FACTION_TYPES } from '../../formats/factionFile.js';
-import { SECONDS_PER_WEEK } from '../gameDate.js';
+import { SECONDS_PER_WEEK, SECONDS_PER_MINUTE } from '../gameDate.js';
 import { Quest, nextUid, isShelved } from './quest.js'; // QUEST-SHELF: a quest set aside
 import { localizedQuestDisplayName } from './localizedQuest.js'; // L10N3c: ParseQuest's -LOC DisplayName
 import { Task, TaskType } from './task.js'; // QUEST-AUDIT III PROGRESS-KEPT: a copy's own tasks set, by kind
@@ -344,6 +345,48 @@ export function mintShareId() {
   return r ?? `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 }
 export const PROTECTED_QUESTS = Object.freeze(['S0000999', 'S0000977', '_BRISIEN', ...START_QUESTS, ...APOTHEOSIS_QUEST_NAMES]); // START1: a start holds the commission the main quest waits on; APOTHEO: endgame ascension quest
+/** The most `start quest`s owed at once (oweStart): a story has a handful of steps in flight, never more. */
+export const STARTS_OWED_MAX = 16;
+/** The longest an owed start waits between two tries, in quest ticks: five minutes. */
+export const STARTS_WAIT_MAX_TICKS = 5 * 60 * TICKS_PER_SECOND;
+/** A save's owed starts, read as written: each a name and a faction, the first STARTS_OWED_MAX. */
+export function owedStarts(v) {
+  const out = [];
+  for (const o of Array.isArray(v) ? v : []) {
+    if (out.length >= STARTS_OWED_MAX) break;
+    if (typeof o?.name !== 'string' || !/^[\w$]{1,32}$/.test(o.name) || out.some((p) => p.name === o.name)) continue;
+    out.push({ name: o.name, factionId: Number.isSafeInteger(o.factionId) ? o.factionId : 0 });
+  }
+  return out;
+}
+/** The quests a game holds one of at a time (standingSingle): the backbone, the curse and the opener. */
+export const SINGLE_QUESTS = Object.freeze([SPINE, SPINE_CURSE, SPINE_OPENER]);
+/** The most failed main-quest starts a save keeps (noteStartFailure): enough to see a pattern, small in the save. */
+export const START_FAILURES_MAX = 8;
+/** The longest text a failed start keeps for each of its fields. */
+export const START_FAILURE_TEXT_MAX = 240;
+/** The stack lines a failed start keeps: the throw's place and its caller. */
+const START_FAILURE_STACK_LINES = 2;
+/**
+ * A save's failed starts, read as written: plain records, the newest START_FAILURES_MAX, each text cut to its length.
+ * @param {unknown} saved
+ * @returns {{ name: string, stage: string, message: string, at: string, place: string, minute: number, count: number }[]}
+ */
+export function startFailuresOf(saved) {
+  const text = (value) => String(value ?? '').slice(0, START_FAILURE_TEXT_MAX);
+  return (Array.isArray(saved) ? saved : [])
+    .filter((failure) => failure && typeof failure.name === 'string')
+    .slice(-START_FAILURES_MAX)
+    .map((failure) => ({
+      name: text(failure.name),
+      stage: text(failure.stage),
+      message: text(failure.message),
+      at: text(failure.at),
+      place: text(failure.place),
+      minute: Number.isSafeInteger(failure.minute) ? failure.minute : 0,
+      count: Number.isSafeInteger(failure.count) && failure.count > 0 ? failure.count : 1,
+    }));
+}
 /** IsProtectedQuest's name test, one home (AUDIT CURSE-SYNC, the review's reuse finding): `name` in `list`,
  *  case-insensitive as C#'s. scenes/quest/questFoeHost.js's WORLD_QUESTS reads the same test. */
 export const questNameIn = (list, name) => {
@@ -511,6 +554,14 @@ export class QuestMachine {
     this._behaviourSweepAt = BEHAVIOUR_SWEEP_MIN; // AUDIT 68 S29-behaviour-registry-leak: the size that prunes it next
     this.beat = 0; // AUDIT STAR8 S1: the ticks this machine has run - a behaviour's own `beat` is the last it was driven at
     this.questsToInvoke = [];
+    /** `start quest`s that could not parse where the player stood, owed until they can (oweStart/keepStarts). */
+    this.startsOwed = [];
+    /** Each owed start's failed tries and the beat its next is due at (keepStarts). */
+    this._startsTried = new Map();
+    /** The main quest's starts that failed, newest last, kept in the save (noteStartFailure). */
+    this.startFailures = [];
+    /** The beat each held rival step last had its royal say why (startHeld). */
+    this._heldSaidAt = new Map();
     // QUEST1: quest names currently kept in LIVE sync with a party -
     // set on both a fresh receive AND on a manual share (bidirectional:
     // either side's later progress should resync the other), read by
@@ -697,7 +748,8 @@ export class QuestMachine {
       onOfferPending: (givePc) => this.deps.onOfferPending?.(givePc),
       // StartQuest schedules child quests through the machine's own
       // data seam (QuestListsManager.GetQuest -> ScheduleQuest).
-      startQuest: (questName) => this.scheduleQuestByName(questName),
+      startQuest: (questName) => this.startQuestOwed(questName),
+      startHeld: (questName) => this.startHeld(questName),
       globalVars: this.globalVars,
       // The Q3-i world seam + site machinery. deps.world is the
       // world-data/player-state surface a running host wires (contract
@@ -792,6 +844,8 @@ export class QuestMachine {
    *  parse answers null and nothing starts, which is ParseQuest's own
    *  swallow-all contract. AUDIT 24 (the seven-slice sweep). */
   startQuestByName(questName, factionId = 0, opts = {}) {
+    const single = this.standingSingle(questName);
+    if (single) return single;
     const lines = this.deps.getQuestSourceLines?.(questName);
     if (!lines) {
       console.warn(`[quest] no source for quest ${questName}`);
@@ -823,8 +877,138 @@ export class QuestMachine {
       return this.scheduleQuest(lines, factionId, opts);
     } catch (ex) {
       console.warn(`[quest] Parsing quest ${questName} FAILED!\r\n${ex?.message ?? ex}`);
+      this.noteStartFailure(questName, 'parse', ex);
       return null;
     }
+  }
+
+  /**
+   * A `start quest` whose child cannot be made where the player stands: no such site in the town, no remote place
+   * in the region, the open sea. The port owes it: it is asked again on the spine's clock (keepStarts). A quest a game
+   * holds one of that already stands is not started again, nor owed.
+   */
+  startQuestOwed(questName) {
+    const single = this.standingSingle(questName);
+    if (single) return single;
+    const quest = this.scheduleQuestByName(questName);
+    if (!quest && this.deps.getQuestSourceLines?.(questName)) this.oweStart(questName);
+    return quest;
+  }
+
+  /** One start owed by name, once, to the bound. Answers whether it was added. */
+  oweStart(questName, factionId = 0) {
+    const name = String(questName ?? '');
+    if (!name || this.startsOwed.length >= STARTS_OWED_MAX || this.startsOwed.some((o) => o.name === name))
+      return false;
+    this.startsOwed.push({ name, factionId: Number.isSafeInteger(factionId) ? factionId : 0 });
+    return true;
+  }
+
+  /** The standing copy (running, or waiting to start) of a quest a game holds one of - the backbone, the curse, the
+   *  opener - or null. A second copy runs every court step twice, or doubles the curse's spawns. */
+  standingSingle(questName) {
+    const wanted = String(questName ?? '').toUpperCase();
+    if (!SINGLE_QUESTS.includes(wanted)) return null;
+    const named = (quest) => String(quest.questName ?? '').toUpperCase() === wanted;
+    const running = [...this.quests.values()].find((quest) => !quest.questTombstoned && named(quest));
+    return this.questsToInvoke.find(named) ?? running ?? null;
+  }
+
+  /** Whether a `start quest` waits for its rival step (rivalSteps.js): the royal says why, at most once a click. */
+  startHeld(questName) {
+    if (!rivalStanding(this, questName)) return false;
+    const name = String(questName).toUpperCase();
+    if (this.beat - (this._heldSaidAt.get(name) ?? -Infinity) >= HELD_WORDS_GAP_TICKS) {
+      this._heldSaidAt.set(name, this.beat);
+      this.deps.addHUDText?.(heldWords(name));
+    }
+    return true;
+  }
+
+  /**
+   * Keeps a main-quest start that failed in the save: the quest, the stage (`parse`, `retry` or `start`), the error,
+   * where the player stood and when. The newest START_FAILURES_MAX; the same failure again counts on the last.
+   */
+  noteStartFailure(questName, stage, error) {
+    const name = String(questName ?? '').toUpperCase();
+    if (!isMainStoryQuest(name) && !questNameIn(PROTECTED_QUESTS, name)) return;
+    const message = String(error?.message ?? error ?? '').slice(0, START_FAILURE_TEXT_MAX);
+    const stackLines = String(error?.stack ?? '')
+      .split('\n')
+      .slice(1, 1 + START_FAILURE_STACK_LINES);
+    const at = stackLines.map((line) => line.trim()).join(' | ');
+    const failure = { name, stage, message, at: at.slice(0, START_FAILURE_TEXT_MAX), place: this._failurePlace() };
+    const minute = Math.floor((this.deps.nowSeconds?.() ?? 0) / SECONDS_PER_MINUTE);
+    const last = this.startFailures[this.startFailures.length - 1];
+    if (last && ['name', 'stage', 'message', 'place'].every((field) => last[field] === failure[field])) {
+      last.count++;
+      last.minute = minute;
+      return;
+    }
+    this.startFailures.push({ ...failure, minute, count: 1 });
+    if (this.startFailures.length > START_FAILURES_MAX)
+      this.startFailures.splice(0, this.startFailures.length - START_FAILURES_MAX);
+  }
+
+  /** Where the player stood, as the world says it: region / location, and the dungeon or building they are in. */
+  _failurePlace() {
+    try {
+      const world = this.deps.world;
+      const inside = world?.playerInside?.();
+      const within = inside?.dungeon
+        ? (inside.dungeon.name ?? '?')
+        : inside?.building
+          ? `#${inside.building.buildingType}`
+          : null;
+      const parts = [world?.currentRegionName?.() ?? '?', world?.currentLocation?.()?.name ?? '?', within];
+      return parts
+        .filter((part) => part != null)
+        .join(' / ')
+        .slice(0, START_FAILURE_TEXT_MAX);
+    } catch {
+      return '?';
+    }
+  }
+
+  /** Whether a quest of this name runs or waits to start. */
+  _runsNamed(name) {
+    const wanted = String(name).toUpperCase();
+    const named = (q) => String(q.questName ?? '').toUpperCase() === wanted;
+    return this.questsToInvoke.some(named) || [...this.quests.values()].some((q) => !q.questTombstoned && named(q));
+  }
+
+  /** The owed starts asked again: exponential backoff up to STARTS_WAIT_MAX_TICKS. */
+  keepStarts() {
+    if (!this.startsOwed.length) return 0;
+    const still = [];
+    let scheduled = 0;
+    for (const owed of this.startsOwed) {
+      if (this._runsNamed(owed.name)) continue;
+      const tried = this._startsTried.get(owed.name) ?? { n: 0, due: 0 };
+      if (this.beat < tried.due) {
+        still.push(owed);
+        continue;
+      }
+      const lines = this.deps.getQuestSourceLines?.(owed.name);
+      let quest = null;
+      if (lines)
+        try {
+          quest = this.scheduleQuest(lines, owed.factionId);
+        } catch (ex) {
+          this.noteStartFailure(owed.name, 'retry', ex);
+          quest = null;
+        }
+      const wait = Math.min(STARTS_WAIT_MAX_TICKS, SPINE_CHECK_TICKS * 2 ** Math.min(tried.n, 16));
+      this._startsTried.set(owed.name, { n: tried.n + 1, due: this.beat + wait });
+      if (!quest) {
+        still.push(owed);
+        continue;
+      }
+      scheduled++;
+      console.warn(`[quest] ${owed.name} was owed by a start quest - scheduled`);
+    }
+    this.startsOwed = still;
+    return scheduled;
   }
 
   /** StartQuest(quest) (QuestMachine.cs:719-735) - the IMMEDIATE arm:
@@ -868,6 +1052,7 @@ export class QuestMachine {
       this.storyStarted.add(n);
       this.storyEnded.delete(n);
     } // STORY-AGAIN
+    for (const name of [quest.questName, String(quest.questName ?? '').toUpperCase()]) this._startsTried.delete(name); // an owed start that landed waits no more
     if (questNameIn([SPINE], quest.questName)) this.spine.ran = true;
     else if (questNameIn([SPINE_OPENER], quest.questName)) this.spine.opened = true; // MAIN-SPINE: the record the law reads
     this.deps.onQuestStarted?.(quest);
@@ -1230,6 +1415,10 @@ export class QuestMachine {
   getSaveData() {
     return {
       siteLinks: this.siteLinks.map((l) => structuredClone(l)),
+      ...(this.startsOwed.length
+        ? { startsOwed: this.startsOwed.map((o) => ({ name: o.name, factionId: o.factionId })) }
+        : {}),
+      ...(this.startFailures.length ? { startFailures: this.startFailures.map((failure) => ({ ...failure })) } : {}),
       quests: [...this.quests.values()].map((q) => q.getSaveData()),
       // AUDIT 24 (the seven-slice sweep): THE 64 GLOBALS WERE IN NO
       // ENVELOPE AT ALL. DFU keeps them on PlayerEntity.GlobalVars and
@@ -1323,6 +1512,9 @@ export class QuestMachine {
     this.storyStarted.clear(); // STORY-AGAIN: the loaded game's story is its own
     this.storyEnded.clear();
     this.questsToInvoke = [];
+    this.startsOwed = [];
+    this._startsTried.clear();
+    this.startFailures = [];
     this.lastNPCClicked = null;
     this.lastNPCClickedHost = null; // AUDIT 68 S29-behaviour-registry-leak: the click's scene half goes with it
   }
@@ -1330,6 +1522,9 @@ export class QuestMachine {
   restoreSaveData(data) {
     this.restores = (this.restores ?? 0) + 1; // AUDIT STARTS Q5: a load landed - what a start still on its way reads (scenes/startsHost.js begin)
     this.siteLinks = (data.siteLinks ?? []).map((l) => structuredClone(l));
+    this.startsOwed = owedStarts(data.startsOwed);
+    this._startsTried.clear();
+    this.startFailures = startFailuresOf(data.startFailures);
     // AUDIT 24: the globals ride the envelope now. A pre-AUDIT-24 save
     // carries none, which leaves whatever the fresh machine holds -
     // the all-false start, which is the additive-field shape DFU's own
@@ -2032,6 +2227,7 @@ export class QuestMachine {
   tick() {
     this.beat++; // AUDIT STAR8 S1 (questFoeStands)
     if (this.beat % SPINE_CHECK_TICKS === 0) this.keepSpine(); // MAIN-SPINE: before the invoke loop, so a start lands this tick
+    if (this.beat % SPINE_CHECK_TICKS === 0) this.keepStarts();
     // Invoke scheduled quests (QuestMachine.cs StartQuest:719-725):
     // Start, then the talk-topic registration, then the live table.
     // The questor-behaviour relink that follows in C# is scene work
@@ -2050,6 +2246,9 @@ export class QuestMachine {
         this.deps.onQuestStarted?.(quest);
       } catch (e) {
         console.warn(`[quest] QuestMachine failed to start quest ${quest.questName}: ${e?.message ?? e}`);
+        this.noteStartFailure(quest.questName, 'start', e);
+        if (isMainStoryQuest(quest.questName))
+          this.oweStart(String(quest.questName).toUpperCase(), quest.factionId ?? 0);
       }
     }
     this.questsToInvoke.length = 0;
@@ -2081,6 +2280,7 @@ export class QuestMachine {
 
     for (const quest of questsToTombstone) this.tombstoneQuest(quest);
     for (const quest of questsToRemove) this.removeQuest(quest);
+    settleRivalSteps(this); // a Blackmail the robe overtook ends with its consolation (rivalSteps.js)
   }
 
   /** MAIN-SPINE (systems/quest/mainSpine.js): a game owed its backbone has it started - a parse that fails again (the
@@ -2314,35 +2514,54 @@ export class QuestMachine {
   storyAgainRefusal(questName) {
     const name = String(questName ?? '').toUpperCase();
     if (!isMainStoryQuest(name)) return 'protected';
-    const live = (n) =>
-      [...this.quests.values()].some((q) => !q.questTombstoned && q.questName?.toUpperCase() === n) ||
-      this.questsToInvoke.some((q) => q.questName?.toUpperCase() === n);
-    if (live(name)) return 'running';
+    if (this.storyStepStands(name)) return 'running';
+    if (rivalStanding(this, name)) return 'rival'; // the rival step runs: one of the two at a time (rivalSteps.js)
     if (!this.storyEnded.has(name)) return 'gone';
+    return this.storyMovedPast(name);
+  }
+
+  /** Whether a copy of story step `name` (upper case) runs, ends in its grace, or waits to start. */
+  storyStepStands(name) {
+    const named = (quest) => quest.questName?.toUpperCase() === name;
+    return (
+      [...this.quests.values()].some((quest) => !quest.questTombstoned && named(quest)) ||
+      this.questsToInvoke.some(named)
+    );
+  }
+
+  /**
+   * Whether the story went on past step `questName`, by the scripts' own word: null when it did not; 'carried' when a
+   * step it needs began or a global it sets is set; 'needless' when it starts no step the story needs and sets no
+   * global; 'unparsed' when there is no script to read.
+   */
+  storyMovedPast(questName) {
+    const name = String(questName ?? '').toUpperCase();
     const shapes = new Map();
-    const shapeOf = (n) => {
-      if (!shapes.has(n)) {
-        const l = this.deps.getQuestSourceLines?.(n);
-        shapes.set(n, l ? storyShape(l) : null);
+    const shapeOf = (stepName) => {
+      if (!shapes.has(stepName)) {
+        const lines = this.deps.getQuestSourceLines?.(stepName);
+        shapes.set(stepName, lines ? storyShape(lines) : null);
       }
-      return shapes.get(n);
+      return shapes.get(stepName);
     };
     const own = shapeOf(name);
     if (!own) return 'unparsed';
-    const needs = (n, seen = new Set()) => {
-      const sh = shapeOf(n);
-      if (!sh || seen.has(n)) return false;
-      seen.add(n);
-      return sh.sets.length > 0 || sh.next.some((x) => needs(x, seen));
+    const needs = (stepName, seen = new Set()) => {
+      const shape = shapeOf(stepName);
+      if (!shape || seen.has(stepName)) return false;
+      seen.add(stepName);
+      return shape.sets.length > 0 || shape.next.some((nextName) => needs(nextName, seen));
     };
     if (!needs(name)) return 'needless';
-    const began = (n, seen = new Set()) => {
-      if (seen.has(n)) return false;
-      seen.add(n);
-      return this.storyStarted.has(n) || live(n) || (shapeOf(n)?.next ?? []).some((x) => needs(x) && began(x, seen));
+    const began = (stepName, seen = new Set()) => {
+      if (seen.has(stepName)) return false;
+      seen.add(stepName);
+      if (this.storyStarted.has(stepName) || this.storyStepStands(stepName)) return true;
+      return (shapeOf(stepName)?.next ?? []).some((nextName) => needs(nextName) && began(nextName, seen));
     };
-    const next = own.next.filter((n) => n !== name && needs(n));
-    if (next.length ? next.some((n) => began(n)) : own.sets.some((id) => this.globalVars.get(id))) return 'carried';
+    const next = own.next.filter((stepName) => stepName !== name && needs(stepName));
+    const setsAGlobal = own.sets.some((id) => this.globalVars.get(id));
+    if (next.length ? next.some((stepName) => began(stepName)) : setsAGlobal) return 'carried';
     if (own.replays.some((id) => this.globalVars.get(id))) return 'carried';
     if (name === 'S0000016' && this.globalVars.get(36)) return 'carried';
     return null;

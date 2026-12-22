@@ -37,7 +37,8 @@ import { tickApotheosisScreenFlash, getApotheosisFlashState } from '../../system
 import { bootsBlindingState } from '../../systems/esRelics/esRelics.js';
 import { playerBloodScreen, SCREEN_SPATTER_MIN } from '../bloodScreen.js';   // BLOOD2e: blood on the lens rides the same call
 import { bloodScreenOn } from '../../combat/blood/bloodSwitch.js';   // BLOOD2e: its row
-import { bloodAtlas, prewarmBloodAtlas, BLOOD_ATLAS_ARCHIVE, BLOOD_ATLAS_RECORD } from '../../combat/blood/bloodArt.js';   // BLOOD2e: the lens wears the marks' own atlas
+import { BLOOD_ATLAS_ARCHIVE, BLOOD_ATLAS_RECORD } from '../../combat/blood/bloodArt.js';   // BLOOD2e: the lens wears the marks' own atlas
+import { madeBloodAtlas, prewarmMadeBloodAtlas } from '../../combat/blood/bloodAtlasAhead.js';   // the atlas the front door's worker made, or made here
 import { hudFade } from '../fadeLayer.js';   // D4: FadeBehaviour's target IS the HUD's parent panel
 import { drawHudLarge, dockedLargeHudHeight, largeHudEnabled, LARGE_HUD_RECTS } from './hudLarge.js';   // U45: the classic bottom bar - an ALTERNATIVE HUD, see below; E5: and the docked bar's height, the crosshair's re-centre term
 import { cursorActive as freedCursor } from '../../player/pointerLock.js';   // BUFF-END: the freed mouse is the tooltip's gate too (DaggerfallHUD.cs:141-147)
@@ -681,10 +682,10 @@ export function drawHud(renderer, canvas, art, vitals, heading01, dt = 0,
   const blow = playerDamageFlash.takeBlow();
   // OW-HITCH: the lens's sheet grown ahead of the first blow, as the marks' is (bloodMarks.js asks it only with the marks
   // on - the lens has its own row): asked once its row is on, and idempotent (a sheet made or begun answers at once)
-  if (!_lensWarmed && bloodScreenOn()) { _lensWarmed = true; prewarmBloodAtlas(); }
-  if (blow && bloodScreenOn() && lastHealthLostPercent() >= SCREEN_SPATTER_MIN) playerBloodScreen.spatter(lastHealthLostPercent(), bloodAtlas());
+  if (!_lensWarmed && bloodScreenOn()) { _lensWarmed = true; prewarmMadeBloodAtlas(); }
+  if (blow && bloodScreenOn() && lastHealthLostPercent() >= SCREEN_SPATTER_MIN) playerBloodScreen.spatter(lastHealthLostPercent(), madeBloodAtlas());
   playerBloodScreen.tick(dt);
-  if (playerBloodScreen.count && renderer.uploadTexture) playerBloodScreen.draw(renderer, canvas, renderer.uploadTexture(BLOOD_ATLAS_ARCHIVE, BLOOD_ATLAS_RECORD, bloodAtlas(), { smooth: true }));
+  if (playerBloodScreen.count && renderer.uploadTexture) playerBloodScreen.draw(renderer, canvas, renderer.uploadTexture(BLOOD_ATLAS_ARCHIVE, BLOOD_ATLAS_RECORD, madeBloodAtlas(), { smooth: true }));
   drawParryIcons(renderer, canvas, { cursorActive: !hudDrawn || cursorActive, scale: hudScale(canvas.width, canvas.height) });
   // AUDIT 64 F34: the mid-screen label. What SetMidScreenText reads
   // off the live screen (:357-359) is fed every frame; the guard is

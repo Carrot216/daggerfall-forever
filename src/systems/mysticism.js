@@ -72,6 +72,7 @@ import { DISH_STAMINA_KIND } from './cookItems.js'; // AUDIT PROF-541 K6: the Or
 import { DWARVEN_DRAGON_ID } from '../characters/dwarvenDragonId.js'; // DWARVEN-DRAGON: a clockwork has no soul to trap
 import { computeEntityMods } from './entityMods.js';
 import { recordBestiarySoulTrap } from './bestiary/bestiaryStore.js';
+import { DEX_SOUL_BINDS } from './enemyExpansion/dexSouls.js'; // the classic soul each of Enemy Expansion's monsters binds as
 
 /** The ten, with the classic key DFU registers and which of the three
  *  cost axes each supports. `chance` and `duration` cost pairs are
@@ -457,6 +458,15 @@ export const SOUL_BOUND_MONSTER_ID_COUNT = 43;
  *  carrying no trap at all - and SoulBound's costs are NEGATIVE, so an
  *  empty-handed player could mint 8000 free enchantment points off a
  *  Daedra Lord he had never trapped. */
+/** The classic soul (0-42) a trapped soul `soul` binds as: itself under 43, the one an Enemy Expansion monster binds
+ *  as (dexSouls.js), else null. @param {number | null | undefined} soul @returns {number | null} */
+export function soulBindsAs(soul) {
+  if (!Number.isInteger(soul)) return null;
+  const s = /** @type {number} */ (soul);
+  if (s >= 0 && s < SOUL_BOUND_MONSTER_ID_COUNT) return s;
+  return Object.hasOwn(DEX_SOUL_BINDS, s) ? /** @type {Record<number, number>} */ (DEX_SOUL_BINDS)[s] : null;
+}
+
 export function enumerateFilledTraps(
   items,
   {
@@ -468,8 +478,10 @@ export function enumerateFilledTraps(
   for (const it of items ?? []) {
     const soul = it?.trappedSoulType ?? null;
     if (soul === null) continue;
-    if (isSoulTrap(it) && soul < SOUL_BOUND_MONSTER_ID_COUNT) found.add(soul);
-    else if (isAzurasStar(it)) found.add(soul); // :121-125, unbounded
+    const bound = soulBindsAs(soul);
+    if (isSoulTrap(it)) {
+      if (bound !== null) found.add(bound);
+    } else if (isAzurasStar(it)) found.add(bound ?? soul); // :121-125, unbounded
   }
   return found;
 }
@@ -502,15 +514,15 @@ export function removeFilledTrap(
 ) {
   if (!Array.isArray(items)) return null;
   if (!(monsterID >= 0) || monsterID >= SOUL_BOUND_MONSTER_ID_COUNT) return null;
-  for (const it of items) {
-    if (isSoulTrap(it) && it?.trappedSoulType === monsterID) {
-      items.splice(items.indexOf(it), 1);
-      return it;
-    }
+  const traps = items.filter((it) => isSoulTrap(it) && soulBindsAs(it?.trappedSoulType) === monsterID);
+  const trap = traps.find((it) => it.trappedSoulType !== monsterID) ?? traps[0];
+  if (trap) {
+    items.splice(items.indexOf(trap), 1);
+    return trap;
   }
   let emptied = null;
   for (const it of items) {
-    if (isAzurasStar(it) && it?.trappedSoulType === monsterID) {
+    if (isAzurasStar(it) && soulBindsAs(it?.trappedSoulType) === monsterID) {
       it.trappedSoulType = null;
       emptied ??= it;
     }

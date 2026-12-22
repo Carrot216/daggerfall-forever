@@ -202,6 +202,31 @@ export const FIRST_VISIT_COMPUTATIONS = Object.freeze({
       ...KEPT,
     ],
   },
+  locationRects: {
+    // a town's rect and outline and an isle template's basis, off the blocks as the door serves them (groundTiles'
+    // roots): the rect reader, the outline code it reaches, the isles' answer and the kept form
+    roots: [
+      ['src/formats/blocksFile.js', 'BlocksFile'],
+      ['src/formats/worldData/worldDataReplacement.js', 'getDFBlockReplacementData'],
+      ['src/formats/worldData/worldDataPack.js', 'openWorldDataPack'],
+      ['src/formats/worldData/worldDataPatch.js', 'rebuildWorldDataPatch'],
+      ['src/world/arena/arenaCity.js', 'installArena'],
+      ['src/world/immersiveTravelGates.js', 'installImmersiveTravelGates'],
+      ['src/scenes/modWorldData.js', 'loadModWorldData'],
+      ['src/world/terrain/terrainTiles.js', 'locationRectReader'],
+      ['src/world/terrain/terrainTiles.js', 'locationRectText'],
+      ['src/world/etherWatersBake.js', 'etherPlaceRects'],
+      ['src/world/terrain/locationRectsKept.js', 'packRect'],
+      ['src/world/terrain/locationRectsKept.js', 'unpackRect'],
+    ],
+    files: [['vendor', /\/WorldData(Patches)?\/[^/]+\.json$|\.pack\.json\.gz$/]],
+    skip: [
+      'src/world/terrain/groundTilesKept.js',
+      'src/world/terrain/locationRectsKept.js',
+      'src/world/portSitesKept.js',
+      ...KEPT,
+    ],
+  },
   landPieces: {
     roots: [['src/systems/travel/travelRoute.js', 'routeGround']],
     skip: ['src/systems/travel/landPiecesKept.js', ...KEPT],
@@ -240,8 +265,30 @@ export const FIRST_VISIT_COMPUTATIONS = Object.freeze({
       ['src/world/etherWatersBake.js', 'etherPlaceRects'],
       ['src/world/terrain/terrainTiles.js', 'locationRectReader'],
       ['src/scenes/townMeetsHost.js', 'meetsTown'],
+      ['src/scenes/modWorldData.js', 'loadModWorldData'],
     ],
     skip: ['src/world/deepWater/deepWatersRectsCache.js', 'src/world/terrain/groundTilesKept.js', ...KEPT],
+  },
+  snowpack: {
+    // a lattice point's packs at a step: the lattice and the weather, air and clocks it reads; the kept form, the rule
+    // a kept point is used by, and the stamp of the map the births read
+    roots: [
+      ['src/systems/weather/snowpack.js', 'SnowpackLattice'],
+      ['src/systems/weather/snowpackKept.js', 'packPoint'],
+      ['src/systems/weather/snowpackKept.js', 'restorePoint'],
+      ['src/systems/weather/snowpackKept.js', 'regionStamp'],
+      ['src/systems/weather/snowpackKept.js', 'regionHalfPixels'],
+    ],
+    skip: ['src/systems/weather/snowpackKept.js', ...KEPT],
+  },
+  arenaSeal: {
+    // the colosseum's sealed mesh from the mesh as built: the seal, whole and a breath at a time, and the kept form
+    roots: [
+      ['src/world/arena/arenaModel.js', 'sealArenaSeams'],
+      ['src/world/arena/arenaModel.js', 'sealArenaSeamsSliced'],
+      ['src/world/arena/arenaSealKept.js', 'sealedRecord'],
+    ],
+    skip: ['src/world/arena/arenaSealKept.js', ...KEPT],
   },
 });
 

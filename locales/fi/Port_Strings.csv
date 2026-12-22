@@ -12938,3 +12938,5 @@ rvn.page.off,Kostonhenget on poistettu käytöstä asetuksissa.
 menu.mods.depError,Riippuvuusvirhe
 menu.mods.requires,Vaatii
 menu.mods.sharedAssets,Jaetut resurssit
+travelView.bandAvoided,Vältit vaeltavan vihollisjoukon.
+travelView.ok,OK

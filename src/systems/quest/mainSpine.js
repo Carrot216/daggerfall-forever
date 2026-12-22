@@ -42,6 +42,8 @@
 // The story's own record (storyStarted) is the guard for a save from before the record: a backbone that ended ended
 // the main quest, and a main quest ends only past the courts' first quests.
 
+import { isStartQuestName } from '../starts/starts.js';
+
 /** The backbone, and the quest that starts it. */
 export const SPINE = 'S0000999';
 export const SPINE_OPENER = '_BRISIEN';
@@ -75,12 +77,16 @@ export function spineRecord(saved, names) {
 
 /**
  * Whether this machine's game is owed its backbone: its opener begun (on the table, it has run its start), no backbone
- * begun (one on the table, running or ended, began: the record has it) or scheduled, and no story step begun.
+ * begun (one on the table, running or ended, began: the record has it) or scheduled, and no story step begun. A start
+ * quest on the table owes nothing: its commission starts the opener, and the opener starts the backbone.
  * @param {{ quests: Map<any, any>, questsToInvoke: any[], storyStarted: Set<string>, spine: { opened: boolean, ran: boolean } }} m
  */
 export function spineOwed(m) {
   if (m.spine.ran || m.storyStarted.size > 0) return false;
   if (m.questsToInvoke.some((q) => named(q, SPINE))) return false;
   for (const q of m.quests.values()) if (named(q, SPINE_OPENER)) return openerStartedSpine(q);
+  // The curse starts beside a start quest, not beside the opener, so while a start stands it is no trace of the opener:
+  // read as one, the first load would start a backbone and the opener a second.
+  for (const q of m.quests.values()) if (isStartQuestName(q?.questName)) return false;
   return m.spine.opened;
 }

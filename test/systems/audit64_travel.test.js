@@ -216,7 +216,7 @@ test('AUDIT 64 F20: the arrival clamp\'s SECOND arm is the CAREER flag', () => {
 
   // The PRODUCER, at the one caller of arrivalClampMinutes: DFU's
   // disjunction, the same one the per-round burn spelled until VAMP-DAY
-  // took its racial arm (passiveSpecials.js:"sinks?.hurt?.(SUN_DAMAGE_AMOUNT)" reads the career alone;
+  // took its racial arm (passiveSpecials.js:"(burnInSun ?? sinks?.hurt)?.(SUN_DAMAGE_AMOUNT)" reads the career alone;
   // the travel rules still read both). VAMP-HOOD (2026-09-29): the racial
   // arm is the flag under a bare head - vampirism.js racialSunAverse -
   // and HOOD-CAREER (2026-10-07, PIN MOVED) the career's beside it too:

@@ -114,7 +114,10 @@ export const careerDarknessMagery = (career) => (bitfield(career) >> 8) & 3;
  * read the player's own override - DFU's enemy entities never carry
  * either (ConstantEffect's race arm is explicitly IsPlayerEntity).
  */
-export function passiveSpecialsMagicRound(entity, { nowMinutes = 0, clockMinutes = nowMinutes, sinks = null } = {}) {
+export function passiveSpecialsMagicRound(
+  entity,
+  { nowMinutes = 0, clockMinutes = nowMinutes, sinks = null, burnInSun = null } = {},
+) {
   if (!entity?.isPlayer) return;
   // DISC10-D V1: TWO CLOCKS, AS DFU HAS THEM. `nowMinutes` is the ROUND,
   // the MagicRoundsSinceStartup stand-in the `% N` gates count;
@@ -162,7 +165,7 @@ export function passiveSpecialsMagicRound(entity, { nowMinutes = 0, clockMinutes
   // for the travel rules, and a save's old curse burns no more.
   // HOOD-CAREER: never under a raised hood (careerSunAverse).
   if (nowMinutes % SUN_DAMAGE_PER_ROUNDS === 0 && careerSunAverse(entity) && playerInSunlight(clockMinutes)) {
-    sinks?.hurt?.(SUN_DAMAGE_AMOUNT);
+    (burnInSun ?? sinks?.hurt)?.(SUN_DAMAGE_AMOUNT);
   }
 
   // DamageFromHolyPlaces (:123-137): the same shape over the temple

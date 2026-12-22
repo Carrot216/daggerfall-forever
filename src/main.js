@@ -188,6 +188,9 @@ async function boot() {
     // unhandled would be a console error for a failure the real import
     // at Play reports properly through the same law.
     import('./scenes/world.js').catch(() => {});
+    // The world's first files are read while the intro plays, from where the boot will read them, so Play finds them
+    // in memory. It asks for no folder and wipes no set, and a failure leaves the boot's own read (dataSource.js).
+    import('./scenes/worldFilesHost.js').then((files) => files.warmWorldFiles()).catch(() => {});
     // MAC-N3: the menu DECIDES these keys, so it must not read a stale
     // set off the URL a previous session published - the Mods pane
     // would show the online lock, and uiSkin the online skin, for a

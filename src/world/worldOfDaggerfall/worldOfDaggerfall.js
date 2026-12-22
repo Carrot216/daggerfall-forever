@@ -69,9 +69,6 @@ const PACK_URLS = IN_BROWSER
       import: 'default',
     })
   : {};
-const PREFAB_TEXT = IN_BROWSER
-  ? import.meta.glob('../../../vendor/world-of-daggerfall/LocationPrefab/*.txt', { query: '?raw', import: 'default' })
-  : {};
 
 const baseName = (p) => p.split('/').pop();
 
@@ -156,13 +153,15 @@ export const browserWodSources = Object.freeze({
     }
   },
   prefabs: async () => {
-    const out = new Map();
-    await Promise.all(
-      Object.entries(PREFAB_TEXT).map(async ([p, load]) => {
-        out.set(baseName(p).replace(/\.txt$/, ''), await load().catch(() => null));
-      }),
-    );
-    return out;
+    try {
+      const { WOD_PREFAB_TEXTS } = await import('./wodPrefabTexts.js');
+      return new Map(
+        Object.entries(WOD_PREFAB_TEXTS).map(([path, text]) => [baseName(path).replace(/\.txt$/, ''), text]),
+      );
+    } catch (e) {
+      console.warn(`[wod] the prefabs did not load: ${e?.message ?? e}`);
+      return new Map();
+    }
   },
 });
 

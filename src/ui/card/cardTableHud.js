@@ -18,6 +18,7 @@ import { noteFirstUse } from '../../systems/tutorials.js'; // TUT1: the first to
 import { cardPanelChromeCss, dressCardPanel, foldWords } from './cardPanelKit.js'; // CARDS-PLUS: the kit and the face, both panels' one home
 import { PIXELIFY_FIVE_FACE } from '../pixelifyFive.js'; // FIX-D: the face's five, carried by every sheet that sets it
 import { playGambitWord } from '../gambitTableWords.js'; // KG3: the third game's press, in the player's language
+import { swallowPresses } from '../ownPresses.js';
 
 /** A card as the panel shows it (CARDS-BAY): its own painted face (`card`), the words a page without a canvas writes
  *  - `{text: 'K Daggerfall'}` in the crown's colour - and what the hover says; or a face-down card. */
@@ -401,13 +402,6 @@ body .dfcards .seat.won{border-color:#f3cf86 #7a5424 #5c3f1a #c08a3e;background-
 /** CARDS-PANEL: the action buttons drawn heavier - the press that moves the game on - and the one that leaves, lighter. */
 const PRIMARY_ACTS = new Set(['deal', 'check', 'call']);
 const QUIET_ACTS = new Set(['stand']);
-
-/** A press on the panel is the panel's - never a swing or a look (decorPanel.js's own law). */
-const swallowPresses = (node) => {
-  const swallow = (e) => e.stopPropagation();
-  for (const t of ['pointerdown', 'mousedown', 'click', 'touchstart', 'wheel', 'contextmenu'])
-    node.addEventListener(t, swallow);
-};
 
 /**
  * The panel in the page. `onPress(id, value)` - 'deal' with the buy-in, 'fold', 'check', 'call', 'raise' with its total,

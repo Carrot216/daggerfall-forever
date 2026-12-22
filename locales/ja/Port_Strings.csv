@@ -12938,3 +12938,5 @@ rvn.page.off,レヴェナントは設定でオフになっています。
 menu.mods.depError,依存関係エラー
 menu.mods.requires,必須
 menu.mods.sharedAssets,共有アセット
+travelView.bandAvoided,放浪する敵の一団を回避した。
+travelView.ok,OK

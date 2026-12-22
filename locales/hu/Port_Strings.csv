@@ -12938,3 +12938,5 @@ rvn.page.off,A kísértetek ki vannak kapcsolva a beállításokban.
 menu.mods.depError,Függőségi hiba
 menu.mods.requires,Szükséges
 menu.mods.sharedAssets,Megosztott erőforrások
+travelView.bandAvoided,Elkerültél egy vándorló ellenséges csapatot.
+travelView.ok,OK

@@ -12938,3 +12938,5 @@ rvn.page.off,Revenant dimatikan di pengaturan.
 menu.mods.depError,Kesalahan dependensi
 menu.mods.requires,Membutuhkan
 menu.mods.sharedAssets,Aset Bersama
+travelView.bandAvoided,Anda berhasil menghindari sekelompok musuh yang berkelana.
+travelView.ok,OK

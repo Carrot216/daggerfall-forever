@@ -20,6 +20,7 @@ import {
 } from '../formats/worldData/worldDataReplacement.js';
 import { rebuildWorldDataPatch, canonicalSha256 } from '../formats/worldData/worldDataPatch.js';
 import { openWorldDataPack, packFileSha256, readPackText } from '../formats/worldData/worldDataPack.js';
+import { townFilesWarm } from '../formats/worldData/townFilesWarm.js'; // the packs and their towns, read and made at the front door
 import { modSetting, latchModLoaded, modLatchedOn } from '../systems/modSettings.js';
 import { configureLayoutPins, vendorsPinnedIn } from '../systems/layoutPins.js'; // WD3: the layout a save's towns were made in
 import { installTownStandIns } from '../world/townStandIns.js'; // WD3: the peer mods' pieces the town packs place, the port's own
@@ -34,6 +35,7 @@ import { installImmersiveTravelGates } from '../world/immersiveTravelGates.js'; 
 import { IMMERSIVE_TRAVEL_VENDOR, immersiveTravelLoaded } from '../systems/immersiveTravel.js'; // AUDIT IT1 G3: the mod loaded for the game
 import { prefetchGroundTiles } from '../world/terrain/groundTilesKept.js'; // FIRST-VISIT
 import { prefetchPortSites } from '../world/portSitesKept.js'; // FIRST-VISIT
+import { prefetchLocationRects } from '../world/terrain/locationRectsKept.js'; // FIRST-VISIT
 
 // The glob sits INSIDE the loader (Vite rewrites it wherever it stands),
 // so a node test that imports a host reaching this module does not trip
@@ -49,6 +51,14 @@ const globPacks = () =>
   import.meta.glob('../../vendor/*/WorldDataPack/*.pack.json.gz', { eager: true, query: '?url', import: 'default' });
 const vendorOf = (path) => /vendor\/([^/]+)\/WorldData(?:Patches|Pack)?\//.exec(path)?.[1] ?? '';
 const baseName = (path) => path.split('/').pop();
+
+/** The town packs the build carries: each mod, the URL its loader fetches, and that URL made absolute for a worker. */
+export const townPackSources = () =>
+  Object.entries(globPacks()).map(([path, url]) => ({
+    vendor: vendorOf(path),
+    url,
+    href: new URL(url, globalThis.location?.href).href,
+  }));
 
 /**
  * WD3: THE LOAD ORDER OF THE PACKED MODS - DFU's ModManager priority, higher loaded later and answering first
@@ -192,6 +202,7 @@ export async function loadModWorldData() {
     const tFirstVisit = performance.now();
     await Promise.all([
       prefetchGroundTiles({ blocksBytes: boundWorldDataBlocks()?.bytes ?? null, serving: worldDataBlocksServing() }),
+      prefetchLocationRects({ blocksBytes: boundWorldDataBlocks()?.bytes ?? null, serving: worldDataBlocksServing() }),
       prefetchPortSites(),
     ]);
     const firstVisitMs = Math.round(performance.now() - tFirstVisit);
@@ -251,7 +262,8 @@ async function loadPackFrom(vendor, url, isOn) {
   try {
     const prefetched = _prefetchedPackJson.get(vendor);
     if (prefetched) _prefetchedPackJson.delete(vendor);
-    let parsed = prefetched ? await prefetched : null;
+    const warm = townFilesWarm()?.takePack(url) ?? null;
+    let parsed = warm?.pack ?? (prefetched ? await prefetched : null);
     if (!parsed) {
       const res = await fetch(
         url,
@@ -261,7 +273,11 @@ async function loadPackFrom(vendor, url, isOn) {
       const text = await readPackText(new Uint8Array(await res.arrayBuffer()));
       parsed = JSON.parse(text);
     }
-    const pack = openWorldDataPack(parsed, { blocks, onRebuilt: spotCheck(vendor) });
+    const pack = openWorldDataPack(parsed, {
+      blocks,
+      onRebuilt: spotCheck(vendor),
+      ...(warm ? { take: warm.takeFile } : {}),
+    });
     _packs.set(vendor, pack);
     quietLocationOverrides(true); // a pack's 7,000 towns are counted once here, not logged one by one as they are read
     const n = registerWorldDataPack(pack, isOn, { priority: WORLD_DATA_PRIORITY[vendor] ?? 0 });

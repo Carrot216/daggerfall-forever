@@ -128,3 +128,35 @@ export function sampleKeyGroup(group, dim, time) {
   for (let axis = 0; axis < dim; axis++) out[axis] = comp(axis);
   return out;
 }
+
+/**
+ * The longest value the group can give at any time: a length no sample passes. A curved segment is a cubic, which stays
+ * inside its control points - each key's value, and that value a third of a tangent on - so they are measured and no
+ * time is sampled.
+ * @param {{ type: number, keys: any[] }|null|undefined} group
+ * @param {number} dim a key's components, as sampleKeyGroup takes them
+ * @returns {number} 0 for no keys
+ */
+export function longestSample(group, dim) {
+  const keys = group?.keys ?? [];
+  const type = group?.type;
+  let longest = 0;
+  for (let i = 0; i < keys.length; i++) {
+    let value = 0;
+    let inControl = 0;
+    let outControl = 0;
+    for (let axis = 0; axis < dim; axis++) {
+      const component = (/** @type {any} */ vector) => (dim === 1 ? vector : vector[axis]);
+      const own = component(keys[i].value);
+      let inTangent = 0;
+      let outTangent = 0;
+      if (type === KEY_TYPE.quadratic) [inTangent, outTangent] = [component(keys[i].inTan), component(keys[i].outTan)];
+      else if (type === KEY_TYPE.tbc) [inTangent, outTangent] = tcbTangents(keys, i, dim, axis);
+      value += own ** 2;
+      inControl += (own - inTangent / 3) ** 2;
+      outControl += (own + outTangent / 3) ** 2;
+    }
+    longest = Math.max(longest, Math.sqrt(Math.max(value, inControl, outControl)));
+  }
+  return longest;
+}
