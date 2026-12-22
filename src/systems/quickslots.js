@@ -1078,7 +1078,7 @@ export function quickslotSaveData() {
 function restoreBarEntry(e) {
   if (!e || typeof e !== 'object' || typeof e.name !== 'string') return null;
   if (e.type === 'spell' && Number.isFinite(e.index))
-    return { type: 'spell', index: e.index, name: e.name, ...iconOf(e) }; // UI2: and its icon
+    return { type: 'spell', index: e.index, name: e.name, ...iconOf(e), ...mwIconOf(e) }; // UI2: and its icon
   if (e.type === 'item' && typeof e.key === 'string' && HOTBAR_KINDS.includes(e.kind)) {
     if (OLD_BOOK_KEY.test(e.key)) _oldBookKeys = true;
     return { type: 'item', kind: e.kind, key: e.key, name: e.name };
@@ -1394,7 +1394,7 @@ export function clearHotbar() {
   if (frozen()) return;
   hotbar.fill(null);
   hotbarRev++;
-  _oldBookKeys = false;
+  if (hotbarPages.every((p) => p.every((e) => !e))) _oldBookKeys = false;
 }
 
 /** Two slots trade places (within one bar or across bars). Cross-bar moves enforce per-bar uniqueness. */
@@ -1432,8 +1432,9 @@ export function hotbarSlotLocationOf(thing, { spell = false, maxBars = HOTBAR_MA
     return slot >= 0 ? { page: 0, slot } : null;
   }
   const cap = Math.max(1, Math.min(HOTBAR_MAX_BARS, Math.floor(maxBars) || 1));
-  const order = [activeBarIndex];
-  for (let p = 0; p < cap; p++) if (p !== activeBarIndex) order.push(p);
+  const active = Math.min(activeBarIndex, cap - 1);
+  const order = [active];
+  for (let p = 0; p < cap; p++) if (p !== active) order.push(p);
   for (const p of order) {
     const slot = hotbarPages[p].findIndex((e) => sameEntry(e, probe));
     if (slot >= 0) return { page: p, slot };

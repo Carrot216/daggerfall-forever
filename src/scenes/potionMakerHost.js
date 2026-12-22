@@ -217,10 +217,12 @@ export function potionMakerHooks({ player, surface = () => {}, icons, onClose, d
         return { ok: true, text: '' };
       }
       if (res.kind !== 'mixed') return { ok: false, failed: true };
+      let lastBottle = null;
       for (let i = 0; i < res.count; i++) {
-        addItem(player.items, mintAlchemyBottle(res));
+        lastBottle = mintAlchemyBottle(res);
+        addItem(player.items, lastBottle);
       }
-      const mappedWritPotion = skyrimPotionWritId(res.alch);
+      const mappedWritPotion = skyrimPotionWritId(lastBottle?.alch);
       if (mappedWritPotion) recordOfflineBrewCount(mappedWritPotion, res.count);
       awardAlchemyProgression(player, {
         action: 'brew',

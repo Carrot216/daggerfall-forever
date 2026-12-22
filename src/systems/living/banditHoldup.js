@@ -22,6 +22,7 @@ import {
   changeReputation,
 } from '../faction/factionRep.js';
 import { getFactionStanding, getSocialRep } from './reputationConsequences.js';
+import { changeLegalRep } from '../court.js';
 import {
   PRESENCE,
   LIVING_ENCOUNTER_SCALE,
@@ -134,7 +135,8 @@ function syncPlayerRegionRep(playerEntity, regionIndex, delta) {
   if (!playerEntity.legalRep || typeof playerEntity.legalRep !== 'object') {
     playerEntity.legalRep = {};
   }
-  playerEntity.legalRep[regionIndex] = next;
+  if (playerEntity.legalRep[regionIndex] == null) playerEntity.legalRep[regionIndex] = cur;
+  changeLegalRep(playerEntity, regionIndex, next - cur);
   if (!playerEntity.regionalReputations || typeof playerEntity.regionalReputations !== 'object') {
     playerEntity.regionalReputations = {};
   }

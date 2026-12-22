@@ -686,7 +686,7 @@ export function mountNoticeBoard(host, deps) {
       render();
       return;
     } // AUDIT 31 U12: Escape closes an open form first
-    if (tab === 'work' || tab === 'market' || tab === 'seat' || tab === 'vendors' || view === 'board') exit();
+    if (tab === 'work' || tab === 'market' || tab === 'seat' || tab === 'vendors' || tab === 'suppliers' || tab === 'chapters' || view === 'board') exit();
     else {
       view = 'board';
       reading = null;
@@ -846,7 +846,7 @@ export function mountNoticeBoard(host, deps) {
     line.setAttribute('aria-live', 'polite');
     title.append(line);
     const acts = el('div', 'notice-headacts');
-    if (tab === 'work' || tab === 'market' || tab === 'seat' || tab === 'vendors') {
+    if (tab === 'work' || tab === 'market' || tab === 'seat' || tab === 'vendors' || tab === 'suppliers' || tab === 'chapters') {
       // HOME-VENDOR
       acts.append(button('notice-close', 'Close', exit));
       head.append(title, acts);
@@ -1448,6 +1448,8 @@ export function mountNoticeBoard(host, deps) {
       if (
         r?.error === 'writ-taken' ||
         r?.error === 'writ-expired' ||
+        r?.error === 'writ-gone' ||
+        r?.error === 'craft-writ-gone' ||
         r?.error === 'no-writ' ||
         r?.error === 'chapters-closed'
       )

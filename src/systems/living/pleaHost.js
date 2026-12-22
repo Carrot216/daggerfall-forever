@@ -13,6 +13,7 @@ import { getRegionState, CRISIS_TYPE } from './regionState.js';
 import { getLivingDirectorState } from './livingDirector.js';
 import { SKILLS } from '../skills.js';
 import { resolveLivingRoll } from './livingRolls.js';
+import { changeLegalRep } from '../court.js';
 
 export const PLEA_TYPE = Object.freeze({
   PLAGUE_CURE: 'PLAGUE_CURE',         // Asking for a cure or remedy in plague outbreak
@@ -207,7 +208,8 @@ export function resolvePleaResponse({
       if (!playerEntity.legalRep || typeof playerEntity.legalRep !== 'object') {
         playerEntity.legalRep = {};
       }
-      playerEntity.legalRep[regionIndex] = nextRep;
+      if (playerEntity.legalRep[regionIndex] == null) playerEntity.legalRep[regionIndex] = currentRep;
+      changeLegalRep(playerEntity, regionIndex, nextRep - currentRep);
       if (!playerEntity.regionalReputations || typeof playerEntity.regionalReputations !== 'object') {
         playerEntity.regionalReputations = {};
       }
@@ -308,7 +310,8 @@ export function resolvePleaResponse({
     if (!playerEntity.legalRep || typeof playerEntity.legalRep !== 'object') {
       playerEntity.legalRep = {};
     }
-    playerEntity.legalRep[regionIndex] = nextRep;
+    if (playerEntity.legalRep[regionIndex] == null) playerEntity.legalRep[regionIndex] = currentRep;
+    changeLegalRep(playerEntity, regionIndex, nextRep - currentRep);
     if (!playerEntity.regionalReputations || typeof playerEntity.regionalReputations !== 'object') {
       playerEntity.regionalReputations = {};
     }

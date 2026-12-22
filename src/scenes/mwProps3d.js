@@ -144,6 +144,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) 
     entry.error = reason || 'failed';
     cache.version++;
   };
+  let mesh = null;
   try {
     // Mod API v2.3: static mod .nif prop (works with or without Morrowind Data Files)
     if (spec?.isMod && spec.source) {
@@ -154,7 +155,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) 
         return;
       }
       const packed = packFpArm(pieces);
-      const mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
+      mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
       if (!mesh) {
         fail('createCharacterMesh returned null');
         return;
@@ -269,7 +270,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) 
     if (cache.gen !== genAtStart || morrowindDataGeneration() !== genAtStart) return;
     const textures = collectArmTextures(pieces, archives, genAtStart);
     const packed = packFpArm(pieces);
-    const mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
+    mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
     if (!mesh) {
       fail('createCharacterMesh returned null');
       return;
@@ -293,6 +294,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) 
     entry.error = null;
     cache.version++;
   } catch (err) {
+    if (mesh) releaseTemplateGpu(renderer, { mesh });
     fail(String(err?.message || err));
   }
 }

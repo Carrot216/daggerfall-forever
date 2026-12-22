@@ -271,6 +271,7 @@ let orbitBasePitch = 0;
 let toggleDown = false;
 let toggleHoldS = 0;
 let toggleUsedOrbit = false;
+let toggleSwitchedOnPress = false;
 
 const wrapPi = (a) => {
   let x = (a + Math.PI) % (Math.PI * 2);
@@ -290,6 +291,7 @@ export function mwViewResetOrbit() {
   toggleDown = false;
   toggleHoldS = 0;
   toggleUsedOrbit = false;
+  toggleSwitchedOnPress = false;
   syncOrbitFlag();
 }
 
@@ -304,6 +306,7 @@ export function mwViewStepOrbitInput({ toggleHeld = false, orbitKeyHeld = false,
     toggleDown = false;
     toggleHoldS = 0;
     toggleUsedOrbit = false;
+    toggleSwitchedOnPress = false;
     syncOrbitFlag();
     return false;
   }
@@ -315,19 +318,22 @@ export function mwViewStepOrbitInput({ toggleHeld = false, orbitKeyHeld = false,
       toggleHoldS = 0;
       if (!canOrbit) {
         mwViewTogglePerspective();
-        toggleUsedOrbit = true;
+        toggleSwitchedOnPress = true;
+        toggleUsedOrbit = false;
       } else {
+        toggleSwitchedOnPress = false;
         toggleUsedOrbit = false;
       }
     } else {
       toggleHoldS += stepDt;
-      if (canOrbit && toggleHoldS >= ORBIT_HOLD_S) toggleUsedOrbit = true;
+      if (canOrbit && !toggleSwitchedOnPress && toggleHoldS >= ORBIT_HOLD_S) toggleUsedOrbit = true;
     }
   } else if (toggleDown) {
-    const shouldToggle = !toggleUsedOrbit;
+    const shouldToggle = !toggleUsedOrbit && !toggleSwitchedOnPress;
     toggleDown = false;
     toggleHoldS = 0;
     toggleUsedOrbit = false;
+    toggleSwitchedOnPress = false;
     if (shouldToggle) mwViewTogglePerspective();
   }
   orbitHeld = canOrbit && (!!orbitKeyHeld || (toggleDown && toggleUsedOrbit));

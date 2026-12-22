@@ -21,6 +21,7 @@ import {
 } from '../faction/factionRep.js';
 import { MAGES_GUILD_FACTION_ID, FIGHTERS_GUILD_FACTION_ID } from './reputationConsequences.js';
 import { ORSINIUM_REGION_INDEX } from './crisisRegistry.js';
+import { changeLegalRep } from '../court.js';
 
 /**
  * @typedef {{ kind: 'legal', scope: 'local' | 'enemy' | 'orsinium', scale?: number }} LegalTargetSpec
@@ -271,7 +272,8 @@ export function adjustRegionalLegalRep(player, regIdx, delta) {
   if (!player.legalRep || typeof player.legalRep !== 'object') {
     player.legalRep = {};
   }
-  player.legalRep[regIdx] = next;
+  if (player.legalRep[regIdx] == null) player.legalRep[regIdx] = current;
+  changeLegalRep(player, regIdx, next - current);
   if (!player.regionalReputations || typeof player.regionalReputations !== 'object') {
     player.regionalReputations = {};
   }

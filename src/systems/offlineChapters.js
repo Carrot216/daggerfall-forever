@@ -979,6 +979,7 @@ export function sponsorOfflineChapterPatron(faction, region, worldMinutes = 0, p
   ensureRegionChapterRecords(region, worldMinutes, null);
   const c = _state.chapters[`${faction}|${region}`];
   if (!c || c.shut) return { ok: false, error: 'patron-refused' };
+  if (c.patron) return { ok: false, error: 'patron-already' };
   if (!free) {
     if (!playerEntity || totalGoldAmount(playerEntity) < OFFLINE_PATRON_COST_GOLD) {
       return { ok: false, error: 'not-enough-gold' };
@@ -1354,7 +1355,6 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
     return { ok: false, duplicate: true, firstToday: false, credited: [], summaryLine: '' };
   }
   const firstToday = list.length === 0;
-  list.push(idStr);
 
   advanceOfflineChaptersTo(worldMinutes, { maps, playerEntity });
   ensureRegionChapterRecords(region, worldMinutes, maps);
@@ -1364,8 +1364,9 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
   );
   if (!regionalChapters.length) {
     saveToStorage();
-    return { ok: true, duplicate: false, firstToday, credited: [], summaryLine: '' };
+    return { ok: true, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
   }
+  list.push(idStr);
 
   const asking = regionalChapters.filter((f) => offlineChapterDutyKinds(f).includes(normKind));
   const sharedBase = meritOfReceipt(asking.length || 1);
@@ -1567,6 +1568,8 @@ const COMMISSION_RECIPE_POOL = Object.freeze(
       typeof r.name === 'string' &&
       typeof r.profession === 'string' &&
       r.kind !== 'kit' &&
+      r.kind !== 'arrows' &&
+      r.kind !== 'furniture' &&
       r.templateIndex !== 690 &&
       !r.later &&
       !r.spec &&
@@ -1690,13 +1693,13 @@ export function findCommissionPackPieces(comm, playerEntity) {
   if (!comm?.recipeId) return [];
   const r = recipeById(comm.recipeId);
   return items.filter((it) => {
-    if (!it || it.equipSlot != null || it.isQuestItem || isLocked(it)) return false;
+    if (!it || it.equipSlot != null || it.questItem || it.isQuestItem || isLocked(it) || it.boundConjured || (it.timeForItemToDisappear > 0)) return false;
     if (it.recipe === comm.recipeId) return true;
     // Offline single-player design: accept any matching item regardless of provenance/origin.
     if (r && Number.isInteger(r.templateIndex) && it.templateIndex === r.templateIndex) {
-      if (r.metal != null) {
-        const mat = Number.isInteger(it.nativeMaterialValue) ? (it.nativeMaterialValue & 0xff) : it.material;
-        return mat === r.metal;
+      if (r.metal != null && Number.isInteger(r.material)) {
+        const mat = Number.isInteger(it.nativeMaterialValue) ? it.nativeMaterialValue : it.material;
+        return mat === r.material;
       }
       return true;
     }

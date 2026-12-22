@@ -404,7 +404,7 @@ test('Playtest Round 1: Any-origin goods, SMITH_STOCK, tracks Map parity, and fi
   const target = comm.commissions[0];
   const rec = recipeById(target.recipeId);
   assert.ok(rec, `Expected recipe for ${target.recipeId}`);
-  player.items.push({ templateIndex: rec.templateIndex, nativeMaterialValue: rec.metal ?? 0, currentCondition: 100 });
+  player.items.push({ templateIndex: rec.templateIndex, nativeMaterialValue: Number.isInteger(rec.material) ? rec.material : 0, currentCondition: 100 });
   assert.equal(findCommissionPackPieces(target, player).length, 1);
 });
 

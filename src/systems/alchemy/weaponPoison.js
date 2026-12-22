@@ -79,8 +79,10 @@ export function equippedPoisonableWeapons(entity) {
  * @param {{ explicitTarget?: any }} [opts]
  */
 export function pickPoisonTargetWeapon(entity, { explicitTarget = null } = {}) {
-  if (explicitTarget && isPoisonableWeapon(explicitTarget)) return explicitTarget;
   const list = equippedPoisonableWeapons(entity);
+  if (explicitTarget && isPoisonableWeapon(explicitTarget) && list.some((entry) => entry.item === explicitTarget)) {
+    return explicitTarget;
+  }
   if (list.length === 0) return null;
   if (list.length === 1) return list[0].item;
 

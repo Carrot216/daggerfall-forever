@@ -82,7 +82,7 @@ import { isQuickConsumable, canSwapTo, quickslotOf, assignQuickslot, clearQuicks
 // owns, and the click path beside it. The bar is up under this window
 // only while the player has chosen it over the diamond.
 import { setHotbarDropMode, hotbarSlotNode, hotbarTakesItem, hotbarDropItem, hotbarMode, toggleHotbarItem, hotbarKeyOf, setHotbarDragging,
-  hotbarShownSlotOf, setHotbarPick, hotbarTargetOfNode } from './enhancedHotbar.js';   // DIAMOND-HB: the slot among the ones shown; point and press
+  hotbarShownLocationOf, setHotbarPick, hotbarTargetOfNode } from './enhancedHotbar.js';   // DIAMOND-HB: the slot among the ones shown; point and press
 import { registerQuickAct } from '../plus/plusPad.js';   // PADPLUS5: the pad's X on a row
 import { EQUIP_SLOTS } from '../../characters/paperdoll/paperdoll.js';
 import { dfWornEquipment } from '../../formats/morrowind/mwItemMap.js';   // PX25
@@ -2981,8 +2981,11 @@ function itemRow(item, from = 'local') {
   if (from === 'local') {
     if (hotbarMode()) {
       // HB1: the row on the hotbar says which key, the diamond's chip's law
-      const at = hotbarShownSlotOf(item);   // DIAMOND-HB: a kind on a slot the diamond does not show is on no key
-      if (at >= 0) row.append(el('span', 'qs-mark', hotbarKeyOf(at) ?? String(at + 1)));
+      const loc = hotbarShownLocationOf(item);   // DIAMOND-HB: a kind on a slot the diamond does not show is on no key
+      if (loc) {
+        const keyLbl = hotbarKeyOf(loc.slot) ?? String(loc.slot + 1);
+        row.append(el('span', 'qs-mark', loc.active ? keyLbl : `B${loc.page + 1}·${keyLbl}`));
+      }
     } else {
       const slot = quickslotOf(item);
       if (slot) row.append(el('span', 'qs-mark', slot === 'swap' ? 'SWAP' : (slot === 'c1' ? '1' : '2')));
@@ -3559,8 +3562,9 @@ function quickslotActs(item) {
   // The drag is the main path; this is the click beside it.
   if (hotbarMode()) {
     if (!hotbarTakesItem(item)) return [];
-    const at = hotbarShownSlotOf(item);   // DIAMOND-HB
-    const b = el('button', `act qs-act${at >= 0 ? ' on' : ''}`, at >= 0 ? `Off hotbar ${at + 1}` : 'Add to hotbar');
+    const loc = hotbarShownLocationOf(item);   // DIAMOND-HB
+    const tag = loc ? (loc.active ? `${loc.slot + 1}` : `B${loc.page + 1}·${loc.slot + 1}`) : '';
+    const b = el('button', `act qs-act${loc ? ' on' : ''}`, loc ? `Off hotbar ${tag}` : 'Add to hotbar');
     b.onclick = () => { notice = toggleHotbarItem(item); refresh(); render(); };
     return [b];
   }

@@ -374,9 +374,11 @@ export function stepTacticalConsume(
     _active = null;
     if (act.collection && !act.collection.includes(act.item)) return;
     const res = act.commit?.();
-    _flashColor = act.cls.color;
-    _flashAlpha = 0.22;
-    playCue(act.audio ?? _host.audio, act.cls.kind, 'finish');
+    if (!res?.refused) {
+      _flashColor = act.cls.color;
+      _flashAlpha = 0.22;
+      playCue(act.audio ?? _host.audio, act.cls.kind, 'finish');
+    }
     const sayFn = act.say ?? _host.say;
     if (res?.text) {
       sayFn?.(res.text);
