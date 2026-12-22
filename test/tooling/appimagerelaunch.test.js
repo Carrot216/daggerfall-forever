@@ -16,7 +16,7 @@ const { EXTRACT_AND_RUN_SWITCH, STARTER_NAME, WAIT_THEN_START, relaunchApp } = r
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const RELAUNCH_MODULE = fileURLToPath(new URL('../../app/lib/relaunch.cjs', import.meta.url));
 
-const APPIMAGE_FILE = '/home/player/Games/Daggerfall-Online-linux-x86_64.AppImage';
+const APPIMAGE_FILE = '/home/player/Games/Daggerfall-Forever-linux-x86_64.AppImage';
 const MOUNTED_BINARY = '/tmp/.mount_DaggerAbC123/daggerfall-js-app';
 const UNPACKED_BINARY = '/tmp/appimage_extracted_0f1e2d3c4b5a69788796a5b4c3d2e1f0/daggerfall-js-app';
 const UNPACKING_APPIMAGE_PID = 4242;
@@ -52,7 +52,7 @@ function fakeSpawn() {
 test('a copy that is not an AppImage restarts through Electron, with the same arguments', () => {
   const app = fakeApp();
   const { spawnProcess, starts } = fakeSpawn();
-  relaunchApp(app, ['--private-server'], { env: {}, execPath: 'C:\\Games\\Daggerfall Online.exe', spawnProcess });
+  relaunchApp(app, ['--private-server'], { env: {}, execPath: 'C:\\Games\\Daggerfall Forever.exe', spawnProcess });
   relaunchApp(app, ['--play'], { env: { APPIMAGE: '' }, execPath: MOUNTED_BINARY, spawnProcess });
   assert.deepEqual(app.relaunches, [{ args: ['--private-server'] }, { args: ['--play'] }]);
   assert.equal(starts.length, 0);
@@ -96,7 +96,7 @@ test('every restart in the shell goes through the one rule', () => {
  */
 function fakeAppImageFolder() {
   const folder = mkdtempSync(join(tmpdir(), 'dfo-restart-'));
-  const appImage = join(folder, 'Daggerfall-Online.AppImage');
+  const appImage = join(folder, 'Daggerfall-Forever.AppImage');
   const mark = join(folder, 'started');
   writeFileSync(appImage, '#!/bin/sh\n{ printf \'%s\\n\' "$@"; grep NoNewPrivs /proc/self/status; } > "$DFO_MARK.part"\nmv "$DFO_MARK.part" "$DFO_MARK"\n');
   chmodSync(appImage, 0o755);
