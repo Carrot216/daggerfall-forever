@@ -442,7 +442,9 @@ import { decorScanDeps } from '../systems/decor/decorScan.js';   // DECOR-DUNGEO
 import { GLOBAL_SCALE } from '../world/meshReader.js';
 import { loadIcon } from '../ui/textureCanvas.js';
 import { isTouchDevice } from '../ui/touch/touchDevice.js';
-import { holdCursor, cursorKeyClaimed } from '../player/pointerLock.js';
+import { holdCursor, cursorKeyClaimed, releaseLook } from '../player/pointerLock.js';
+import { wardrobeDoorOpen } from '../ui/wardrobe/wardrobeDoor.js';
+import { overlayCount } from '../ui/enhanced/enhancedOverlays.js';
 import { decorKey } from '../systems/decor/decorCatalogue.js';
 import { decorBuiltInPlaque, decorPlaque, decorVerbKey } from '../systems/decor/decorLook.js';
 import { bookHouseOf } from './portalBookHost.js';   // PORTAL-BOOK: the house a Portal Book keeps
@@ -15059,6 +15061,20 @@ export function createWorldModes(host) {
     exteriorHoverPick,   // WORLD-HOVER: the plaque's winner, raced exactly as the press's is
     exteriorHoverName,   // ...and what that winner is called
     openYardTrade,   // MERCHANT-YARDS: a yard's counter, opened from the street (scenes/world.js merchantYards' `open`)
+    openWardrobe({ consoleOpen = false, closeConsole = null } = {}) {
+      if (typeof document === 'undefined') return { ok: false, reason: 'no_dom' };
+      if (wardrobeDoorOpen()) return { ok: false, reason: 'already_open' };
+      if (!playerEntity?.chargenDone || (playerEntity?.health ?? 0) <= 0) return { ok: false, reason: 'unavailable' };
+      if (transitioning) return { ok: false, reason: 'busy' };
+      if (mode === 'interior' && interiorOverlay && !interiorOverlay.done) return { ok: false, reason: 'busy' };
+      if (mode === 'dungeon' && dungeonCtx?.uiOverlayActive) return { ok: false, reason: 'busy' };
+      if (mode === 'exterior' && townTalk?.overlayActive) return { ok: false, reason: 'busy' };
+      if (overlayCount() > (consoleOpen ? 1 : 0)) return { ok: false, reason: 'busy' };
+      closeConsole?.();
+      releaseLook();
+      const win = shopRows.wardrobeCounter.open();
+      return win ? { ok: true, reason: null } : { ok: false, reason: 'unavailable' };
+    },
     cabinHolds, cabinSold,   // SHIPYARDS: a ship sold at a shipyard - what her cabin still holds, and her cabin let go with her
     attemptExteriorDoorBash,   // ROAD-B: WeaponEnvDamage's static-door arm (PlayerActivate.cs:1056-1079)
     frame,

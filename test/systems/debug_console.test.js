@@ -593,3 +593,69 @@ test('Debug Console: additem 563 and additem hand_wraps mint Hand Wraps as Weapo
   }
 });
 
+test('Debug Console: unlock_wardrobe, wardrobe (status|unlock|reset|open), and appearances alias', () => {
+  const savedAppearances = playerEntity.appearances;
+  const savedItems = playerEntity.items;
+  const savedCtx = getDebugSceneContext();
+  try {
+    playerEntity.appearances = [];
+    playerEntity.items = [];
+
+    assert.equal(hasConsoleCommand('wardrobe'), true);
+    assert.equal(hasConsoleCommand('appearances'), true);
+    assert.equal(hasConsoleCommand('unlock_wardrobe'), true);
+
+    const st0 = executeConsoleLine('wardrobe status');
+    assert.ok(st0.includes('0/473 collected'), st0);
+
+    const stAlias = executeConsoleLine('appearances status');
+    assert.ok(stAlias.includes('0/473 collected'), stAlias);
+
+    const badKind = executeConsoleLine('wardrobe unlock dragon_wings');
+    assert.ok(badKind.includes('Unknown Wardrobe kind'), badKind);
+
+    const oneKind = executeConsoleLine('wardrobe unlock head');
+    assert.ok(oneKind.includes('"head"'), oneKind);
+    assert.ok(oneKind.includes('72/473 collected'), oneKind);
+
+    const unlockAll = executeConsoleLine('unlock_wardrobe');
+    assert.ok(unlockAll.includes('473/473 collected'), unlockAll);
+    assert.equal(playerEntity.appearances.length, 473);
+
+    const unlockAgain = executeConsoleLine('wardrobe unlock all');
+    assert.ok(unlockAgain.includes('already unlocked'), unlockAgain);
+
+    const resetEmpty = executeConsoleLine('wardrobe reset empty');
+    assert.ok(resetEmpty.includes('0/473'), resetEmpty);
+    assert.equal(playerEntity.appearances.length, 0);
+
+    const resetGear = executeConsoleLine('wardrobe reset');
+    assert.ok(resetGear.includes('Reset Wardrobe styles'), resetGear);
+
+    // openWardrobe responses
+    setDebugSceneContext({});
+    assert.equal(executeConsoleLine('wardrobe open'), 'Wardrobe window is unavailable in this scene.');
+
+    let openResult = { ok: true, reason: null };
+    let seenOpts = null;
+    setDebugSceneContext({
+      openWardrobe: (opts) => {
+        seenOpts = opts;
+        return openResult;
+      },
+    });
+    assert.equal(executeConsoleLine('wardrobe open'), 'Opened Wardrobe window.');
+    assert.equal(typeof seenOpts?.closeConsole, 'function');
+
+    openResult = { ok: false, reason: 'already_open' };
+    assert.equal(executeConsoleLine('wardrobe open'), 'Wardrobe window is already open.');
+
+    openResult = { ok: false, reason: 'busy' };
+    assert.equal(executeConsoleLine('wardrobe open'), 'Close the current menu or overlay first before opening the Wardrobe.');
+  } finally {
+    playerEntity.appearances = savedAppearances;
+    playerEntity.items = savedItems;
+    setDebugSceneContext(savedCtx);
+  }
+});
+

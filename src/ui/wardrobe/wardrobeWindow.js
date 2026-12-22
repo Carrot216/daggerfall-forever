@@ -17,6 +17,7 @@ import {
   lookGroups,
   kindName,
   lookLine,
+  onAppearancesChanged,
 } from '../../systems/appearances.js';
 import { appearanceOf, lookOfPiece, lookCode } from '../../net/appearanceLaw.js';
 import { inventoryItemImage } from '../../systems/item/itemTemplates.js';
@@ -392,6 +393,9 @@ export function mountWardrobeWindow(host, deps) {
   const repaint = () => {
     if (alive) repaintKeepingScroll(body, draw, { focus: true });
   };
+  const offAppearances = onAppearancesChanged((who) => {
+    if (!who || who === deps.entity) repaint();
+  });
   draw();
   host.append(shell);
   /** @type {any} */ (body.querySelector?.('.wardrobe-piece.on'))?.focus?.(); // the keyboard starts on the piece picked
@@ -410,6 +414,7 @@ export function mountWardrobeWindow(host, deps) {
     unmount() {
       if (!alive) return;
       alive = false;
+      offAppearances();
       globalThis.removeEventListener('keydown', onKey, { capture: true });
       offOutside();
       preview?.dispose?.(); // APPEARANCES-II: the preview body's rig goes with the window

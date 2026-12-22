@@ -16,6 +16,7 @@ import { armBuildOptsOf, armRenderer, createWeaponRig } from '../../src/combat/w
 import { appearanceOf } from '../../src/net/appearanceLaw.js';
 import { createFpArm, fpArm } from '../../src/combat/fpArm.js';
 import { createWeapon } from '../../src/combat/enemyEquipment.js';
+import { createMwStyledArmor } from '../../src/systems/mwGearSets.js';
 import { setItemFields, mintCondition } from '../../src/systems/item/itemTemplates.js';
 import { equipItem, equipTableOf, EQUIP_SLOTS } from '../../src/systems/equip.js';
 import { WEAPONS } from '../../src/characters/weapons.js';
@@ -270,4 +271,64 @@ test('APPEARANCES-II THE WINDOW TRIES IT ON: a look\'s name and picture is a pre
     } finally { view.unmount(); }
     assert.equal(disposed, 1, 'shut, it goes');
   });
+});
+
+test('APPEARANCES-II MWSTYLE, BODY MODE & DUAL-WIELD: mwStyle strips on preview look, bodyMode honors paperdoll/3d overrides, and dual-wield preview sets offWeapon and dual hands', async () => {
+  const indoril = createMwStyledArmor('indoril', 102);
+  const mainHand = createWeapon(WEAPONS.Longsword, 1);
+  const offHand = createWeapon(WEAPONS.Dagger, 7);
+  const me = { race: 'Breton', gender: 'male', faceIndex: 0, items: [indoril, mainHand, offHand], activeEffects: [], goldPieces: 20000 };
+  equipItem(me, indoril);
+  equipItem(me, mainHand);
+  equipItem(me, offHand, EQUIP_SLOTS.LeftHand);
+
+  // 1. mwStyle stripped when previewing another look, kept on own look
+  const leatherOpts = armBuildOptsOf(previewWearer(me, indoril, lookOfKey('102.0.0')));
+  assert.deepEqual(leatherOpts.armor.find((p) => p.templateIndex === 102), { templateIndex: 102, material: ARMOR_MATERIAL.Leather, kind: 'armor' });
+  const ownOpts = armBuildOptsOf(previewWearer(me, indoril, null));
+  assert.equal(ownOpts.armor.find((p) => p.templateIndex === 102)?.mwStyle, 'indoril');
+  assert.equal(ownOpts.offWeapon, offHand, 'dual-wield LeftHand weapon passed as offWeapon');
+
+  // 2. bodyMode: 'paperdoll' forces 2D doll even on Enhanced Plus with canThirdPerson true
+  const doll = () => Promise.resolve({ width: 2, height: 2, rgba: new Uint8Array(16).fill(1) });
+  const forceDoll = createWardrobePreview({
+    entity: me,
+    plus: () => true,
+    bodyMode: () => 'paperdoll',
+    bodyOn: () => true,
+    arm: { canThirdPerson: () => true },
+    createRig: () => { throw new Error('must not build 3D rig when bodyMode is paperdoll'); },
+    composeDoll: doll,
+    dollArt: () => true,
+  });
+  assert.equal(forceDoll.figure(indoril, null).kind, 'doll');
+  forceDoll.dispose();
+
+  // 3. bodyMode: '3d' builds 3D body even when canThirdPerson is false, and sets dual hands for offWeapon
+  const handsCalls = [];
+  const builtOpts = [];
+  const rig = {
+    attach() {},
+    setHands(h) { handsCalls.push(h); },
+    build: async (o) => { builtOpts.push(o); return { ok: true }; },
+    figure: ({ height }) => ({ width: 1, height, data: new Uint8ClampedArray(4 * height) }),
+    unload() {},
+  };
+  const force3d = createWardrobePreview({
+    entity: me,
+    plus: () => true,
+    bodyMode: () => '3d',
+    bodyOn: () => true,
+    arm: { canThirdPerson: () => false },
+    renderer: () => ({}),
+    createRig: () => rig,
+    composeDoll: doll,
+    dollArt: () => true,
+  });
+  assert.deepEqual(force3d.figure(indoril, lookOfKey('102.0.0'), () => {}), { kind: 'body', data: null });
+  await settle();
+  assert.equal(force3d.figure(indoril, lookOfKey('102.0.0')).kind, 'body');
+  assert.equal(builtOpts[0].offWeapon, offHand);
+  assert.deepEqual(handsCalls, [{ mode: 'dual' }]);
+  force3d.dispose();
 });

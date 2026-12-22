@@ -88,6 +88,8 @@ export function registerOverlay(close) {
 
 /** Is anything up? */
 export const overlayOpen = () => stack.length > 0;
+/** How many enhanced overlays are currently registered. */
+export const overlayCount = () => stack.length;
 
 /**
  * Close the topmost overlay, and say whether there was one. The close

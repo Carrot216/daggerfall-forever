@@ -4,7 +4,7 @@
 // triggered by the `~` (Backquote) key. When open, all keyboard and mouse
 // inputs are captured to prevent leaking into character controls.
 
-import { executeConsoleLine, onConsoleLog, consoleInputHistory } from '../systems/consoleCommands.js';
+import { executeConsoleLine, onConsoleLog, consoleInputHistory, registerDebugConsoleHooks } from '../systems/consoleCommands.js';
 import { releaseLook, setCursorActive } from '../player/pointerLock.js';
 import { registerOverlay } from './enhanced/enhancedOverlays.js';
 
@@ -318,6 +318,7 @@ export function toggleDebugConsole() {
 export function installDebugConsole() {
   if (_installed || typeof window === 'undefined') return;
   _installed = true;
+  registerDebugConsoleHooks({ isOpen: isDebugConsoleOpen, close: closeDebugConsole });
 
   // Intercept `~` (Backquote) on keydown in capture phase
   window.addEventListener('keydown', (e) => {

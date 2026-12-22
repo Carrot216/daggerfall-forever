@@ -151,6 +151,8 @@ export function armBuildOptsOf(entity) {
   // the ammunition question is asked OF THE WEAPON, and the weapon this
   // function has is the worn one - there is no live rig here
   const worn = entity.equip?.slots?.[EQUIP_SLOTS.RightHand] ?? null;
+  const left = entity.equip?.slots?.[EQUIP_SLOTS.LeftHand] ?? null;
+  const offWeapon = left && left.group === 'Weapons' ? left : null;
   return {
     werewolf: isMwWerewolf(entity),   // WEREWOLF1: a save loaded mid-transformation builds the wolf at the door
     skin: isMwWerewolf(entity) ? ownWerewolfSkin() : null,   // SHADOW-FANG: and in its skin
@@ -160,6 +162,7 @@ export function armBuildOptsOf(entity) {
     faceIndex: entity.faceIndex | 0,
     armor: dfWornEquipment(drawnEquipTable(entity), EQUIP_SLOTS, ARMOR_ENUM),   // CAPE-TOGGLE: built as the frame tick dresses it
     weapon: worn,
+    ...(offWeapon ? { offWeapon } : {}),
     hasAmmo: hasAmmoFor(entity.items, worn),
     ammoCount: ammoCountFor(entity.items, worn),   // WS1: the quiver
     torch: isLitTorch(entity.lightSource),   // MW-D51: the lit light, in the left hand

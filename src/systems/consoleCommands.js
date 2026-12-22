@@ -255,6 +255,8 @@ import {
 } from '../combat/combatFeel.js';
 import { activeBlockOn, combatParryGlintMode, blockProfileFor, triggerActiveBlockDemo } from '../combat/activeBlock.js';
 import { modernMouseCombatOn } from '../ui/input.js';
+import { LOOK_KIND_ORDER } from '../net/appearanceLaw.js';
+import { looksCount, lookGroups, unlockAllAppearances, resetAppearances } from './appearances.js';
 import { bloodAtlas } from '../combat/blood/bloodArt.js';
 import {
   COMBAT_LETHALITY_ORDER,
@@ -434,6 +436,11 @@ export function setDebugSceneContext(ctx) {
 export const registerConsoleSceneContext = setDebugSceneContext;
 export function getDebugSceneContext() {
   return _sceneContext;
+}
+
+let _debugConsoleHooks = null;
+export function registerDebugConsoleHooks(hooks) {
+  _debugConsoleHooks = hooks ?? null;
 }
 
 /** ConsoleCommand's ctor (ConsoleCommand.cs:12-18): an empty or
@@ -2038,6 +2045,68 @@ registerCommand('bestiary', 'Bestiary QA tools: bestiary status | unlock <id|all
   }
   return `Bestiary: ${seen}/${list.length} discovered, ${mastered}/${list.length} mastered.`;
 });
+
+function handleWardrobeCommand(args = []) {
+  const actor = getDebugSceneContext()?.playerEntity ?? playerEntity;
+  if (!actor) return 'Error: playerEntity is not initialized.';
+  const sub = String(args[0] ?? 'status').toLowerCase();
+  if (sub === 'unlock' || sub === 'all') {
+    const rawKind = sub === 'all' ? 'all' : String(args[1] ?? 'all').trim();
+    if (!rawKind || rawKind.toLowerCase() === 'all') {
+      const res = unlockAllAppearances(actor);
+      surfacePlayer?.();
+      return res.added > 0
+        ? `Unlocked ${res.added} new Wardrobe styles (${res.held}/${res.total} collected).`
+        : `All ${res.total} Wardrobe styles are already unlocked (${res.held}/${res.total}).`;
+    }
+    const res = unlockAllAppearances(actor, rawKind);
+    if (!res.ok) return `Unknown Wardrobe kind "${rawKind}". Valid kinds: ${LOOK_KIND_ORDER.join(', ')}`;
+    surfacePlayer?.();
+    return `Unlocked ${res.added} new "${res.kind}" Wardrobe styles (${res.held}/${res.total} collected).`;
+  }
+  if (sub === 'reset') {
+    const empty = String(args[1] ?? '').toLowerCase() === 'empty';
+    const res = resetAppearances(actor, { rescan: !empty });
+    surfacePlayer?.();
+    return empty
+      ? `Cleared all collected Wardrobe styles (0/${res.total}).`
+      : `Reset Wardrobe styles to currently held gear (${res.held}/${res.total} collected).`;
+  }
+  if (sub === 'open') {
+    const ctx = getDebugSceneContext();
+    if (typeof ctx?.openWardrobe !== 'function') return 'Wardrobe window is unavailable in this scene.';
+    const consoleOpen = !!_debugConsoleHooks?.isOpen?.();
+    const res = ctx.openWardrobe({ consoleOpen, closeConsole: () => _debugConsoleHooks?.close?.() });
+    if (res?.ok) return 'Opened Wardrobe window.';
+    if (res?.reason === 'already_open') return 'Wardrobe window is already open.';
+    if (res?.reason === 'busy') return 'Close the current menu or overlay first before opening the Wardrobe.';
+    return 'Wardrobe window cannot be opened right now.';
+  }
+  if (sub === 'status') {
+    const { held, total } = looksCount(actor);
+    const parts = lookGroups(actor).map((g) => `${g.kind}:${g.held}/${g.total}`).join(', ');
+    return `Wardrobe appearances: ${held}/${total} collected.\n${parts}\nUsage: wardrobe <status | unlock [all|<kind>] | reset [empty] | open>`;
+  }
+  return 'Usage: wardrobe <status | unlock [all|<kind>] | reset [empty] | open>';
+}
+registerCommand(
+  'wardrobe',
+  'Manage Wardrobe (Appearances) transmog styles: wardrobe <status | unlock [all|<kind>] | reset [empty] | open>',
+  'wardrobe <status | unlock [all|<kind>] | reset [empty] | open>',
+  handleWardrobeCommand,
+);
+registerCommand(
+  'appearances',
+  'Alias for wardrobe command',
+  'appearances <status | unlock [all|<kind>] | reset [empty] | open>',
+  handleWardrobeCommand,
+);
+registerCommand(
+  'unlock_wardrobe',
+  'Unlock all Wardrobe (Appearances) transmog styles immediately',
+  'unlock_wardrobe',
+  () => handleWardrobeCommand(['unlock', 'all']),
+);
 
 function handleSetMaxMagicka(args = []) {
   if (!playerEntity) return 'No player entity found.';

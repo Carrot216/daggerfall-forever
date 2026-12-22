@@ -11,6 +11,8 @@ import { createFpArm, fpArm } from '../../combat/fpArm.js';
 import { armBuildOptsOf, armRenderer } from '../../combat/weapon/weaponRig.js';
 import { isEnhancedPlus } from '../../systems/uiSkin.js';
 import { equipTableOf } from '../../systems/equip.js';
+import { inventoryBodyOn } from '../../characters/npcBodies.js';
+import { getPref } from '../../systems/uiPrefs.js';
 
 /** The body's figure height in pixels - the pack's own (enhancedInventory.js modelFigureImage). */
 export const PREVIEW_FIGURE_H = 384;
@@ -28,7 +30,9 @@ function standKey(/** @type {any} */ stand) {
   }
   const worn = slots
     .map((it) =>
-      it ? `${it.group}.${it.templateIndex}.${it.material}.${it.variant}.${it.dye}.${appearanceSig(it)}` : '',
+      it
+        ? `${it.group}.${it.templateIndex}.${it.material}.${it.variant}.${it.dye ?? ''}.${it.mwStyle ?? ''}.${it.esArtifact ?? ''}.${appearanceSig(it)}`
+        : '',
     )
     .join('|');
   return `${stand?.race}|${stand?.gender}|${stand?.faceIndex}|${worn}`;
@@ -39,7 +43,8 @@ function standKey(/** @type {any} */ stand) {
  * own look for null): `{ kind, width, height, data }` drawn - `kind` 'body' or 'doll', `data` RGBA rows top down - or
  * `{ kind, data: null }` while it draws (`onReady` is told once it lands), or null with nothing to draw it with.
  * @param {{ entity: any, arm?: any, renderer?: () => any, createRig?: () => any, buildOpts?: (e: any) => any,
- *   composeDoll?: (e: any) => Promise<any>, dollArt?: () => boolean, plus?: () => boolean }} deps
+ *   composeDoll?: (e: any) => Promise<any>, dollArt?: () => boolean, plus?: () => boolean,
+ *   bodyMode?: () => string, bodyOn?: () => boolean }} deps
  */
 export function createWardrobePreview({
   entity,
@@ -50,6 +55,8 @@ export function createWardrobePreview({
   composeDoll = composeDollFor,
   dollArt = paperDollArtLoaded,
   plus = isEnhancedPlus,
+  bodyMode = () => getPref('mwInventoryBody') ?? 'follow',
+  bodyOn = inventoryBodyOn,
 }) {
   /** key -> a figure drawn, null while drawing, false when it cannot be. @type {Map<string, any>} */
   const memo = new Map();
@@ -74,8 +81,12 @@ export function createWardrobePreview({
     try {
       rig ??= createRig();
       rig.attach(renderer(), null);
-      const res = await rig.build(buildOpts(job.stand));
-      if (alive && res?.ok) px = rig.figure({ yaw: 0, height: PREVIEW_FIGURE_H });
+      const opts = buildOpts(job.stand);
+      const res = await rig.build(opts);
+      if (alive && res?.ok) {
+        rig.setHands?.({ mode: opts?.offWeapon ? 'dual' : 'single' });
+        px = rig.figure({ yaw: 0, height: PREVIEW_FIGURE_H });
+      }
     } catch {
       px = null;
     }
@@ -126,7 +137,12 @@ export function createWardrobePreview({
     if (!alive || !item) return null;
     const stand = previewWearer(entity, item, look ?? null);
     const key = standKey(stand);
-    if (plus() && arm?.canThirdPerson?.()) {
+    const mode = bodyMode();
+    const wantBody =
+      plus() &&
+      mode !== 'paperdoll' &&
+      (arm?.canThirdPerson?.() || (mode === '3d' && bodyOn() && !!renderer?.()));
+    if (wantBody) {
       const body = bodyFigure(stand, `body|${key}`, onReady);
       if (body !== false) return body ?? { kind: 'body', data: null }; // a body that cannot be built shows the doll
     }

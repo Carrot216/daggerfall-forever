@@ -13,7 +13,7 @@ import { MerchantRepairWindow, REPAIR_PANEL_X, REPAIR_PANEL_Y, REPAIR_PANEL_H } 
 import { createWardrobeCounter, WARDROBE_ROW } from '../../src/scenes/wardrobeCounter.js';
 import { createShopRows } from '../../src/scenes/shopRows.js';
 import { mountWardrobeWindow, WARDROBE_WORDS, wardrobeRefusal } from '../../src/ui/wardrobe/wardrobeWindow.js';
-import { noteHeldLooks, wardrobeFee, wearAppearance, clearAppearance } from '../../src/systems/appearances.js';
+import { noteHeldLooks, wardrobeFee, wearAppearance, clearAppearance, unlockAllAppearances } from '../../src/systems/appearances.js';
 import { lookOfKey } from '../../src/net/appearanceLaw.js';
 import { createWeapon } from '../../src/combat/enemyEquipment.js';
 import { setItemFields, mintCondition } from '../../src/systems/item/itemTemplates.js';
@@ -176,4 +176,31 @@ test('APPEARANCES THE WORDS: every word the window says goes through the text co
   const src = read('src/ui/wardrobe/wardrobeWindow.js');
   // PIN MOVED (APPEARANCES-II): four more - the preview's head and its figure's name, a look's Try and its own look's
   assert.equal((src.match(/t\('wardrobe\./g) ?? []).length, 27, 'its words, each a key of its own - "Looks like" the pack\'s too (systems/appearances.js lookLine)');
+});
+
+test('APPEARANCES LIVE REPAINT: open Wardrobe window updates immediately on unlockAllAppearances and unsubscribes on unmount', () => {
+  const me = { items: [], goldPieces: 1000 };
+  const sword = createWeapon(WEAPONS.Longsword, 1);
+  me.items.push(sword);
+  equipItem(me, sword);
+  noteHeldLooks(me);
+  withDom((dom) => {
+    const host = dom.mk('div');
+    dom.body.append(host);
+    const view = mountWardrobeWindow(host, {
+      entity: me,
+      picture: () => null,
+      preview: null,
+      nameOf: (it) => it.name,
+      wear: (item, look) => wearAppearance(me, item, look),
+      clear: (item) => clearAppearance(me, item),
+    });
+    const shell = one(host, 'wardrobe-shell');
+    assert.equal(kids(shell, 'wardrobe-look').length, 1, 'initially only its own look');
+    unlockAllAppearances(me);
+    assert.equal(kids(shell, 'wardrobe-look').length, 40, 'all 40 longBlade looks (1 own + 39 collected) shown live');
+    view.unmount();
+    // Calling again after unmount must not throw or recreate DOM
+    assert.doesNotThrow(() => unlockAllAppearances(me, 'head'));
+  });
 });

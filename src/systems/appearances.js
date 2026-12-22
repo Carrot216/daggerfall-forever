@@ -47,6 +47,25 @@ export const wardrobeFee = (/** @type {{ t: number, m: number, v: number }} */ l
 
 /** @type {WeakMap<object, { arr: any, set: Set<string> }>} */
 const _sets = new WeakMap();
+/** @type {Set<(entity: any) => void>} */
+const _listeners = new Set();
+/** Subscribe to collection changes (e.g. console unlock/reset while Wardrobe is open). Returns unsubscribe. */
+export function onAppearancesChanged(/** @type {(entity: any) => void} */ fn) {
+  if (typeof fn !== 'function') return () => {};
+  _listeners.add(fn);
+  return () => {
+    _listeners.delete(fn);
+  };
+}
+function notifyAppearancesChanged(/** @type {any} */ entity) {
+  for (const fn of [..._listeners]) {
+    try {
+      fn(entity);
+    } catch {
+      /* listener errors never block collection updates */
+    }
+  }
+}
 /** The looks a character holds, as a Set of keys - read from its save's list, every key there is a look there is. */
 export function appearancesOf(entity) {
   if (!entity || typeof entity !== 'object') return new Set();
@@ -92,7 +111,62 @@ export function noteHeldLooks(entity) {
   if (!add.length) return 0;
   const all = new Set([...have, ...add]);
   entity.appearances = ALL_LOOKS.map(lookCode).filter((k) => all.has(k));
-  return new Set(add).size;
+  const added = new Set(add).size;
+  if (added > 0) notifyAppearancesChanged(entity);
+  return added;
+}
+
+/**
+ * Unlock all Wardrobe looks (or all looks of a single kind, case-insensitive) on `entity`.
+ * Always assigns a brand-new array in canonical `ALL_LOOKS` order so `_sets` invalidates
+ * and any existing save snapshot sharing the prior array reference stays untouched.
+ * @param {any} entity
+ * @param {string|null} [kind]
+ */
+export function unlockAllAppearances(entity, kind = null) {
+  if (!entity || typeof entity !== 'object')
+    return { ok: false, reason: 'entity', kind: null, added: 0, held: 0, total: ALL_LOOKS.length };
+  /** @type {string|null} */
+  let canonicalKind = null;
+  if (kind != null && String(kind).trim() !== '') {
+    const q = String(kind).trim().toLowerCase();
+    canonicalKind = LOOK_KIND_ORDER.find((k) => k.toLowerCase() === q) ?? null;
+    if (!canonicalKind)
+      return { ok: false, reason: 'kind', kind: null, added: 0, held: appearancesOf(entity).size, total: ALL_LOOKS.length };
+  }
+  const have = appearancesOf(entity);
+  const allKeys = ALL_LOOKS.map(lookCode);
+  let nextKeys;
+  if (canonicalKind == null) {
+    nextKeys = allKeys;
+  } else {
+    const nextSet = new Set(have);
+    for (const a of ALL_LOOKS) if (a.kind === canonicalKind) nextSet.add(lookCode(a));
+    nextKeys = allKeys.filter((k) => nextSet.has(k));
+  }
+  const added = Math.max(0, nextKeys.length - have.size);
+  entity.appearances = nextKeys;
+  if (added > 0) notifyAppearancesChanged(entity);
+  return { ok: true, reason: null, kind: canonicalKind, added, held: nextKeys.length, total: ALL_LOOKS.length };
+}
+
+/**
+ * Reset collected Wardrobe looks on `entity`. Clears `_read` scan signatures for held items
+ * so `noteHeldLooks(entity)` cleanly re-scans them instead of skipping cached references.
+ * @param {any} entity
+ * @param {{ rescan?: boolean }} [opts]
+ */
+export function resetAppearances(entity, { rescan = true } = {}) {
+  if (!entity || typeof entity !== 'object')
+    return { ok: false, reason: 'entity', held: 0, total: ALL_LOOKS.length };
+  entity.appearances = [];
+  for (const list of [entity.items, entity.wagonItems, entity.bagItems]) {
+    if (!Array.isArray(list)) continue;
+    for (const it of list) if (it && typeof it === 'object') _read.delete(it);
+  }
+  if (rescan) noteHeldLooks(entity);
+  notifyAppearancesChanged(entity);
+  return { ok: true, reason: null, held: appearancesOf(entity).size, total: ALL_LOOKS.length };
 }
 
 /** A kind's looks: `{ kind, held, total, looks }`, the looks in the catalogue's order, each `{ look, held }`. */

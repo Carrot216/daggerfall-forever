@@ -25,6 +25,9 @@ import { readMagicDef, MAGIC_ITEM_RECORD_SIZE } from '../../src/formats/magicDef
 import { mintGilded, DRAGONFIRE_OATH } from '../../src/systems/gilded.js';
 import { createThunderlock } from '../../src/systems/thunderlock.js';
 import { snapshotPlayer, restorePlayer } from '../../src/systems/save/save.js';
+import { createMwStyledArmor } from '../../src/systems/mwGearSets.js';
+import { dfWornArmor } from '../../src/formats/morrowind/mwItemMap.js';
+import { ARMOR_ENUM } from '../../src/combat/enemyEquipment.js';
 import { DFU_MAGIC_ITEMS } from '../dfuMagicItems.mjs';
 
 const templates = JSON.parse(readFileSync(new URL('../../src/characters/itemTemplates.json', import.meta.url), 'utf8'));
@@ -264,4 +267,119 @@ test('APPEARANCES THE FIELD AND THE MARK: `appearance` a declared item field, `{
   const over = validLootItem(JSON.parse(JSON.stringify(sword)));
   assert.ok(over, 'the piece crosses');
   assert.equal('appearance' in over, false, 'in its own look');
+});
+
+test('APPEARANCES UNLOCK & RESET: unlockAllAppearances unlocks all 473 in catalogue order (or one kind case-insensitively), replaces array without mutating snapshots, fires onAppearancesChanged, and resetAppearances clears _read cache before rescanning without stripping worn transmog', () => {
+  const sword = createWeapon(WEAPONS.Longsword, 1);
+  const bow = createWeapon(WEAPONS.Long_Bow, 5);
+  const shield = armour(112, ARMOR_MATERIAL.Leather);
+  const me = { items: [sword], wagonItems: [bow], bagItems: [shield], goldPieces: 5000 };
+  const events = [];
+  const off = A.onAppearancesChanged((who) => events.push(who));
+  try {
+    assert.equal(A.noteHeldLooks(me), 3);
+    const snapBefore = snapshotPlayer({ ...me, name: 'Test', race: 'Breton', gender: 'male', chargenDone: true }, { position: [0, 0, 0], pose: { yaw: 0, pitch: 0 }, classicMinutes: 0 });
+    const oldArr = me.appearances;
+    assert.equal(snapBefore.appearances, oldArr);
+
+    // Invalid kind rejected cleanly
+    const bad = A.unlockAllAppearances(me, 'nope');
+    assert.deepEqual([bad.ok, bad.reason, bad.added, bad.held], [false, 'kind', 0, 3]);
+    assert.equal(me.appearances, oldArr);
+
+    // Case-insensitive single kind
+    const headCount = L.ALL_LOOKS.filter((a) => a.kind === 'head').length;
+    const oneKind = A.unlockAllAppearances(me, 'HEAD');
+    assert.deepEqual([oneKind.ok, oneKind.kind, oneKind.added, oneKind.held], [true, 'head', headCount, 3 + headCount]);
+    assert.notEqual(me.appearances, oldArr);
+    assert.equal(oldArr.length, 3, 'previous snapshot array reference untouched');
+
+    // Full unlock & idempotence
+    const allRes = A.unlockAllAppearances(me);
+    assert.deepEqual([allRes.ok, allRes.kind, allRes.added, allRes.held, allRes.total], [true, null, L.ALL_LOOKS.length - (3 + headCount), L.ALL_LOOKS.length, L.ALL_LOOKS.length]);
+    assert.deepEqual(me.appearances, L.ALL_LOOKS.map(L.lookCode), 'exact catalogue order');
+    const again = A.unlockAllAppearances(me);
+    assert.deepEqual([again.ok, again.added, again.held], [true, 0, L.ALL_LOOKS.length]);
+
+    // Save/load round-trip preserves all 473 looks
+    const snapFull = snapshotPlayer({ ...me, name: 'Test', race: 'Breton', gender: 'male', chargenDone: true }, { position: [0, 0, 0], pose: { yaw: 0, pitch: 0 }, classicMinutes: 0 });
+    const restored = {};
+    restorePlayer(restored, JSON.parse(JSON.stringify(snapFull)));
+    assert.deepEqual(restored.appearances, L.ALL_LOOKS.map(L.lookCode));
+
+    // Apply transmog, then reset with rescan: _read cleared so held items re-collect, worn transmog untouched
+    equipItem(me, sword);
+    const katanaLook = L.lookOfKey('121.7.0');
+    assert.equal(A.wearAppearance(me, sword, katanaLook).ok, true);
+    const resRescan = A.resetAppearances(me, { rescan: true });
+    assert.deepEqual([resRescan.ok, resRescan.held, resRescan.total], [true, 3, L.ALL_LOOKS.length]);
+    assert.deepEqual(sword.appearance, { t: 121, m: 7, v: 0 }, 'worn transmog kept on item');
+
+    // Reset empty leaves 0 collected
+    const resEmpty = A.resetAppearances(me, { rescan: false });
+    assert.deepEqual([resEmpty.ok, resEmpty.held], [true, 0]);
+    assert.deepEqual(me.appearances, []);
+    assert.equal(A.appearancesOf(me).size, 0);
+
+    // Unsubscribe stops future notifications
+    const countBeforeOff = events.length;
+    assert.ok(countBeforeOff >= 5);
+    off();
+    A.unlockAllAppearances(me);
+    assert.equal(events.length, countBeforeOff);
+  } finally {
+    off();
+  }
+});
+
+test('APPEARANCES MWSTYLE & ESARTIFACT: custom-art pieces return null from lookOfPiece, stay transmoggable, and drop mwStyle/esArtifact/overrides/dye on drawnPiece (restored on clear)', () => {
+  const indoril = createMwStyledArmor('indoril', 102);
+  assert.ok(indoril && indoril.mwStyle === 'indoril', 'minted Indoril cuirass');
+  const goldbrand = Object.assign(createWeapon(WEAPONS.Katana, 7), {
+    esArtifact: 'goldbrand',
+    mwMaterialOverride: 'gold',
+    mwShapeOverride: 'goldbrand_shape',
+  });
+  const me = who([indoril, goldbrand], 100000);
+  equipItem(me, indoril);
+  equipItem(me, goldbrand);
+
+  assert.equal(L.lookOfPiece(indoril), null, 'mwStyle piece does not expose base material as its own look');
+  assert.equal(L.lookOfPiece(goldbrand), null, 'esArtifact piece does not expose base material as its own look');
+  assert.deepEqual(A.wardrobePieces(me).map((p) => p.kind), ['chest', 'longBlade']);
+
+  A.unlockAllAppearances(me);
+  const leatherChest = L.lookOfKey('102.0.0');
+  const baseKatana = L.lookOfKey('121.7.0');
+  assert.ok(A.looksForPiece(me, indoril).includes(leatherChest));
+  assert.ok(A.looksForPiece(me, goldbrand).includes(baseKatana), 'esArtifact can transmog to its base material look');
+
+  assert.equal(A.wearAppearance(me, indoril, leatherChest).ok, true);
+  assert.equal(A.wearAppearance(me, goldbrand, baseKatana).ok, true);
+
+  const dChest = L.drawnPiece(indoril);
+  assert.equal(dChest.templateIndex, 102);
+  assert.equal(dChest.material, ARMOR_MATERIAL.Leather);
+  assert.equal('mwStyle' in dChest, false);
+  assert.equal('dye' in dChest, false);
+  assert.equal(indoril.mwStyle, 'indoril', 'underlying item untouched');
+
+  const dWep = L.drawnPiece(goldbrand);
+  assert.equal(dWep.templateIndex, WEAPONS.Katana);
+  assert.equal(dWep.material, 7);
+  assert.equal('esArtifact' in dWep, false);
+  assert.equal('mwMaterialOverride' in dWep, false);
+  assert.equal('mwShapeOverride' in dWep, false);
+  assert.equal(goldbrand.esArtifact, 'goldbrand', 'underlying item untouched');
+
+  const wornList = dfWornArmor(me.equip.slots, EQUIP_SLOTS, ARMOR_ENUM);
+  const chestEntry = wornList.find((p) => p.templateIndex === 102);
+  assert.deepEqual(chestEntry, { templateIndex: 102, material: ARMOR_MATERIAL.Leather });
+  assert.equal(chestEntry.mwStyle, undefined);
+  assert.equal(chestEntry.artifactKey, undefined);
+
+  assert.equal(A.clearAppearance(me, indoril).ok, true);
+  assert.equal(A.clearAppearance(me, goldbrand).ok, true);
+  assert.equal(L.drawnPiece(indoril).mwStyle, 'indoril');
+  assert.equal(L.drawnPiece(goldbrand).esArtifact, 'goldbrand');
 });

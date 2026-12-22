@@ -160,7 +160,7 @@ export function lookOfPiece(item) {
     groupOfTemplate(item.templateIndex) !== item.group
   )
     return null;
-  if (item.artifact === true || item.rarity === 'gilded') return null;
+  if (item.artifact === true || item.rarity === 'gilded' || item.esArtifact || item.mwStyle) return null;
   const t = item.templateIndex,
     m = lookMaterial(t, item.material ?? 0);
   const a = { t, m, v: lookVariant(t, m, item.variant ?? 0) };
@@ -193,7 +193,12 @@ const DRAWN_DROPS = Object.freeze([
   'appearance',
   'ap',
   'dyeColor',
+  'dye',
   'artifact',
+  'esArtifact',
+  'mwStyle',
+  'mwMaterialOverride',
+  'mwShapeOverride',
   'playerTextureArchive',
   'playerTextureRecord',
   'gilded',
@@ -204,9 +209,14 @@ const DRAWN_WATCH = Object.freeze([
   'group',
   'material',
   'variant',
+  'dye',
   'equipSlot',
   'rarity',
   'artifact',
+  'esArtifact',
+  'mwStyle',
+  'mwMaterialOverride',
+  'mwShapeOverride',
   'enchantments',
   'customEnchantments',
   'glow',

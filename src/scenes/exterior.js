@@ -4973,6 +4973,7 @@ export async function bootExterior(canvas, renderer, params, status) {
   registerExteriorAutomapConsoleCommands({ isPlayerInside: () => (modes?.mode ?? 'exterior') !== 'exterior' });
   installConsoleProbe();
   setDebugSceneContext({
+    openWardrobe: (opts) => modes?.openWardrobe?.(opts) ?? { ok: false, reason: 'unavailable' },
     setPlayerPos: (x, y, z) => {
       if (typeof player?.spawn === 'function') player.spawn(x, y, z);
       else if (player?.pos) { player.pos[0] = x; player.pos[1] = y; player.pos[2] = z; }
