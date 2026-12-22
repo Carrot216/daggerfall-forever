@@ -121,6 +121,7 @@ This is the complete reference for all console commands currently implemented in
 | `skillbooks` | - | `skillbooks <status \| give <tier1\|tier2\|tier3\|all\|skillName> \| study <bookId> \| reset>` | Inspects studied count, spawns [Skill Books](/custom-skills/#_9-skill-books-scholarly-study-all-40-skills) by tier or skill, studies a book by ID, or resets Skill Book progress. |
 | `parley` | - | `parley [status \| test \| roster \| dismissall \| active <3\|1\|off> \| beasts <on\|off>]` | Inspects Parley & Tongues settings and sample foe odds, force-pacifies the nearest eligible foe (`test`), prints the recruited Parley companion roster (`roster`), dismisses all Parley companions with item return (`dismissall`), or toggles active attempts and `Spriggan` beast calming. |
 | `alch` | - | `alch <give \| reveal \| reset \| stats \| prof <provisioning\|herbalism> <0..100>>` | Gives starter + mod alchemy ingredients, reveals or resets reagent effect discovery, prints live Effect-Based Alchemy progression/potency/coating stats, or sets offline Provisioning/Herbalism rank. |
+| `chapters` | - | `chapters <status\|turn\|season\|set\|merit\|event\|shut\|duty\|seat\|focus\|patron\|heraldry\|stipend\|buy\|commissions\|overview\|give\|raid\|history>` | Inspects or tests Offline Guild Chapters, Seasons, writs, duties, council seats, stipend, patronage, heraldry, suppliers, and NPC commissions. |
 | `dumplog` / `dumpcombat` / `dumpspawns` / `dumpall` | - | `dumpall [reason]` | Dumps diagnostic telemetry logs to disk with optional `[reason]`. |
 
 ### `living` Subcommands (World Mode)
@@ -247,6 +248,7 @@ This is the complete reference for all console commands currently implemented in
 * **Windfall** *(requires Enhanced + Windfall enabled)*: `windfall <auto|normal|windy|storm|gust|bright|ruffle|leaves|status>`.
 * **Foraging** *(requires Foraging enabled, offline only)*: `Foraging_Tools 0/1 n`.
 * **Come Sail Away** *(requires CSA runtime active)*: `giveboat [hull] [variant]`, `placeboat [hull] [variant]`, `printboats`, `identifyboat`, `purgeboat [index]`.
+* **Naval Sandbox (`sea` / `naval`):** `sea <help|status|spawn|crew|shot|repair|chart|cache|mats|shipyard|goto|clear>` - Spawns naval encounters, manages crew/shots/repairs, tests Treasure Charts & caches, grants refit materials, docks at shipyards, or teleports between naval sites.
 * **Procedural Mini-Locations (`md_*`):**
   * `md_list` - Lists all registered mini-location blueprints and active runtime instances (coordinates, foes alive, encounter group, leader, cleared state).
   * `md_spawn <typeId> [safe|hostile] [groupId]` - Force-spawns a mini-location at the player's current world pixel.

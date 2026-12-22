@@ -71,7 +71,7 @@ export default defineConfig({
     ],
     socialLinks: [
       { icon: 'github', link: 'https://github.com/Chuz13/daggerfall-forever' },
-      { icon: 'discord', link: 'https://discord.gg/HVGrJFmYa' }
+      { icon: 'discord', link: 'https://discord.gg/RfuV5ADGh4' }
     ],
     search: {
       provider: 'local'
