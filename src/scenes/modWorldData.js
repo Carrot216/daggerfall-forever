@@ -262,7 +262,8 @@ async function loadPackFrom(vendor, url, isOn) {
   try {
     const prefetched = _prefetchedPackJson.get(vendor);
     if (prefetched) _prefetchedPackJson.delete(vendor);
-    let parsed = prefetched ? await prefetched : null;
+    const warm = townFilesWarm()?.takePack(url) ?? null;
+    let parsed = warm?.pack ?? (prefetched ? await prefetched : null);
     if (!parsed) {
       const res = await fetch(
         url,
@@ -275,7 +276,7 @@ async function loadPackFrom(vendor, url, isOn) {
     const pack = openWorldDataPack(parsed, {
       blocks,
       onRebuilt: spotCheck(vendor),
-      take: (name, maps) => townFilesWarm()?.take(vendor, name, maps) ?? null,
+      ...(warm ? { take: warm.takeFile } : {}),
     });
     _packs.set(vendor, pack);
     quietLocationOverrides(true); // a pack's 7,000 towns are counted once here, not logged one by one as they are read

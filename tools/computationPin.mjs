@@ -265,6 +265,7 @@ export const FIRST_VISIT_COMPUTATIONS = Object.freeze({
       ['src/world/etherWatersBake.js', 'etherPlaceRects'],
       ['src/world/terrain/terrainTiles.js', 'locationRectReader'],
       ['src/scenes/townMeetsHost.js', 'meetsTown'],
+      ['src/scenes/modWorldData.js', 'loadModWorldData'],
     ],
     skip: ['src/world/deepWater/deepWatersRectsCache.js', 'src/world/terrain/groundTilesKept.js', ...KEPT],
   },
