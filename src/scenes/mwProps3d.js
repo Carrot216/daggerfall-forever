@@ -213,6 +213,10 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) 
           r.alphaCut = m && m.alphaTest ? (m.alphaThreshold || 0) / 255 : 0;
         }
       }
+      if (cache.templates.get(nifPath) !== entry) {
+        releaseTemplateGpu(renderer, { mesh });
+        return;
+      }
       entry.mesh = mesh;
       entry.bounds = bounds;
       entry.status = 'ready';

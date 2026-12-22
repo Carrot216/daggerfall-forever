@@ -1459,7 +1459,8 @@ export function hotbarDropSpell(i, sp, page = activeHotbarPage()) {
 export function hotbarShownSlotOf(thing, opts = {}) {
   const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
   if (!loc) return -1;
-  if (loc.page !== activeHotbarPage()) return -1;
+  const activePage = Math.min(activeHotbarPage(), hotbarCount() - 1);
+  if (loc.page !== activePage) return -1;
   return loc.slot >= 0 && loc.slot < hotbarSize() ? loc.slot : -1;
 }
 
@@ -1467,7 +1468,8 @@ export function hotbarShownSlotOf(thing, opts = {}) {
 export function hotbarShownLocationOf(thing, opts = {}) {
   const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
   if (!loc || loc.slot < 0 || loc.slot >= hotbarSize()) return null;
-  return { page: loc.page, slot: loc.slot, active: loc.page === activeHotbarPage() };
+  const activePage = Math.min(activeHotbarPage(), hotbarCount() - 1);
+  return { page: loc.page, slot: loc.slot, active: loc.page === activePage };
 }
 
 function findFreeAcrossBars(size) {

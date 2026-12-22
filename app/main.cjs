@@ -2220,7 +2220,7 @@ ipcMain.on('dagger:private-server', (e) => { e.returnValue = priv ? { url: priv.
 // storage must exist before the first module reads a setting.
 ipcMain.on('dagger:user-data-path', (e) => { e.returnValue = app.getPath('userData'); });
 ipcMain.on('dagger:open-screenshots-folder', (e) => {
-  if (gameWindow && !gameWindow.isDestroyed() && e.sender !== gameWindow.webContents) return;
+  if (!gameWindow || gameWindow.isDestroyed() || e.sender !== gameWindow.webContents) return;
   try {
     const dir = getScreenshotsDir(app.getPath('userData'));
     fs.mkdirSync(dir, { recursive: true });
@@ -2230,7 +2230,7 @@ ipcMain.on('dagger:open-screenshots-folder', (e) => {
   }
 });
 ipcMain.on('dagger:open-mods-folder', (e) => {
-  if (gameWindow && !gameWindow.isDestroyed() && e.sender !== gameWindow.webContents) return;
+  if (!gameWindow || gameWindow.isDestroyed() || e.sender !== gameWindow.webContents) return;
   try {
     const dir = path.join(app.getPath('userData'), 'Mods');
     fs.mkdirSync(dir, { recursive: true });

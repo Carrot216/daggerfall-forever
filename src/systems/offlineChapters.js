@@ -1698,7 +1698,9 @@ export function findCommissionPackPieces(comm, playerEntity) {
     // Offline single-player design: accept any matching item regardless of provenance/origin.
     if (r && Number.isInteger(r.templateIndex) && it.templateIndex === r.templateIndex) {
       if (r.metal != null && Number.isInteger(r.material)) {
-        const mat = Number.isInteger(it.nativeMaterialValue) ? it.nativeMaterialValue : it.material;
+        const mat = Number.isInteger(it.nativeMaterialValue)
+          ? it.nativeMaterialValue
+          : (Number.isInteger(it.material) ? it.material : 0);
         return mat === r.material;
       }
       return true;
