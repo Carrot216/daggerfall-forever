@@ -4,7 +4,7 @@
 // Initializes scripted native plugins (plugin.js) from active mods.
 // Passes isolated `api` context to mod's `init(api)` function.
 
-import { getActiveMods, readModFile } from './modRegistry.js';
+import { getActiveMods, getModDependencies, readModFile } from './modRegistry.js';
 import {
   createModApi,
   unregisterModPerks,
@@ -32,6 +32,21 @@ const _virtualInitHandlers = new Map();
 
 /** @type {Map<string, string>} */
 const _pluginErrors = new Map();
+
+/** @type {Set<{ onBegin?: () => void, onEnd?: () => void }>} */
+const _reloadHooks = new Set();
+
+/**
+ * Register batch hooks called before and after `reloadActiveModPlugins()` so
+ * asset registries can defer cache sweeps until reload finishes.
+ * @param {{ onBegin?: () => void, onEnd?: () => void }} hook
+ * @returns {() => void}
+ */
+export function registerModReloadHook(hook) {
+  if (!hook || typeof hook !== 'object') return () => {};
+  _reloadHooks.add(hook);
+  return () => _reloadHooks.delete(hook);
+}
 
 function cleanupModPartialState(modId, opts = undefined) {
   removeModListeners(modId);
@@ -101,6 +116,16 @@ export async function loadActiveModPlugins() {
   for (const mod of activeMods) {
     if (gen !== _loadGeneration) return;
     if (_loadedPluginIds.has(mod.id) || _loadingPluginIds.has(mod.id) || _failedPluginIds.has(mod.id)) continue;
+
+    // Cascade skip if any required dependency failed plugin initialization
+    const failedReqDep = getModDependencies(mod.id).find((d) => !d.optional && _failedPluginIds.has(d.id));
+    if (failedReqDep) {
+      const msg = `Required dependency '${failedReqDep.id}' failed to initialize`;
+      _failedPluginIds.add(mod.id);
+      _pluginErrors.set(mod.id, msg);
+      console.warn(`[ModPluginLoader] Skipping '${mod.id}': ${msg}`);
+      continue;
+    }
 
     const entryFile = mod.manifest?.entry;
     const virtualHandler = _virtualInitHandlers.get(mod.id);
@@ -218,12 +243,21 @@ export function unloadModPlugins(opts = undefined) {
  * belonging to mods that remain enabled.
  */
 export async function reloadActiveModPlugins() {
-  unloadModPlugins({ preserveActiveEffects: true });
-  const gen = _loadGeneration;
-  await loadActiveModPlugins();
-  if (gen !== _loadGeneration) return;
-  pruneUnloadedModEffects();
-  refreshModPlayerState();
+  for (const hook of _reloadHooks) {
+    try { hook.onBegin?.(); } catch (err) { console.warn('[ModPluginLoader] Reload onBegin hook error:', err); }
+  }
+  try {
+    unloadModPlugins({ preserveActiveEffects: true });
+    const gen = _loadGeneration;
+    await loadActiveModPlugins();
+    if (gen !== _loadGeneration) return;
+    pruneUnloadedModEffects();
+    refreshModPlayerState();
+  } finally {
+    for (const hook of _reloadHooks) {
+      try { hook.onEnd?.(); } catch (err) { console.warn('[ModPluginLoader] Reload onEnd hook error:', err); }
+    }
+  }
 }
 
 /**

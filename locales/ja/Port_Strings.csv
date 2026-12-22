@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,栄光の挑戦者
 living.nemesis.archetype.grudge,怨恨の復讐者
 living.nemesis.archetype.marauder,混沌の略奪者
 rvn.page.off,レヴェナントは設定でオフになっています。
+menu.mods.depError,依存関係エラー
+menu.mods.requires,必須
+menu.mods.sharedAssets,共有アセット

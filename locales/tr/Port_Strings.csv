@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Şan Meydan Okuyucusu
 living.nemesis.archetype.grudge,Kinli İntikamcı
 living.nemesis.archetype.marauder,Kaotik Yağmacı
 rvn.page.off,Hortlaklar ayarlarda kapalı.
+menu.mods.depError,Bağımlılık hatası
+menu.mods.requires,Gerektirir
+menu.mods.sharedAssets,Paylaşılan Varlıklar

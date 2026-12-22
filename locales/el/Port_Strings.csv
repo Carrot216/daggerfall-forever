@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Διεκδικητής δόξας
 living.nemesis.archetype.grudge,Εκδικητής μνησικακίας
 living.nemesis.archetype.marauder,Χαοτικός επιδρομέας
 rvn.page.off,Οι εκδικητές είναι απενεργοποιημένοι στις ρυθμίσεις.
+menu.mods.depError,Σφάλμα εξάρτησης
+menu.mods.requires,Απαιτεί
+menu.mods.sharedAssets,Κοινόχρηστοι πόροι

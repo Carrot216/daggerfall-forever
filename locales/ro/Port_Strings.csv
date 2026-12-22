@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Provocator al gloriei
 living.nemesis.archetype.grudge,Răzbunător înverșunat
 living.nemesis.archetype.marauder,Prădător haotic
 rvn.page.off,Revenanții sunt dezactivați în setări.
+menu.mods.depError,Eroare de dependență
+menu.mods.requires,Necesită
+menu.mods.sharedAssets,Resurse partajate

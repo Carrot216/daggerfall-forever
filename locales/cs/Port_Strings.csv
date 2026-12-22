@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Vyzyvatel slávy
 living.nemesis.archetype.grudge,Zatrpklý mstitel
 living.nemesis.archetype.marauder,Chaotický nájezdník
 rvn.page.off,Revenanti jsou v nastavení vypnuti.
+menu.mods.depError,Chyba závislosti
+menu.mods.requires,Vyžaduje
+menu.mods.sharedAssets,Sdílené zdroje

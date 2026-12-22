@@ -13,7 +13,14 @@ import {
 } from './dataSource.js';
 import { parseNif } from '../formats/morrowind/mwNifFile.js';
 import { flattenNif } from '../formats/morrowind/mwNifMesh.js';
-import { wrapModes } from '../formats/morrowind/mwTexture.js';
+import { wrapModes, warningImage } from '../formats/morrowind/mwTexture.js';
+import {
+  hasModPropSpecs,
+  getModPropVersion,
+  resolveModPropSpec,
+  decodeModPropTexture,
+  drainRemovedModPropTemplateKeys,
+} from '../systems/mods/modModelRegistry.js';
 import {
   packFpArm,
   preloadArmTextures,
@@ -91,9 +98,11 @@ function releaseTemplateGpu(renderer, entry) {
 function cacheFor(renderer) {
   let c = _rendererCaches.get(renderer);
   const gen = morrowindDataGeneration();
+  const curModVer = getModPropVersion();
   if (!c) {
     c = {
       gen,
+      modVer: curModVer,
       templates: new Map(),
       version: 0,
       archivesPromise: null,
@@ -102,18 +111,32 @@ function cacheFor(renderer) {
       frameBuilds: 0,
     };
     _rendererCaches.set(renderer, c);
-  } else if (c.gen !== gen) {
-    for (const entry of c.templates.values()) releaseTemplateGpu(renderer, entry);
-    c.templates.clear();
-    c.gen = gen;
-    c.version++;
-    c.archivesPromise = null;
-    c.archives = null;
+  } else {
+    if (c.gen !== gen) {
+      for (const entry of c.templates.values()) releaseTemplateGpu(renderer, entry);
+      c.templates.clear();
+      c.gen = gen;
+      c.version++;
+      c.archivesPromise = null;
+      c.archives = null;
+    }
+    if (c.modVer !== curModVer) {
+      const removed = drainRemovedModPropTemplateKeys();
+      for (const key of removed) {
+        const entry = c.templates.get(key);
+        if (entry) {
+          releaseTemplateGpu(renderer, entry);
+          c.templates.delete(key);
+        }
+      }
+      c.modVer = curModVer;
+      c.version++;
+    }
   }
   return c;
 }
 
-async function buildTemplate(renderer, cache, nifPath, genAtStart) {
+async function buildTemplate(renderer, cache, nifPath, genAtStart, spec = null) {
   const entry = cache.templates.get(nifPath);
   if (!entry) return;
   const fail = (reason) => {
@@ -122,6 +145,81 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart) {
     cache.version++;
   };
   try {
+    // Mod API v2.3: static mod .nif prop (works with or without Morrowind Data Files)
+    if (spec?.isMod && spec.source) {
+      const pieces = spec.source.pieces;
+      const bounds = spec.source.bounds;
+      if (!pieces?.length || !bounds) {
+        fail('invalid mod prop source');
+        return;
+      }
+      const packed = packFpArm(pieces);
+      const mesh = renderer.createCharacterMesh(packed.packed, { uv: true, bounds: false });
+      if (!mesh) {
+        fail('createCharacterMesh returned null');
+        return;
+      }
+      mesh.ranges = packed.ranges;
+      let mwTextures = null;
+      let mwArchivesTried = false;
+      const decodedModTex = new Map();
+      for (const r of mesh.ranges || []) {
+        if (!r.textureFile) continue;
+        let texEntry = decodedModTex.get(r.textureFile);
+        if (texEntry === undefined) {
+          texEntry = null;
+          if (typeof spec.source.textureResolver === 'function') {
+            try {
+              const resolved = await spec.source.textureResolver(r.textureFile);
+              if (resolved) {
+                const path = typeof resolved === 'object' && resolved.path ? resolved.path : r.textureFile;
+                const bytes = resolved instanceof Uint8Array || resolved instanceof ArrayBuffer ? resolved : resolved.bytes;
+                if (bytes) {
+                  const img = await decodeModPropTexture(path, bytes);
+                  if (img?.mips) texEntry = { image: img };
+                }
+              }
+            } catch {
+              texEntry = null;
+            }
+          }
+          if (!texEntry && morrowindDataCount() > 0) {
+            if (!mwArchivesTried) {
+              mwArchivesTried = true;
+              try {
+                if (!cache.archives) {
+                  cache.archivesPromise ??= loadMorrowindArchives().catch(() => null);
+                  cache.archives = await cache.archivesPromise;
+                }
+                if (cache.archives?.length) {
+                  await preloadArmTextures(pieces, cache.archives, genAtStart);
+                  mwTextures = collectArmTextures(pieces, cache.archives, genAtStart);
+                }
+              } catch {
+                mwTextures = null;
+              }
+            }
+            texEntry = mwTextures?.get(r.textureFile) ?? null;
+          }
+          if (!texEntry) {
+            texEntry = { image: warningImage() };
+          }
+          decodedModTex.set(r.textureFile, texEntry);
+        }
+        if (texEntry?.image?.mips) {
+          const m = r.piece?.material;
+          r.tex = acquireCharacterTexture(renderer, texEntry.image.mips, wrapModes(m ? m.clampMode : 3));
+          r.alphaCut = m && m.alphaTest ? (m.alphaThreshold || 0) / 255 : 0;
+        }
+      }
+      entry.mesh = mesh;
+      entry.bounds = bounds;
+      entry.status = 'ready';
+      entry.error = null;
+      cache.version++;
+      return;
+    }
+
     if (!cache.archives) {
       cache.archivesPromise ??= loadMorrowindArchives().catch(() => null);
       cache.archives = await cache.archivesPromise;
@@ -199,7 +297,7 @@ async function buildTemplate(renderer, cache, nifPath, genAtStart) {
   }
 }
 
-function requestTemplate(renderer, cache, nifPath) {
+function requestTemplate(renderer, cache, nifPath, spec = null) {
   let entry = cache.templates.get(nifPath);
   if (entry) return entry;
   if (cache.frameBuildStamp !== _globalFrameStamp) {
@@ -210,7 +308,7 @@ function requestTemplate(renderer, cache, nifPath) {
   cache.frameBuilds++;
   entry = { status: 'loading', mesh: null, bounds: null, error: null };
   cache.templates.set(nifPath, entry);
-  void buildTemplate(renderer, cache, nifPath, cache.gen);
+  void buildTemplate(renderer, cache, nifPath, cache.gen, spec);
   return entry;
 }
 
@@ -237,13 +335,14 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
     add(archive, record, batch, base, size, opts = null) {
       if (_destroyed || !batch || !base || typeof base.length !== 'number' || base.length < 3) return false;
       if (!Number.isFinite(base[0]) || !Number.isFinite(base[1]) || !Number.isFinite(base[2])) return false;
-      const spec = mwPropSpecOf(archive, record);
+      const spec = resolveModPropSpec(archive, record) ?? mwPropSpecOf(archive, record);
       if (!spec) return false;
       const isHidden = typeof opts?.isHidden === 'function' ? opts.isHidden : null;
       const wasHidden = isHidden ? Boolean(isHidden()) : false;
       if (isHidden) _hasDynamicHide = true;
       placements.push({
         spec,
+        isMod: Boolean(spec.isMod),
         batch,
         base: [base[0], base[1], base[2]],
         size: { w: Number(size?.w) || 1, h: Number(size?.h) || 1 },
@@ -324,7 +423,10 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
 
     draw(eye) {
       if (_destroyed || !renderer || !placements.length) return 0;
-      if (!hasData()) {
+      const modOn = hasModPropSpecs();
+      const rawBudget = getBudget();
+      const mwOn = hasData() && rawBudget > 0;
+      if (!mwOn && !modOn) {
         if (_activeDraw.length > 0) {
           for (let i = 0; i < _activeDraw.length; i++) {
             const p = _activeDraw[i];
@@ -332,33 +434,26 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
             if (p.batch) p.batch.castOnly = false;
           }
           _activeDraw.length = 0;
-          _selValid = false;
         }
+        const existingCache = _rendererCaches.get(renderer);
+        if (existingCache && existingCache.modVer !== getModPropVersion()) {
+          getCache(renderer);
+        }
+        _lastBudget = 0;
+        _selValid = !hasData();
         return 0;
       }
       _globalFrameStamp++;
       _lastActiveLayer = layer;
-      const budget = getBudget();
-      if (!(budget > 0)) {
-        if (_activeDraw.length > 0) {
-          for (let i = 0; i < _activeDraw.length; i++) {
-            const p = _activeDraw[i];
-            p.active = false;
-            if (p.batch) p.batch.castOnly = false;
-          }
-          _activeDraw.length = 0;
-        }
-        _lastBudget = 0;
-        _selValid = true;
-        return 0;
-      }
+      const budget = mwOn ? rawBudget : MW_PROPS_BUDGET.near;
+      if (!(budget > 0)) return 0;
 
       if (!eye || typeof eye.length !== 'number' || eye.length < 3 || !Number.isFinite(eye[0]) || !Number.isFinite(eye[1]) || !Number.isFinite(eye[2])) {
         return 0;
       }
 
       const cache = getCache(renderer);
-      const radius = Math.max(0, Number(getRadius()) || 0);
+      const radius = Math.max(0, Number(mwOn ? getRadius() : MW_PROPS_RADIUS.near) || 0);
       const maxRadiusSq = radius * radius;
       const ex = eye[0], ey = eye[1], ez = eye[2];
       const movedSq = Number.isFinite(_lastEyeX)
@@ -389,7 +484,7 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
         _candidates.length = 0;
         for (let i = 0; i < placements.length; i++) {
           const p = placements[i];
-          if (p.batch?._dead || p.isHidden?.()) {
+          if ((!p.isMod && !mwOn) || p.batch?._dead || p.isHidden?.()) {
             if (p.active) {
               p.active = false;
               if (p.batch) p.batch.castOnly = false;
@@ -418,7 +513,7 @@ export function createMwPropsLayer(renderer, { getCache = cacheFor, getBudget = 
         for (let i = 0; i < _candidates.length; i++) {
           const p = _candidates[i];
           if (i < limit) {
-            const tpl = requestTemplate(renderer, cache, p.spec.nif);
+            const tpl = requestTemplate(renderer, cache, p.spec.nif, p.spec);
             if (tpl && tpl.status === 'ready' && tpl.mesh && tpl.bounds) {
               if (p.matrixBounds !== tpl.bounds) {
                 const ok = computePropModelMatrix(p.base, p.size, tpl.bounds, p.spec, p.modelMatrix);

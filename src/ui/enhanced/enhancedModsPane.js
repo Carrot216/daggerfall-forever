@@ -18,6 +18,9 @@ import {
   getModSetting,
   setModSetting,
   resetModSettings,
+  getModDependencies,
+  getModDependencyError,
+  normalizeSharedAssets,
 } from '../../systems/mods/modRegistry.js';
 import { syncModData, isModDataSynced } from '../../systems/mods/modDataSync.js';
 import {
@@ -227,6 +230,11 @@ export function drawModsPane(body, rerender, opts = {}) {
       tags.append(el('span', 'mod-tag tag-local-port', `Localhost ${localPorts.map((p) => `:${p}`).join(', ')}`));
     }
 
+    const sharedAssets = normalizeSharedAssets(mod.manifest);
+    if (sharedAssets.enabled) {
+      tags.append(el('span', 'mod-tag tag-shared-assets', t('menu.mods.sharedAssets', 'Shared Assets')));
+    }
+
     headerRow.append(titleArea, tags);
     card.append(headerRow);
 
@@ -237,8 +245,19 @@ export function drawModsPane(body, rerender, opts = {}) {
     if (mod.manifest?.description) {
       card.append(el('p', 'mod-desc', mod.manifest.description));
     }
+
+    const reqDeps = getModDependencies(mod.id).filter((d) => !d.optional);
+    if (reqDeps.length > 0) {
+      card.append(el('p', 'meta mod-deps', `${t('menu.mods.requires', 'Requires')}: ${reqDeps.map((d) => d.id).join(', ')}`));
+    }
+
     if (mod.error) {
       card.append(el('p', 'meta mod-manifest-error', `${t('menu.mods.error', 'Error')}: ${mod.error}`));
+    }
+
+    const depErr = getModDependencyError(mod.id);
+    if (depErr) {
+      card.append(el('p', 'meta mod-dep-error', `${t('menu.mods.depError', 'Dependency error')}: ${depErr}`));
     }
 
     const runtimeErr = getPluginError(mod.id);

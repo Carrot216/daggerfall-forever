@@ -5,7 +5,7 @@
 // non-destructive APIs for game systems (Combat, Potions, Encounters).
 // Defaults to exact vanilla values (zero side effects) if no mods are installed.
 
-import { getActiveMods, readModFile, readModFileBytes } from './modRegistry.js';
+import { getActiveMods, readModFile, readModFileBytes, listModFiles } from './modRegistry.js';
 import { deepMerge } from './jsonMerge.js';
 import { POTION_RECIPES } from '../potionRecipes.js';
 import { overrideModPotionRecipes, potionRecipeKey } from '../potions.js';
@@ -21,6 +21,67 @@ import {
   setModAnimOverride,
   clearDataModAnimations,
 } from './modAnimationRegistry.js';
+import {
+  registerModClipOverride,
+  registerModMusicCategory,
+  clearDataModAudio,
+} from './modAudioRegistry.js';
+import {
+  registerModMusicTrack,
+  clearDataModMusicTracks,
+} from '../musicReplacement.js';
+import {
+  MOD_TEXTURE_ARCHIVE_MIN,
+  textureEntry,
+  beginModTextureBatch,
+  endModTextureBatch,
+  registerModTextures,
+  clearDataModTextures,
+} from '../textureReplacement.js';
+import {
+  beginModModelBatch,
+  endModModelBatch,
+  registerModPropNif,
+  setModPropMapping,
+  registerModAlias,
+  clearDataModModels,
+} from './modModelRegistry.js';
+
+function makeModTextureResolver(modId, texturesDir = '') {
+  const cleanDir = typeof texturesDir === 'string'
+    ? texturesDir.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '')
+    : '';
+  const exts = ['.dds', '.png', '.webp', '.tga', '.bmp'];
+  return (texFile) => {
+    if (typeof texFile !== 'string' || !texFile.trim()) return null;
+    const norm = texFile.replace(/\\/g, '/').toLowerCase().replace(/^\/+/, '');
+    if (!norm || norm.split('/').includes('..')) return null;
+    const base = norm.slice(norm.lastIndexOf('/') + 1);
+    const baseNoExt = base.includes('.') ? base.slice(0, base.lastIndexOf('.')) : base;
+    const normNoExt = norm.includes('.') && norm.lastIndexOf('.') > norm.lastIndexOf('/')
+      ? norm.slice(0, norm.lastIndexOf('.'))
+      : norm;
+    const candidates = [];
+    if (cleanDir && !cleanDir.split('/').includes('..')) {
+      candidates.push(`${cleanDir}/${base}`);
+      for (const ext of exts) candidates.push(`${cleanDir}/${baseNoExt}${ext}`);
+      candidates.push(`${cleanDir}/${norm}`);
+      for (const ext of exts) candidates.push(`${cleanDir}/${normNoExt}${ext}`);
+    }
+    candidates.push(norm);
+    for (const ext of exts) candidates.push(`${normNoExt}${ext}`);
+    candidates.push(`textures/${base}`);
+    for (const ext of exts) candidates.push(`textures/${baseNoExt}${ext}`);
+    const seen = new Set();
+    for (const cand of candidates) {
+      if (seen.has(cand)) continue;
+      seen.add(cand);
+      const bytes = readModFileBytes(modId, cand);
+      if (bytes && bytes.byteLength > 0) return { path: cand, bytes };
+    }
+    return null;
+  };
+}
 
 export const MOD_ITEM_TEMPLATE_MIN = 9000;
 
@@ -79,6 +140,10 @@ function clearModContentRegistrations() {
   clearModAlchemyEffects();
   clearModIngredients();
   clearDataModAnimations();
+  clearDataModAudio();
+  clearDataModMusicTracks();
+  clearDataModTextures();
+  clearDataModModels();
 }
 
 export const getModShopIngredients = (buildingName) =>
@@ -209,7 +274,10 @@ export function syncModData() {
     plate: [7, 8, 8, 9, 10, 11, 11, 12, 13, 14],
   };
   clearModLocaleStrings();
-  clearModContentRegistrations();
+  beginModTextureBatch();
+  beginModModelBatch();
+  try {
+    clearModContentRegistrations();
   const activeMods = getActiveMods();
 
   // 1. Sync Combat Overrides
@@ -613,7 +681,239 @@ export function syncModData() {
     }
   }
 
+  // 9. Custom audio clip overrides (data.audio)
+  for (const mod of activeMods) {
+    const audioPath = mod.manifest?.data?.audio;
+    if (!audioPath) continue;
+    const raw = readModFile(mod.id, audioPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed?.overrides) ? parsed.overrides : (Array.isArray(parsed) ? parsed : []);
+      for (const entry of list) {
+        if (!entry || typeof entry !== 'object') continue;
+        const target = entry.soundId != null ? { soundId: Number(entry.soundId) } : entry.clip;
+        const files = Array.isArray(entry.files)
+          ? entry.files.filter((f) => typeof f === 'string' && f.trim())
+          : (typeof entry.file === 'string' && entry.file.trim() ? [entry.file.trim()] : []);
+        if (!target || files.length === 0) continue;
+        const variants = files.map((file) => ({
+          cacheKey: `data:${file}`,
+          loadBytes: () => readModFileBytes(mod.id, file),
+        }));
+        const res = registerModClipOverride(mod.id, target, variants, {
+          priority: entry.priority ?? 100,
+          volume: entry.volume ?? 1,
+          pitch: entry.pitch ?? 1,
+          loop: entry.loop !== false,
+          origin: 'data',
+        });
+        if (!res.ok) {
+          console.warn(`[ModDataSync] Invalid audio override in mod '${mod.id}': ${res.error}`);
+        }
+      }
+    } catch (e) {
+      console.warn(`[ModDataSync] Failed to parse audio data in mod ${mod.id}:`, e?.message ?? e);
+    }
+  }
+
+  // 10. Custom music overrides (data.music)
+  for (const mod of activeMods) {
+    const musicPath = mod.manifest?.data?.music;
+    if (!musicPath) continue;
+    const raw = readModFile(mod.id, musicPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.songs)) {
+        for (const entry of parsed.songs) {
+          if (!entry || typeof entry.song !== 'string' || typeof entry.file !== 'string') continue;
+          const file = entry.file.trim();
+          if (!file) continue;
+          registerModMusicTrack(mod.id, entry.song, () => readModFileBytes(mod.id, file), {
+            priority: entry.priority ?? 100,
+            origin: 'data',
+            fileName: file,
+          });
+        }
+      }
+      if (Array.isArray(parsed?.categories)) {
+        for (const entry of parsed.categories) {
+          if (!entry || typeof entry.category !== 'string') continue;
+          const files = Array.isArray(entry.files)
+            ? entry.files.filter((f) => typeof f === 'string' && f.trim())
+            : (typeof entry.file === 'string' && entry.file.trim() ? [entry.file.trim()] : []);
+          if (files.length === 0) continue;
+          const tracks = files.map((file) => {
+            const lower = file.toLowerCase();
+            const mimeType = lower.endsWith('.mp3')
+              ? 'audio/mpeg'
+              : lower.endsWith('.wav')
+                ? 'audio/wav'
+                : lower.endsWith('.flac')
+                  ? 'audio/flac'
+                  : lower.endsWith('.m4a')
+                    ? 'audio/mp4'
+                    : 'audio/ogg';
+            return {
+              id: `${mod.id}:${file}`,
+              mimeType,
+              loadBytes: () => readModFileBytes(mod.id, file),
+            };
+          });
+          registerModMusicCategory(mod.id, entry.category, tracks, {
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+        }
+      }
+    } catch (e) {
+      console.warn(`[ModDataSync] Failed to parse music data in mod ${mod.id}:`, e?.message ?? e);
+    }
+  }
+
+  // 11. Custom texture overrides & stand-in archives (data.textures)
+  for (let modOrder = 0; modOrder < activeMods.length; modOrder++) {
+    const mod = activeMods[modOrder];
+    const texPath = mod.manifest?.data?.textures;
+    if (!texPath) continue;
+    const raw = readModFile(mod.id, texPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      const batch = [];
+      const basePriority = Number.isFinite(Number(parsed?.priority)) ? Number(parsed.priority) : 100;
+      const baseLazy = parsed?.lazy !== false;
+      const baseReadOnly = parsed?.readOnly === true;
+
+      if (typeof parsed?.dir === 'string' && parsed.dir.trim()) {
+        const dir = parsed.dir.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+        const files = listModFiles(mod.id, dir);
+        for (const rel of files) {
+          const entry = textureEntry(rel);
+          if (!entry) continue;
+          batch.push({
+            archive: entry.archive,
+            record: entry.record,
+            frame: entry.frame,
+            map: entry.map,
+            dye: entry.dye,
+            fileName: rel,
+            src: `mod:${mod.id}:${rel}`,
+            load: () => readModFileBytes(mod.id, rel),
+            priority: basePriority,
+            lazy: baseLazy,
+            readOnly: baseReadOnly,
+          });
+        }
+      }
+
+      if (Array.isArray(parsed?.entries)) {
+        for (const row of parsed.entries) {
+          if (!row || !Number.isInteger(row.archive) || !Number.isInteger(row.record) || typeof row.file !== 'string') {
+            continue;
+          }
+          const rel = row.file.replace(/\\/g, '/').trim();
+          if (!rel || rel.startsWith('/') || rel.split('/').includes('..')) continue;
+          if (row.standIn === true && row.archive < MOD_TEXTURE_ARCHIVE_MIN) {
+            console.warn(`[ModDataSync] Skipping standIn texture in '${mod.id}': archive must be >= ${MOD_TEXTURE_ARCHIVE_MIN}`);
+            continue;
+          }
+          batch.push({
+            archive: row.archive,
+            record: row.record,
+            frame: row.frame ?? 0,
+            map: row.map ?? 'Albedo',
+            dye: row.dye ?? null,
+            standIn: row.standIn === true,
+            cutout: row.cutout === true,
+            offset: row.offset ?? null,
+            fileName: rel,
+            src: `mod:${mod.id}:${rel}`,
+            load: () => readModFileBytes(mod.id, rel),
+            priority: Number.isFinite(Number(row.priority)) ? Number(row.priority) : basePriority,
+            lazy: row.lazy !== undefined ? Boolean(row.lazy) : baseLazy,
+            readOnly: row.readOnly !== undefined ? Boolean(row.readOnly) : baseReadOnly,
+          });
+        }
+      }
+
+      if (batch.length > 0) {
+        registerModTextures(mod.id, batch, { origin: 'data', modOrder });
+      }
+    } catch (e) {
+      console.warn(`[ModDataSync] Failed to parse textures data in mod ${mod.id}:`, e?.message ?? e);
+    }
+  }
+
+  // 12. Custom static 3D props & ARCH3D aliases (data.models)
+  for (const mod of activeMods) {
+    const modelsPath = mod.manifest?.data?.models;
+    if (!modelsPath) continue;
+    const raw = readModFile(mod.id, modelsPath);
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.props)) {
+        for (const entry of parsed.props) {
+          if (!entry || typeof entry.nif !== 'string' || !entry.nif.trim()) continue;
+          if (!Number.isInteger(entry.archive) || !Number.isInteger(entry.record)) continue;
+          const rel = entry.nif.replace(/\\/g, '/').trim();
+          if (!rel || rel.startsWith('/') || rel.split('/').includes('..')) continue;
+          const bytes = readModFileBytes(mod.id, rel);
+          if (!bytes) {
+            console.warn(`[ModDataSync] Missing NIF file '${rel}' in mod '${mod.id}'`);
+            continue;
+          }
+          const sourceId = typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : rel;
+          const resolver = makeModTextureResolver(mod.id, entry.texturesDir || '');
+          const srcRes = registerModPropNif(mod.id, sourceId, bytes, {
+            textureResolver: resolver,
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+          if (!srcRes.ok) {
+            console.warn(`[ModDataSync] Invalid NIF '${rel}' in mod '${mod.id}': ${srcRes.error}`);
+            continue;
+          }
+          const mapRes = setModPropMapping(mod.id, {
+            archive: entry.archive,
+            record: entry.record,
+            sourceId,
+            scaleBias: entry.scaleBias ?? 1.0,
+            gridYaw: Boolean(entry.gridYaw),
+            label: entry.label || sourceId,
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+          if (!mapRes.ok) {
+            console.warn(`[ModDataSync] Invalid prop mapping in mod '${mod.id}': ${mapRes.error}`);
+          }
+        }
+      }
+      if (Array.isArray(parsed?.aliases)) {
+        for (const entry of parsed.aliases) {
+          if (!entry || !Number.isInteger(entry.id) || !Number.isInteger(entry.model)) continue;
+          registerModAlias(mod.id, entry.id, {
+            model: entry.model,
+            remap: entry.remap && typeof entry.remap === 'object' ? entry.remap : {},
+            turn: Number(entry.turn) || 0,
+          }, {
+            priority: entry.priority ?? 100,
+            origin: 'data',
+          });
+        }
+      }
+    } catch (e) {
+      console.warn(`[ModDataSync] Failed to parse models data in mod ${mod.id}:`, e?.message ?? e);
+    }
+  }
+
   _synced = true;
+  } finally {
+    endModModelBatch();
+    endModTextureBatch();
+  }
 }
 
 /**
@@ -1041,5 +1341,12 @@ export function _resetModDataSync() {
   _synced = false;
   overrideModPotionRecipes(null);
   clearModLocaleStrings();
-  clearModContentRegistrations();
+  beginModTextureBatch();
+  beginModModelBatch();
+  try {
+    clearModContentRegistrations();
+  } finally {
+    endModModelBatch();
+    endModTextureBatch();
+  }
 }

@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Äroutmanare
 living.nemesis.archetype.grudge,Bitter hämnare
 living.nemesis.archetype.marauder,Kaotisk marodör
 rvn.page.off,Gengångare är avstängda i inställningarna.
+menu.mods.depError,Beroendefel
+menu.mods.requires,Kräver
+menu.mods.sharedAssets,Delade resurser

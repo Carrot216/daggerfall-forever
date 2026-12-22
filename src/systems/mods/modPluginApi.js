@@ -26,8 +26,75 @@ import {
   registerSkillRaisedListener,
   ensureCustomSkillEntry,
 } from '../skills.js';
+import {
+  bindModAudioRuntime,
+  beginModAudioBatch,
+  endModAudioBatch,
+  registerModClipOverride,
+  clearModClipOverride,
+  registerModCustomSound,
+  unregisterModCustomSound,
+  playModCustomSound,
+  play3dModCustomSound,
+  registerModMusicCategory,
+  clearModMusicCategory,
+  clearModAudioForMod,
+  setModMusicTrackObserver,
+  _resetModAudioRegistry,
+} from './modAudioRegistry.js';
+import {
+  registerModMusicTrack,
+  unregisterModMusicTrack,
+  clearModMusicTracksForMod,
+  _resetModMusicTracks,
+} from '../musicReplacement.js';
+import {
+  audio,
+  decodableCopy,
+  registerSoundInterceptor,
+  unregisterSoundInterceptor,
+  setLoopBufferOverride,
+} from '../audio.js';
+import {
+  music,
+  registerExternalMusicDelegate,
+  unregisterExternalMusicDelegate,
+  yieldExternalMusicExcept,
+  setMusicTrackObserver,
+} from '../music.js';
+import {
+  MOD_TEXTURE_ARCHIVE_MIN,
+  textureEntry,
+  textureKey,
+  textureTierEpoch,
+  beginModTextureBatch,
+  endModTextureBatch,
+  registerModTextures,
+  unregisterModTexture,
+  clearModTexturesForMod,
+  modTextureCount,
+  bundleBudgetBytes,
+  bundleDecodedBytes,
+  _resetModTextures,
+} from '../textureReplacement.js';
+import {
+  beginModModelBatch,
+  endModModelBatch,
+  parseStaticNifBytes,
+  registerModPropNif,
+  unregisterModPropNif,
+  setModPropMapping,
+  clearModPropMapping,
+  listModPropMappings,
+  registerModMesh,
+  unregisterModMesh,
+  registerModAlias,
+  unregisterModAlias,
+  clearModModelsForMod,
+  _resetModModelRegistry,
+} from './modModelRegistry.js';
 import { SOUND } from '../soundClips.js';
-import { audio } from '../audio.js';
+import { registerModReloadHook } from './modPluginLoader.js';
 import { computeEntityMods, registerEntityFold, registerWeaponBlowMod, EMPTY_MODS } from '../entityMods.js';
 import { registerBlowTakenMod } from '../blowTaken.js';
 import { registerSwingPaceMod } from '../../characters/weaponStates.js';
@@ -46,7 +113,21 @@ import { getInteractionMode, setInteractionMode, interactionModeText, onInteract
 import { onMotorStep } from '../../player/motor.js';
 import { currentWeather, currentWeatherEnum } from '../weather/weatherSim.js';
 import { dateFromClassicMinutes } from '../gameDate.js';
-import { getMod, getModSetting, setModSetting, getModSettingsSchema, readModFile, readModFileBytes, listModFiles } from './modRegistry.js';
+import {
+  getMod,
+  getModSetting,
+  setModSetting,
+  getModSettingsSchema,
+  readModFile,
+  readModFileBytes,
+  listModFiles,
+  getModSnapshot,
+  listModSnapshots,
+  canModReadSharedAssets,
+  listSharedModFiles,
+  readSharedModFile,
+  readSharedModFileBytes,
+} from './modRegistry.js';
 import { registerItemUseHandler, itemUseHandler, setItemFields, mintCondition, templateByIndex } from '../item/itemTemplates.js';
 import { legendaryById, applyRarity } from '../loot/lootRarity.js';
 import {
@@ -175,6 +256,9 @@ let _skipActiveEffectCleanup = false;
 /** @type {Map<string, Set<() => void>>} */
 const _modCleanups = new Map();
 
+/** @type {Map<string, { modId: string, serviceName: string, iface: any }>} */
+const _modServices = new Map();
+
 /** @type {Map<string, Map<string, any>>} */
 const _modStatusChips = new Map();
 let _modStatusChipsVersion = 0;
@@ -248,6 +332,7 @@ let _movementState = {
 };
 let _secondAccum = 0;
 let _bridgesWired = false;
+let _reloadHookWired = false;
 
 export function addModCleanup(modId, fn) {
   let set = _modCleanups.get(modId);
@@ -290,7 +375,35 @@ export function setModMovementState(nextState) {
 /**
  * Wire core engine listeners once (idempotent) to forward gameplay events onto modEventBus.
  */
+// Bind audio/music runtime to modAudioRegistry synchronously once audio/music modules are loaded.
+bindModAudioRuntime({
+  audio,
+  decodableCopy,
+  registerSoundInterceptor,
+  unregisterSoundInterceptor,
+  setLoopBufferOverride,
+  music,
+  registerExternalMusicDelegate,
+  unregisterExternalMusicDelegate,
+  yieldExternalMusicExcept,
+});
+
 export function ensureModEngineBridges() {
+  if (!_reloadHookWired) {
+    _reloadHookWired = true;
+    registerModReloadHook({
+      onBegin: () => {
+        beginModAudioBatch();
+        beginModTextureBatch();
+        beginModModelBatch();
+      },
+      onEnd: () => {
+        endModAudioBatch();
+        endModTextureBatch();
+        endModModelBatch();
+      },
+    });
+  }
   if (_bridgesWired) return;
   _bridgesWired = true;
 
@@ -336,6 +449,8 @@ export function ensureModEngineBridges() {
   registerSkillRaisedListener('__modBridge', (entity, skillId, newValue) => {
     emitModEvent('skillRaised', { entity, skillId, newValue });
   });
+  setMusicTrackObserver((info) => emitModEvent('music:trackChanged', info));
+  setModMusicTrackObserver((info) => emitModEvent('music:trackChanged', info));
 }
 
 export function getModStatusChips() {
@@ -388,6 +503,13 @@ export function cleanupModResources(modId, { preserveActiveEffects = false } = {
   unregisterModSkills(modId);
   unregisterRuntimeOfferedSpells(modId);
   clearModAnimationsForMod(modId, { origin: 'plugin' });
+  clearModAudioForMod(modId, { origin: 'plugin' });
+  clearModMusicTracksForMod(modId, { origin: 'plugin' });
+  clearModTexturesForMod(modId, { origin: 'plugin' });
+  clearModModelsForMod(modId, { origin: 'plugin' });
+  for (const [svcKey, svc] of _modServices.entries()) {
+    if (svc.modId === modId) _modServices.delete(svcKey);
+  }
   const audioChannels = _modAudioChannels.get(modId);
   if (audioChannels) {
     for (const ch of audioChannels) {
@@ -465,6 +587,82 @@ export function createModApi(modId) {
        * @param {Function} handler
        */
       off: (event, handler) => offModEvent(event, handler),
+      /**
+       * Emit a mod-namespaced event (`mod:...`). Engine event names are rejected.
+       * @param {string} event
+       * @param {any} [payload]
+       * @returns {boolean}
+       */
+      emit: (event, payload) => {
+        if (typeof event !== 'string' || !event.startsWith('mod:') || event.length <= 4) {
+          console.warn(`[Mod:${modId}] Rejected api.events.emit('${String(event)}'): event name must start with 'mod:'.`);
+          return false;
+        }
+        emitModEvent(event, payload);
+        return true;
+      },
+    },
+
+    mods: {
+      list: (opts) => listModSnapshots(opts),
+      get: (targetModId) => getModSnapshot(targetModId),
+      isActive: (targetModId) => Boolean(getModSnapshot(targetModId)?.active),
+      /**
+       * Register a service interface exposed to other mods via `api.mods.getService(modId, name)`.
+       * @param {string} serviceName
+       * @param {Record<string, any>|Function} iface
+       */
+      registerService: (serviceName, iface) => {
+        const name = typeof serviceName === 'string' ? serviceName.trim() : '';
+        if (!name || iface == null || (typeof iface !== 'object' && typeof iface !== 'function')) {
+          throw new TypeError('api.mods.registerService: requires non-empty name and object/function interface.');
+        }
+        const key = `${modId}:${name}`;
+        _modServices.set(key, { modId, serviceName: name, iface });
+        const unregister = () => {
+          const cur = _modServices.get(key);
+          if (cur && cur.iface === iface) _modServices.delete(key);
+        };
+        addModCleanup(modId, unregister);
+        emitModEvent('mod:serviceRegistered', { modId, serviceName: name });
+        return unregister;
+      },
+      /**
+       * Look up a service interface registered by an active mod.
+       * @param {string} ownerModId
+       * @param {string} serviceName
+       */
+      getService: (ownerModId, serviceName) => {
+        if (typeof ownerModId !== 'string' || typeof serviceName !== 'string') return null;
+        if (!getModSnapshot(ownerModId)?.active) return null;
+        return _modServices.get(`${ownerModId}:${serviceName.trim()}`)?.iface ?? null;
+      },
+      /**
+       * List registered services (all, or scoped to an owner mod).
+       * @param {string|null} [ownerModId=null]
+       */
+      listServices: (ownerModId = null) => {
+        const out = [];
+        for (const svc of _modServices.values()) {
+          if (ownerModId && svc.modId !== ownerModId) continue;
+          if (!getModSnapshot(svc.modId)?.active) continue;
+          out.push({ modId: svc.modId, serviceName: svc.serviceName });
+        }
+        return out;
+      },
+      canReadAssets: (targetModId, relPath = '') => canModReadSharedAssets(modId, targetModId, relPath),
+      listFiles: (targetModId, subDir = '') => listSharedModFiles(modId, targetModId, subDir),
+      readFile: (targetModId, relPath) => readSharedModFile(modId, targetModId, relPath),
+      readJson: (targetModId, relPath) => {
+        const raw = readSharedModFile(modId, targetModId, relPath);
+        if (raw == null) return null;
+        try {
+          return JSON.parse(raw);
+        } catch {
+          return null;
+        }
+      },
+      readFileBytes: (targetModId, relPath) => readSharedModFileBytes(modId, targetModId, relPath),
     },
 
     player: {
@@ -795,6 +993,216 @@ export function createModApi(modId) {
         const rawCh = typeof channel === 'string' && channel.trim() ? channel.trim() : 'default';
         audio?.stopChannel?.(`mod:${modId}:${rawCh}`);
       },
+      /**
+       * Ephemerally decode and play audio bytes at a 3D scene position (HRTF, anti-NaN safe).
+       * @param {Uint8Array|ArrayBuffer|ArrayBufferView} bytes
+       * @param {ArrayLike<number>} pos
+       * @param {Record<string, any>} [opts]
+       */
+      play3dBuffer: async (bytes, pos, opts = {}) => {
+        if (typeof audio?.play3dBuffer !== 'function') {
+          return { ok: false, error: '3D audio buffer playback is unavailable.' };
+        }
+        const rawCh = typeof opts?.channel === 'string' && opts.channel.trim() ? opts.channel.trim() : null;
+        if (rawCh) {
+          const nsChannel = `mod:${modId}:${rawCh}`;
+          let set = _modAudioChannels.get(modId);
+          if (!set) {
+            set = new Set();
+            _modAudioChannels.set(modId, set);
+          }
+          set.add(nsChannel);
+          return audio.play3dBuffer(bytes, pos, { ...opts, channel: nsChannel });
+        }
+        return audio.play3dBuffer(bytes, pos, opts);
+      },
+      /**
+       * Register a reusable cached custom sound handle (backed by LRU-64).
+       */
+      registerSound: (soundId, source, opts = {}) => {
+        const res = registerModCustomSound(modId, soundId, source, { ...opts, origin: 'plugin' });
+        if (res.ok) addModCleanup(modId, () => unregisterModCustomSound(modId, soundId));
+        return res;
+      },
+      unregisterSound: (soundId) => unregisterModCustomSound(modId, soundId),
+      playCustom: (soundId, opts = {}) => playModCustomSound(modId, soundId, opts, audio),
+      play3dCustom: (soundId, pos, opts = {}) => play3dModCustomSound(modId, soundId, pos, opts, audio),
+      /**
+       * Register a priority-sorted DAGGER.SND clip override (one-shots & loops).
+       */
+      registerClipOverride: (clipOrSpec, bytesOrVariants, opts = {}) => {
+        const res = registerModClipOverride(modId, clipOrSpec, bytesOrVariants, { ...opts, origin: 'plugin' });
+        if (res.ok) addModCleanup(modId, () => clearModClipOverride(modId, clipOrSpec, { origin: 'plugin' }));
+        return res;
+      },
+      clearClipOverride: (clipOrSpec) => clearModClipOverride(modId, clipOrSpec, { origin: 'plugin' }),
+      /**
+       * Register a song-name or category streaming music override.
+       */
+      registerMusicOverride: (spec) => {
+        if (!spec || typeof spec !== 'object') return { ok: false, error: 'Invalid music override spec.' };
+        if (spec.song && typeof spec.loadBytes === 'function') {
+          const ok = registerModMusicTrack(modId, spec.song, spec.loadBytes, {
+            priority: spec.priority ?? 100,
+            origin: 'plugin',
+            fileName: spec.fileName || spec.song,
+          });
+          if (ok) addModCleanup(modId, () => unregisterModMusicTrack(modId, spec.song, { origin: 'plugin' }));
+          return { ok };
+        }
+        if (spec.category && (Array.isArray(spec.tracks) || spec.track)) {
+          const res = registerModMusicCategory(modId, spec.category, spec.tracks ?? spec.track, {
+            priority: spec.priority ?? 100,
+            origin: 'plugin',
+          });
+          if (res.ok) addModCleanup(modId, () => clearModMusicCategory(modId, spec.category, { origin: 'plugin' }));
+          return res;
+        }
+        return { ok: false, error: 'Expected { song, loadBytes } or { category, tracks }.' };
+      },
+      clearMusicOverride: (songOrCategory) => {
+        const a = unregisterModMusicTrack(modId, songOrCategory, { origin: 'plugin' });
+        const b = clearModMusicCategory(modId, songOrCategory, { origin: 'plugin' });
+        return a || b;
+      },
+      listSoundClips: () => Object.freeze({ ...SOUND }),
+    },
+
+    textures: {
+      /**
+       * Register a single texture override (or custom stand-in icon on archive >= 40000).
+       */
+      registerOverride: (spec) => {
+        if (!spec || !Number.isInteger(spec.archive) || !Number.isInteger(spec.record)) {
+          return { ok: false, error: 'archive and record integers are required.' };
+        }
+        if (spec.standIn === true && spec.archive < MOD_TEXTURE_ARCHIVE_MIN) {
+          return { ok: false, error: `standIn archives must be >= ${MOD_TEXTURE_ARCHIVE_MIN}.` };
+        }
+        const key = textureKey(spec.archive, spec.record, spec.frame ?? 0, spec.map ?? 'Albedo', spec.dye ?? null);
+        const modOrder = Math.max(0, getModSnapshot(modId)?.loadOrderIndex ?? 0);
+        const count = registerModTextures(
+          modId,
+          [{ ...spec, src: spec.src || `mod:${modId}:${spec.fileName || key}` }],
+          { origin: 'plugin', modOrder },
+        );
+        if (count === 0) return { ok: false, error: 'Provide bytes or a load() function.' };
+        const unregister = () => unregisterModTexture(modId, key, { origin: 'plugin' });
+        addModCleanup(modId, unregister);
+        return { ok: true, key, unregister };
+      },
+      /**
+       * Scan a mod-local directory for DFU-named `.png` textures and register lazy loaders.
+       */
+      registerDirectory: (subDir, opts = {}) => {
+        const rawSub = typeof subDir === 'string' ? subDir.replace(/\\/g, '/').trim() : '';
+        if (rawSub.startsWith('/') || rawSub.split('/').includes('..')) {
+          return { ok: false, count: 0, unregister: () => {} };
+        }
+        const cleanSub = rawSub.replace(/^\/+|\/+$/g, '');
+        const files = listModFiles(modId, cleanSub);
+        const batch = [];
+        const keys = [];
+        for (const rel of files) {
+          const entry = textureEntry(rel);
+          if (!entry) continue;
+          const key = textureKey(entry.archive, entry.record, entry.frame, entry.map, entry.dye);
+          keys.push(key);
+          batch.push({
+            archive: entry.archive,
+            record: entry.record,
+            frame: entry.frame,
+            map: entry.map,
+            dye: entry.dye,
+            fileName: rel,
+            src: `mod:${modId}:${rel}`,
+            load: () => readModFileBytes(modId, rel),
+            priority: opts.priority ?? 100,
+            lazy: opts.lazy !== false,
+            readOnly: opts.readOnly === true,
+          });
+        }
+        const modOrder = Math.max(0, getModSnapshot(modId)?.loadOrderIndex ?? 0);
+        const count = batch.length > 0 ? registerModTextures(modId, batch, { origin: 'plugin', modOrder }) : 0;
+        const unregister = () => {
+          beginModTextureBatch();
+          try {
+            for (const k of keys) unregisterModTexture(modId, k, { origin: 'plugin' });
+          } finally {
+            endModTextureBatch();
+          }
+        };
+        if (count > 0) addModCleanup(modId, unregister);
+        return { ok: true, count, unregister };
+      },
+      unregister: (key) => unregisterModTexture(modId, key, { origin: 'plugin' }),
+      clear: () => clearModTexturesForMod(modId, { origin: 'plugin' }),
+      parseName: (fileName) => textureEntry(fileName),
+      getTierInfo: () => ({
+        epoch: textureTierEpoch(),
+        modTextureCount: modTextureCount(),
+        budgetBytes: bundleBudgetBytes(),
+        usedBytes: bundleDecodedBytes(),
+        archiveMin: MOD_TEXTURE_ARCHIVE_MIN,
+      }),
+    },
+
+    models: {
+      parseNif: (bytes, name) => parseStaticNifBytes(bytes, name),
+      registerPropNif: (sourceId, bytesOrParsed, opts = {}) => {
+        let textureResolver = typeof opts.resolveTexture === 'function' ? opts.resolveTexture : null;
+        if (!textureResolver && typeof opts.texturesDir === 'string' && opts.texturesDir.trim()) {
+          const cleanDir = opts.texturesDir.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+          const exts = ['.dds', '.png', '.webp', '.tga', '.bmp'];
+          textureResolver = (texFile) => {
+            if (typeof texFile !== 'string' || !texFile.trim()) return null;
+            const norm = texFile.replace(/\\/g, '/').toLowerCase().replace(/^\/+/, '');
+            if (!norm || norm.split('/').includes('..')) return null;
+            const base = norm.slice(norm.lastIndexOf('/') + 1);
+            const baseNoExt = base.includes('.') ? base.slice(0, base.lastIndexOf('.')) : base;
+            const cands = [
+              `${cleanDir}/${base}`,
+              ...exts.map((ext) => `${cleanDir}/${baseNoExt}${ext}`),
+              `${cleanDir}/${norm}`,
+            ];
+            for (const cand of cands) {
+              if (cand.split('/').includes('..')) continue;
+              const bytes = readModFileBytes(modId, cand);
+              if (bytes && bytes.byteLength > 0) return { path: cand, bytes };
+            }
+            return null;
+          };
+        }
+        const res = registerModPropNif(modId, sourceId, bytesOrParsed, {
+          textureResolver,
+          priority: opts.priority ?? 100,
+          origin: 'plugin',
+        });
+        if (res.ok) addModCleanup(modId, () => unregisterModPropNif(modId, sourceId, { origin: 'plugin' }));
+        return res;
+      },
+      unregisterPropNif: (sourceId) => unregisterModPropNif(modId, sourceId, { origin: 'plugin' }),
+      setPropMapping: (opts) => {
+        const res = setModPropMapping(modId, { ...opts, origin: 'plugin' });
+        if (res.ok) {
+          addModCleanup(modId, () => clearModPropMapping(modId, opts?.archive, opts?.record, { origin: 'plugin' }));
+        }
+        return res;
+      },
+      clearPropMapping: (archive, record) => clearModPropMapping(modId, archive, record, { origin: 'plugin' }),
+      listPropMappings: (opts = {}) => listModPropMappings(opts?.all ? null : modId),
+      registerMesh: (modelId, meshOrBuilder, opts = {}) => {
+        const res = registerModMesh(modId, modelId, meshOrBuilder, { ...opts, origin: 'plugin' });
+        if (res.ok) addModCleanup(modId, () => unregisterModMesh(modId, modelId, { origin: 'plugin' }));
+        return res;
+      },
+      unregisterMesh: (modelId) => unregisterModMesh(modId, modelId, { origin: 'plugin' }),
+      registerAlias: (modelId, spec, opts = {}) => {
+        const res = registerModAlias(modId, modelId, spec, { ...opts, origin: 'plugin' });
+        if (res.ok) addModCleanup(modId, () => unregisterModAlias(modId, modelId, { origin: 'plugin' }));
+        return res;
+      },
+      unregisterAlias: (modelId) => unregisterModAlias(modId, modelId, { origin: 'plugin' }),
     },
 
     net: {
@@ -1635,6 +2043,7 @@ export function _resetModPluginApi() {
     cleanupModResources(modId);
   }
   _modCleanups.clear();
+  _modServices.clear();
   _modStatusChips.clear();
   _modStatusChipsVersion++;
   _modPanels.clear();
@@ -1646,6 +2055,10 @@ export function _resetModPluginApi() {
   _modAudioChannels.clear();
   _localFetchBridge = null;
   _resetModAnimationRegistry();
+  _resetModAudioRegistry();
+  _resetModMusicTracks();
+  _resetModTextures();
+  _resetModModelRegistry();
   activeModCommands().clear();
   pendingModCommands().length = 0;
   modSettingListeners().clear();

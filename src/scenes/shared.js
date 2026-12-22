@@ -29,6 +29,7 @@ import { createAuroraHost, withAuroraLight } from './auroraHost.js';   // SKYRIM
 import { QUALITY as CLOUD_QUALITY } from '../render/volumetricClouds.js';   // VC3: the clouds over the dome
 import { createCloudsArrival } from '../render/cloudsArrival.js';   // CLOUD-COMPILE: the clouds built once their programs are done
 import { tickMwMusicFrame } from '../systems/mwMusic.js';
+import { tickModMusicFrame } from '../systems/mods/modAudioRegistry.js';
 import { canopyWaterSky } from '../world/jungle/jungleCanopy.js';   // VALENWOOD-CANOPY: the sky the water mirrors under a closed canopy
 import { cloudsStateUnderMod, dynamicMoonState, dynamicMoonlight } from '../render/dynamicSkiesBridge.js';   // DS1/DS2: the mod's state in the port's shapes - the moons, the clouds, and the moons' own term (AUDIT 65 MC-3: the bridge's third export had no caller and this file carried its body inline)
 import { isEnhanced } from '../systems/uiSkin.js';
@@ -2530,6 +2531,9 @@ export function createMusicDirector({ fm = null, play = null, stop = null, playi
       // observable at all.
       if (typeof window !== 'undefined') {
         window.__musicCtx = { environment, overlay: overlay !== null };
+      }
+      if (!customPlay && tickModMusicFrame({ inCombat: Boolean(merged.inCombat), environment })) {
+        return null;
       }
       if (!customPlay && tickMwMusicFrame({ regionIndex: merged.regionIndex ?? null, inCombat: Boolean(merged.inCombat) })) {
         return null;

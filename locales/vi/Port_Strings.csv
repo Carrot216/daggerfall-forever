@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Kẻ thách thức Vinh quang
 living.nemesis.archetype.grudge,Kẻ báo thù
 living.nemesis.archetype.marauder,Kẻ cướp hỗn loạn
 rvn.page.off,Oan hồn báo thù đã bị tắt trong cài đặt.
+menu.mods.depError,Lỗi phụ thuộc
+menu.mods.requires,Yêu cầu
+menu.mods.sharedAssets,Tài nguyên dùng chung

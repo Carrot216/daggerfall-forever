@@ -55,6 +55,10 @@ import {
   looseTextureExists,
   looseTextureBytes,
   looseTextureGeneration,
+  modTextureExists,
+  modTextureBytes,
+  modTextureGeneration,
+  modTextureRecordsOf,
   decodePng,
   PRELOAD_CONCURRENCY,
   studioRecordsOf,
@@ -819,8 +823,9 @@ export const GROUND_CACHE_SETS = 3;
  *  `{ kind: 'records' }` (a loose record 0, or a mod whose first name is the record), or null: no loose record 0 and no
  *  mod switched on carries either name. Behind the gate. */
 export function groundSource(archive) {
-  if (!textureReplacementEnabled()) return null;
   const a = Number(archive);
+  if (modTextureExists(a, 0, 0) && !looseTextureExists(a, 0, 0)) return { kind: 'records' };
+  if (!textureReplacementEnabled()) return null;
   if (looseTextureExists(a, 0, 0)) return { kind: 'records' };
   for (const m of _prio) {
     // ALIKR1 (2026-10-08, Mac: "These should be on by default and integrate into our enhanced environments seamlessly"):
@@ -855,10 +860,12 @@ export const hasDfmodGround = (archive, recordCount = 56) =>
  *  TryGetAsset's order - that carries the name. Null where neither does. ALIKR1: `pack`, a loose pack's set - its own
  *  records alone after the loose file's (groundSource), Daggerfall's own where it carries none. */
 function recordOwners(archive, recordCount, pack = null) {
-  if (!textureReplacementEnabled()) return [];
   const a = Number(archive);
+  const injOn = textureReplacementEnabled();
   return Array.from({ length: recordCount }, (_, r) => {
-    if (looseTextureExists(a, r, 0)) return { loose: true };
+    if (injOn && looseTextureExists(a, r, 0)) return { loose: true };
+    if (modTextureExists(a, r, 0)) return { mod: true };
+    if (!injOn) return null;
     const k = textureKey(a, r, 0);
     const m = _prio.find((p) => (pack === null || p.key === pack) && p.names.has(k));
     return m ? { key: m.key, name: m.names.get(k) } : null;
@@ -871,6 +878,10 @@ async function recordPicture(archive, record, owner, decode) {
   try {
     if (owner.loose) {
       const bytes = await looseTextureBytes(archive, record, 0);
+      return bytes ? toColor32(await decode(bytes)) : null;
+    }
+    if (owner.mod) {
+      const bytes = await modTextureBytes(archive, record, 0);
       return bytes ? toColor32(await decode(bytes)) : null;
     }
     const b = await bundleFor(owner.key);
@@ -905,8 +916,9 @@ const classicLayer = (tex, r) => tex.getColor32(tex.getDFBitmap(r, 0), 0);
 export function dfmodGroundLayers(archive, tex, { decode = decodePng } = {}) {
   const n = tex?.recordCount ?? 0;
   const studio = n ? studioRecordsOf(archive).filter((r) => r < n) : []; // STUDIO1: the studio's records, worn with the gate shut too
-  if (!n || (!textureReplacementEnabled() && !studio.length)) return Promise.resolve(null);
-  const id = `${Number(archive)}:${n}:${looseTextureGeneration()}${studio.length ? `:${textureTierEpoch()}` : ''}`;
+  const modRecs = n ? modTextureRecordsOf(archive).filter((r) => r < n) : [];
+  if (!n || (!textureReplacementEnabled() && !studio.length && !modRecs.length)) return Promise.resolve(null);
+  const id = `${Number(archive)}:${n}:${looseTextureGeneration()}${modRecs.length ? `:m${modTextureGeneration()}` : ''}${studio.length ? `:${textureTierEpoch()}` : ''}`;
   const hit = _groundCache.get(id);
   _groundCache.delete(id); // AUDIT VE P2: re-entered last - the Map's order is the cache's recency
   if (hit) {
@@ -917,6 +929,7 @@ export function dfmodGroundLayers(archive, tex, { decode = decodePng } = {}) {
   // AUDIT VE R12: a set that lost a picture to a failure (a dropped fetch, a decode that threw) is answered, not kept -
   // the next ask builds it again rather than the failure standing for the page
   const answer = groundLayers(Number(archive), tex, decode)
+    .then((set) => (modRecs.length ? modGround(Number(archive), tex, set, modRecs, decode) : set))
     .then((set) => (studio.length ? studioGround(Number(archive), tex, set, studio, decode) : set))
     .then(({ layers, whole }) => {
       if (!whole && _groundCache.get(id) === answer) _groundCache.delete(id);
@@ -998,6 +1011,29 @@ async function groundLayers(archive, tex, decode) {
  * layer is laid at it. A studio picture that will not load leaves its record as the set had it, and the set is answered
  * but not kept (AUDIT VE R12's law: the next ask builds it again).
  */
+/**
+ * Mod API v2.3: native mod ground records laid over a ground set (unless a loose Replacement Pack record wins).
+ */
+async function modGround(archive, tex, { layers, whole }, records, decode) {
+  const eligible = records.filter((r) => !looseTextureExists(archive, r, 0));
+  if (!eligible.length) return { layers, whole };
+  const pics = await Promise.all(
+    eligible.map(async (r) => {
+      const bytes = await modTextureBytes(archive, r, 0);
+      return bytes ? toColor32(await decode(bytes)) : null;
+    }),
+  );
+  if (!pics.some(Boolean)) return { layers, whole: false };
+  const base = layers ?? Array.from({ length: tex.recordCount }, (_, r) => classicLayer(tex, r));
+  let { width, height } = base[0];
+  for (const p of pics) if (p && p.width * p.height > width * height) ({ width, height } = p);
+  const out = base.map((l) => classicAt(l, width, height));
+  eligible.forEach((r, k) => {
+    if (pics[k]) out[r] = classicAt(pics[k], width, height);
+  });
+  return { layers: out, whole: whole && pics.every(Boolean) };
+}
+
 async function studioGround(archive, tex, { layers, whole }, records, decode) {
   const pics = await Promise.all(records.map((r) => preloadTextureRecord(archive, r, 0, 'Albedo', null, { decode })));
   if (!pics.some(Boolean)) return { layers, whole: false };

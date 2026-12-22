@@ -36,10 +36,45 @@ import { MidiOutSongPlayer, midiOutName, findMidiOutput, onMidiOutChange } from 
 export const MUSIC_FADE_OUT_S = 1.5;
 export const MUSIC_FADE_IN_S = 1.0;
 
-/** Stage 7 (Morrowind Music): optional external streaming music delegate for mutual exclusion. */
-let _externalMusic = null;
+/** Stage 7 (Morrowind Music) + Mod API v2.3: external streaming music delegates for mutual exclusion. */
+var _externalDelegates;
+function externalDelegates() {
+  return (_externalDelegates ??= new Map());
+}
+let _musicTrackObserver = null;
+
+export function registerExternalMusicDelegate(id, delegate) {
+  if (!id || !delegate || typeof delegate !== 'object') return false;
+  externalDelegates().set(String(id), delegate);
+  return true;
+}
+
+export function unregisterExternalMusicDelegate(id) {
+  return externalDelegates().delete(String(id));
+}
+
 export function setExternalMusicDelegate(delegate) {
-  _externalMusic = delegate && typeof delegate === 'object' ? delegate : null;
+  if (delegate && typeof delegate === 'object') registerExternalMusicDelegate('__mw_music', delegate);
+  else unregisterExternalMusicDelegate('__mw_music');
+}
+
+export function setMusicTrackObserver(fn) {
+  _musicTrackObserver = typeof fn === 'function' ? fn : null;
+}
+
+export function notifyMusicTrackChanged(info) {
+  if (!_musicTrackObserver) return;
+  try {
+    _musicTrackObserver(info);
+  } catch { /* observer never breaks music */ }
+}
+
+/** Stop all external music delegates except `keepId` (used by mod category music to yield mwMusic cleanly). */
+export function yieldExternalMusicExcept(keepId) {
+  for (const [id, d] of externalDelegates().entries()) {
+    if (id === keepId) continue;
+    d.yieldToClassic?.();
+  }
 }
 
 export class MusicService {
@@ -108,7 +143,7 @@ export class MusicService {
   resyncGain() {
     this.player?.resyncGain?.();
     this._audio?.resyncGain?.();
-    _externalMusic?.resyncGain?.();
+    for (const d of externalDelegates().values()) d.resyncGain?.();
   }
 
   /** AUDIT 64 F41: DaggerfallSongPlayer's two video handlers
@@ -219,7 +254,7 @@ export class MusicService {
   /** Play one song BY ARCHIVE NAME. Returns false when there is no
    *  archive, no context yet, or no such song - never throws. */
   playSong(name) {
-    _externalMusic?.yieldToClassic?.(name);
+    for (const d of externalDelegates().values()) d.yieldToClassic?.(name);
     const player = this._ensurePlayer(this._made.has(name));
     if (!player) {
       // No context yet: remember it for the gesture hook rather than
@@ -286,7 +321,7 @@ export class MusicService {
    *  then stops. A song asked for during it takes over as it would from any fading song; one asked for again comes
    *  back up from where the fade stands. */
   fadeOut(seconds = MUSIC_FADE_OUT_S) {
-    _externalMusic?.fadeOut?.(seconds);
+    for (const d of externalDelegates().values()) d.fadeOut?.(seconds);
     this._pending = null;
     if (this._switch) {
       this._switch.to = null;
@@ -354,6 +389,7 @@ export class MusicService {
     if (ok && fresh) {
       player.fadeTo?.(0, 0);
       player.fadeTo?.(1, MUSIC_FADE_IN_S);
+      notifyMusicTrackChanged({ source: 'classic', track: name, category: null });
     } // DISC20-B: it rises in
     return ok;
   }
@@ -403,6 +439,7 @@ export class MusicService {
     if (player.play(buffer)) {
       player.fadeTo?.(0, 0);
       player.fadeTo?.(1, MUSIC_FADE_IN_S);
+      notifyMusicTrackChanged({ source: 'replacement', track: name, category: null });
     } // DISC20-B: it rises in
   }
 
@@ -435,7 +472,7 @@ export class MusicService {
     this.player?.stop();
     this._audio?.stop(); // M-EXT: both players, or a replacement outlives the stop
     this._cancelSwitch(); // DISC20-B: a stop mid-fade starts nothing after it
-    _externalMusic?.stop?.();
+    for (const d of externalDelegates().values()) d.stop?.();
   }
 
   get current() {

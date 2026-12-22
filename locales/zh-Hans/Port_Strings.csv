@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,荣耀挑战者
 living.nemesis.archetype.grudge,怨恨复仇者
 living.nemesis.archetype.marauder,混沌劫掠者
 rvn.page.off,复仇怨灵已在设置中关闭。
+menu.mods.depError,依赖错误
+menu.mods.requires,需要
+menu.mods.sharedAssets,共享资源

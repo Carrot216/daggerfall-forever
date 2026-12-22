@@ -33,6 +33,8 @@ import { appStorage } from '../appStorage.js';
 
 /** @type {Map<string, LoadedMod>} */
 const _mods = new Map();
+/** @type {Map<string, string>} */
+const _depErrors = new Map();
 let _initialized = false;
 
 // Mock registry for headless unit tests or pure web fallback
@@ -376,12 +378,415 @@ export function getDiscoveredMods() {
 }
 
 /**
- * Return active (enabled and error-free) mods.
+ * Tolerant numeric semver comparison (major.minor.patch).
+ * Strips leading `v` and `-prerelease` / `+build` suffixes. Never throws.
+ * @param {string|undefined|null} a
+ * @param {string|undefined|null} b
+ * @returns {-1|0|1}
+ */
+export function compareSemver(a, b) {
+  const parse = (raw) => {
+    const clean = String(raw ?? '')
+      .trim()
+      .replace(/^v/i, '')
+      .split(/[-+]/)[0];
+    if (!clean) return [0, 0, 0];
+    const parts = clean.split('.').map((p) => {
+      const n = Number.parseInt(p, 10);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    });
+    return [parts[0] || 0, parts[1] || 0, parts[2] || 0];
+  };
+  const pa = parse(a);
+  const pb = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if (pa[i] < pb[i]) return -1;
+    if (pa[i] > pb[i]) return 1;
+  }
+  return 0;
+}
+
+/**
+ * Normalize optional `manifest.dependencies` and `manifest.optionalDependencies`.
+ * @param {ModManifest|Record<string, any>|null|undefined} manifest
+ * @returns {Array<{ id: string, minVersion: string|null, optional: boolean }>}
+ */
+export function normalizeDependencies(manifest) {
+  if (!manifest || typeof manifest !== 'object') return [];
+  /** @type {Map<string, { id: string, minVersion: string|null, optional: boolean }>} */
+  const byId = new Map();
+
+  const rawDeps = Array.isArray(/** @type {any} */ (manifest).dependencies)
+    ? /** @type {any[]} */ (/** @type {any} */ (manifest).dependencies)
+    : [];
+  for (const entry of rawDeps) {
+    if (typeof entry === 'string') {
+      const id = entry.trim();
+      if (!id) continue;
+      byId.set(id, { id, minVersion: null, optional: false });
+    } else if (entry && typeof entry === 'object' && typeof entry.id === 'string') {
+      const id = entry.id.trim();
+      if (!id) continue;
+      const minVersion =
+        typeof entry.minVersion === 'string' && entry.minVersion.trim()
+          ? entry.minVersion.trim()
+          : null;
+      byId.set(id, { id, minVersion, optional: Boolean(entry.optional) });
+    }
+  }
+
+  const rawOpt = Array.isArray(/** @type {any} */ (manifest).optionalDependencies)
+    ? /** @type {any[]} */ (/** @type {any} */ (manifest).optionalDependencies)
+    : [];
+  for (const entry of rawOpt) {
+    if (typeof entry !== 'string') continue;
+    const id = entry.trim();
+    if (!id || byId.has(id)) continue;
+    byId.set(id, { id, minVersion: null, optional: true });
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Normalize optional `manifest.sharedAssets`.
+ * @param {ModManifest|Record<string, any>|null|undefined} manifest
+ * @returns {{ enabled: boolean, allowAll: boolean, allow: string[], dirs: string[]|null }}
+ */
+export function normalizeSharedAssets(manifest) {
+  const raw = /** @type {any} */ (manifest)?.sharedAssets;
+  if (!raw) return { enabled: false, allowAll: false, allow: [], dirs: null };
+  if (raw === true) return { enabled: true, allowAll: true, allow: [], dirs: null };
+  if (Array.isArray(raw)) {
+    const allow = raw.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean);
+    return { enabled: allow.length > 0, allowAll: false, allow, dirs: null };
+  }
+  if (typeof raw === 'object') {
+    const allowAll = raw.allow === true;
+    const allow = Array.isArray(raw.allow)
+      ? raw.allow.map((x) => (typeof x === 'string' ? x.trim() : '')).filter(Boolean)
+      : [];
+    let dirs = null;
+    if (Array.isArray(raw.dirs)) {
+      const cleaned = [];
+      for (const d of raw.dirs) {
+        if (typeof d !== 'string') continue;
+        const norm = d.replace(/\\/g, '/').trim().replace(/^\/+|\/+$/g, '');
+        if (!norm || norm.split('/').includes('..')) continue;
+        cleaned.push(norm);
+      }
+      if (cleaned.length > 0) dirs = cleaned;
+    }
+    return { enabled: allowAll || allow.length > 0, allowAll, allow, dirs };
+  }
+  return { enabled: false, allowAll: false, allow: [], dirs: null };
+}
+
+/**
+ * Deep-clone plain JSON-safe values safely without leaking internal references.
+ * @param {any} value
+ * @returns {any}
+ */
+function cloneSnapshotValue(value) {
+  try {
+    return structuredClone(value);
+  } catch {
+    try {
+      return JSON.parse(JSON.stringify(value));
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Get normalized dependencies for a discovered mod.
+ * @param {string} modId
+ */
+export function getModDependencies(modId) {
+  if (!_initialized) discoverMods();
+  const mod = _mods.get(modId);
+  return mod ? normalizeDependencies(mod.manifest) : [];
+}
+
+/**
+ * Get the last dependency validation error for a mod, if any.
+ * @param {string} modId
+ * @returns {string|null}
+ */
+export function getModDependencyError(modId) {
+  if (!_initialized) discoverMods();
+  return _depErrors.get(modId) ?? null;
+}
+
+/**
+ * Get all dependency validation errors keyed by modId.
+ * @returns {Record<string, string>}
+ */
+export function getAllModDependencyErrors() {
+  if (!_initialized) discoverMods();
+  return Object.fromEntries(_depErrors);
+}
+
+/**
+ * Sort enabled, error-free mods respecting required/optional dependencies using
+ * deterministic Kahn's topological sort with user load-order tie-breaking.
+ * Fast-paths when no mod declares dependencies.
+ * @param {LoadedMod[]} allMods
+ * @returns {LoadedMod[]}
+ */
+function resolveActiveModsOrder(allMods) {
+  const candidates = sortModsByLoadOrder(allMods.filter((m) => m.enabled && !m.error));
+  _depErrors.clear();
+
+  const depMap = new Map();
+  let hasAnyDeps = false;
+  for (const mod of candidates) {
+    const deps = normalizeDependencies(mod.manifest);
+    depMap.set(mod.id, deps);
+    if (deps.length > 0) hasAnyDeps = true;
+  }
+
+  // Fast-path: zero dependencies declared across all active mods
+  if (!hasAnyDeps) return candidates;
+
+  /** @type {Map<string, LoadedMod>} */
+  const eligible = new Map(candidates.map((m) => [m.id, m]));
+  /** @type {Map<string, number>} */
+  const userRank = new Map(candidates.map((m, idx) => [m.id, idx]));
+
+  // Fixed-point disqualification for missing/disabled/version-mismatched required deps
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [id, mod] of [...eligible.entries()]) {
+      const deps = depMap.get(id) || [];
+      for (const dep of deps) {
+        if (dep.optional) continue;
+        if (dep.id === id) {
+          eligible.delete(id);
+          _depErrors.set(id, `Circular dependency involving: ${id}`);
+          changed = true;
+          break;
+        }
+        const target = eligible.get(dep.id);
+        if (!target) {
+          eligible.delete(id);
+          const existingErr = _depErrors.get(dep.id);
+          _depErrors.set(
+            id,
+            existingErr
+              ? `Missing or disabled dependency: ${dep.id} (${existingErr})`
+              : `Missing or disabled dependency: ${dep.id}`,
+          );
+          changed = true;
+          break;
+        }
+        if (dep.minVersion && compareSemver(target.manifest?.version, dep.minVersion) < 0) {
+          eligible.delete(id);
+          const found = target.manifest?.version ?? '0.0.0';
+          _depErrors.set(id, `Requires ${dep.id} >= ${dep.minVersion} (found ${found})`);
+          changed = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // Build directed graph (dep -> dependent) over eligible mods
+  /** @type {Map<string, number>} */
+  const inDegree = new Map();
+  /** @type {Map<string, Set<string>>} */
+  const outgoing = new Map();
+  for (const id of eligible.keys()) {
+    inDegree.set(id, 0);
+    outgoing.set(id, new Set());
+  }
+
+  for (const id of eligible.keys()) {
+    const deps = depMap.get(id) || [];
+    for (const dep of deps) {
+      if (dep.id === id) continue;
+      if (!eligible.has(dep.id)) continue;
+      const edges = outgoing.get(dep.id);
+      if (edges && !edges.has(id)) {
+        edges.add(id);
+        inDegree.set(id, (inDegree.get(id) ?? 0) + 1);
+      }
+    }
+  }
+
+  // Kahn's topological sort picking lowest userRank among available zero-indegree nodes
+  /** @type {string[]} */
+  const available = [];
+  for (const [id, deg] of inDegree.entries()) {
+    if (deg === 0) available.push(id);
+  }
+  const sortAvailable = () => available.sort((a, b) => (userRank.get(a) ?? 999999) - (userRank.get(b) ?? 999999));
+  sortAvailable();
+
+  /** @type {LoadedMod[]} */
+  const result = [];
+  while (available.length > 0) {
+    const nextId = available.shift();
+    if (!nextId) break;
+    const nextMod = eligible.get(nextId);
+    if (nextMod) result.push(nextMod);
+
+    const edges = outgoing.get(nextId);
+    if (edges) {
+      let pushed = false;
+      for (const targetId of edges) {
+        const nextDeg = (inDegree.get(targetId) ?? 0) - 1;
+        inDegree.set(targetId, nextDeg);
+        if (nextDeg === 0) {
+          available.push(targetId);
+          pushed = true;
+        }
+      }
+      if (pushed) sortAvailable();
+    }
+  }
+
+  // Exclude only nodes trapped in cycles; unaffected mods still load normally
+  if (result.length < eligible.size) {
+    const doneIds = new Set(result.map((m) => m.id));
+    const cyclicIds = Array.from(eligible.keys()).filter((id) => !doneIds.has(id));
+    const summary = cyclicIds.join(', ');
+    for (const id of cyclicIds) {
+      _depErrors.set(id, `Circular dependency involving: ${summary}`);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Return active (enabled, error-free, dependency-valid) mods in topological load order.
  * @returns {LoadedMod[]}
  */
 export function getActiveMods() {
   if (!_initialized) discoverMods();
-  return sortModsByLoadOrder(Array.from(_mods.values()).filter((m) => m.enabled && !m.error));
+  return resolveActiveModsOrder(Array.from(_mods.values()));
+}
+
+/**
+ * Check whether `requesterModId` is permitted to read shared assets from `targetModId`.
+ * Both mods must be active and `targetModId` must explicitly opt in via `manifest.sharedAssets`.
+ * @param {string} requesterModId
+ * @param {string} targetModId
+ * @param {string} [relPath='']
+ * @returns {boolean}
+ */
+export function canModReadSharedAssets(requesterModId, targetModId, relPath = '') {
+  if (!requesterModId || !targetModId || typeof relPath !== 'string') return false;
+  const active = getActiveMods();
+  const activeSet = new Set(active.map((m) => m.id));
+  if (!activeSet.has(requesterModId) || !activeSet.has(targetModId)) return false;
+
+  const target = _mods.get(targetModId);
+  if (!target) return false;
+  const cfg = normalizeSharedAssets(target.manifest);
+  if (!cfg.enabled) return false;
+  if (!cfg.allowAll && !cfg.allow.includes(requesterModId)) return false;
+
+  const rawPath = relPath.replace(/\\/g, '/').trim();
+  if (rawPath.includes('..') || rawPath.startsWith('/')) return false;
+  const clean = rawPath.replace(/^\/+|\/+$/g, '');
+
+  if (cfg.dirs && cfg.dirs.length > 0 && clean.length > 0) {
+    return cfg.dirs.some((d) => clean === d || clean.startsWith(d + '/'));
+  }
+  return true;
+}
+
+/**
+ * List files in another active mod's explicitly shared asset directories.
+ * @param {string} requesterModId
+ * @param {string} targetModId
+ * @param {string} [subDir='']
+ * @returns {string[]}
+ */
+export function listSharedModFiles(requesterModId, targetModId, subDir = '') {
+  if (!canModReadSharedAssets(requesterModId, targetModId, subDir)) return [];
+  const target = _mods.get(targetModId);
+  if (!target) return [];
+  const cfg = normalizeSharedAssets(target.manifest);
+  const files = listModFiles(targetModId, subDir);
+  if (!cfg.dirs || cfg.dirs.length === 0) return files;
+  return files.filter((f) => cfg.dirs.some((d) => f === d || f.startsWith(d + '/')));
+}
+
+/**
+ * Read a UTF-8 file from another active mod's explicitly shared assets.
+ * @param {string} requesterModId
+ * @param {string} targetModId
+ * @param {string} relPath
+ * @returns {string|null}
+ */
+export function readSharedModFile(requesterModId, targetModId, relPath) {
+  if (typeof relPath !== 'string' || !relPath.trim()) return null;
+  if (!canModReadSharedAssets(requesterModId, targetModId, relPath)) return null;
+  return readModFile(targetModId, relPath.replace(/\\/g, '/').trim());
+}
+
+/**
+ * Read a binary file from another active mod's explicitly shared assets.
+ * @param {string} requesterModId
+ * @param {string} targetModId
+ * @param {string} relPath
+ * @returns {Uint8Array|null}
+ */
+export function readSharedModFileBytes(requesterModId, targetModId, relPath) {
+  if (typeof relPath !== 'string' || !relPath.trim()) return null;
+  if (!canModReadSharedAssets(requesterModId, targetModId, relPath)) return null;
+  return readModFileBytes(targetModId, relPath.replace(/\\/g, '/').trim());
+}
+
+/**
+ * Build a read-only, detached metadata snapshot for a mod.
+ * @param {string} modId
+ * @returns {Record<string, any>|null}
+ */
+export function getModSnapshot(modId) {
+  if (!_initialized) discoverMods();
+  const mod = _mods.get(modId);
+  if (!mod) return null;
+  const activeList = resolveActiveModsOrder(Array.from(_mods.values()));
+  const loadOrderIndex = activeList.findIndex((m) => m.id === modId);
+  const deps = normalizeDependencies(mod.manifest);
+  const shared = normalizeSharedAssets(mod.manifest);
+  const manifestCopy = cloneSnapshotValue(mod.manifest || { id: mod.id, name: mod.id });
+  return Object.freeze({
+    id: mod.id,
+    name: mod.manifest?.name || mod.id,
+    version: mod.manifest?.version || '',
+    author: mod.manifest?.author || '',
+    description: mod.manifest?.description || '',
+    enabled: Boolean(mod.enabled),
+    active: loadOrderIndex >= 0,
+    loadOrderIndex,
+    dependencies: Object.freeze(deps.map((d) => Object.freeze({ ...d }))),
+    sharedAssets: Object.freeze({
+      enabled: shared.enabled,
+      allowAll: shared.allowAll,
+      allow: Object.freeze([...shared.allow]),
+      dirs: shared.dirs ? Object.freeze([...shared.dirs]) : null,
+    }),
+    dependencyError: _depErrors.get(modId) ?? null,
+    manifest: manifestCopy ? Object.freeze(manifestCopy) : null,
+  });
+}
+
+/**
+ * List read-only metadata snapshots for active (or all discovered) mods.
+ * @param {{ includeDisabled?: boolean }} [opts]
+ * @returns {Array<Record<string, any>>}
+ */
+export function listModSnapshots({ includeDisabled = false } = {}) {
+  if (!_initialized) discoverMods();
+  const list = includeDisabled ? getDiscoveredMods() : getActiveMods();
+  return list.map((m) => getModSnapshot(m.id)).filter(Boolean);
 }
 
 /**
@@ -519,6 +924,7 @@ export function resetModSettings(modId) {
  */
 export function _resetModRegistry() {
   _mods.clear();
+  _depErrors.clear();
   _initialized = false;
   _virtualRegistry.clear();
   _inMemoryLoadOrder = null;

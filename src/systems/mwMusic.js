@@ -2,7 +2,7 @@
 // Streams MP3s via <audio> + Blob URL (zero PCM RAM bloat, strict URL.revokeObjectURL cleanup)
 // with strict mutual exclusion against MusicService (MIDI / AudioSongPlayer).
 
-import { music, setExternalMusicDelegate } from './music.js';
+import { music, setExternalMusicDelegate, notifyMusicTrackChanged } from './music.js';
 import { trackGain } from './song/songPlayer.js';
 import { addPrefListener, getPref } from './uiPrefs.js';
 import { isEnhanced } from './uiSkin.js';
@@ -68,6 +68,11 @@ let _revokeObjectUrl = (url) => {
     if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
   } catch { /* ignore */ }
 };
+
+let _mwMusicTrackObserver = null;
+export function setMwMusicTrackObserver(fn) {
+  _mwMusicTrackObserver = typeof fn === 'function' ? fn : null;
+}
 
 const nowMs = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
@@ -261,6 +266,10 @@ async function playTrackKey(key, category, { fadeInS = MW_MUSIC_FADE_IN_S, isSpe
   }
 
   startFade(1, fadeInS);
+  notifyMusicTrackChanged({ source: 'morrowind', track: key, category });
+  if (_mwMusicTrackObserver) {
+    try { _mwMusicTrackObserver({ source: 'morrowind', track: key, category }); } catch { /* observer never breaks music */ }
+  }
   return true;
 }
 

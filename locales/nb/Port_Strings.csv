@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Æresutfordrer
 living.nemesis.archetype.grudge,Bitter hevner
 living.nemesis.archetype.marauder,Kaotisk marodør
 rvn.page.off,Gjengangere er slått av i innstillingene.
+menu.mods.depError,Avhengighetsfeil
+menu.mods.requires,Krever
+menu.mods.sharedAssets,Delte ressurser

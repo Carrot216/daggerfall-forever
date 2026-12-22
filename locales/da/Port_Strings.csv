@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Æresudfordrer
 living.nemesis.archetype.grudge,Nagende hævner
 living.nemesis.archetype.marauder,Kaotisk marodør
 rvn.page.off,Genfærd er slået fra i indstillingerne.
+menu.mods.depError,Afhængighedsfejl
+menu.mods.requires,Kræver
+menu.mods.sharedAssets,Delte ressourcer

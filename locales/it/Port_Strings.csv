@@ -12938,3 +12938,6 @@ living.nemesis.archetype.glory,Sfidante della gloria
 living.nemesis.archetype.grudge,Vendicatore astioso
 living.nemesis.archetype.marauder,Predone caotico
 rvn.page.off,I revenant sono disattivati nelle impostazioni.
+menu.mods.depError,Errore di dipendenza
+menu.mods.requires,Richiede
+menu.mods.sharedAssets,Risorse condivise
