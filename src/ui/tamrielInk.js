@@ -573,6 +573,22 @@ export function tamrielFoundRows(found) {
   return out;
 }
 
+/** The find box's quest places past the Bay. A quest's remote site there may be a countryside place or lair the player
+ *  has never found; the quest's own site carries its pixel so the journal name can be looked up.
+ *  @param {Iterable<{ locationName?: string, regionName?: string, worldPixel?: { x: number, y: number } }>} sites */
+export function tamrielQuestRows(sites) {
+  const out = [], seen = new Set();
+  for (const site of sites ?? []) {
+    const pixel = site?.worldPixel, name = site?.locationName;
+    if (!name || !pixel || !Number.isInteger(pixel.x) || !Number.isInteger(pixel.y) || inBay(pixel.x, pixel.y)) continue;
+    const key = `${name}\n${pixel.x},${pixel.y}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ name, regionName: site.regionName ?? '', x: pixel.x, y: pixel.y, port: false });
+  }
+  return out;
+}
+
 export { ROAD_TILE };   // TESA13: the tile the layer is walked in - TESA15: world/arenaRoads.js's, which stamps it
 
 /** TESA13: ARENA'S ROADS AND TRACKS AS THE SHEET'S CHAINS - the layer the kernels paint past the Bay (world/arenaRoads.js:

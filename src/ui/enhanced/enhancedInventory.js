@@ -1949,9 +1949,9 @@ function shownFilter() {
 
 /**
  * LOOT-BULK: Take all walks the remote rows on screen, top to bottom. Stash all walks the pack page on screen the
- * same way, into the remote. Each row is the single click's plan. A row with no room left stops the walk. A row the
- * law refuses for another reason is left, and the walk goes on. One sound, one repaint. The room hears the container
- * when the window closes.
+ * same way, into the remote, and leaves every locked row. Each row is the single click's plan. A row with no room left
+ * stops the walk. A row the law refuses for another reason is left, and the walk goes on. One sound, one repaint.
+ * The room hears the container when the window closes.
  */
 function bulkMove(dir) {
   notice = null;
@@ -1973,7 +1973,7 @@ function bulkMove(dir) {
       if (letterRefuses(item)) return { verdict: 'skip', refusal: { text: letterPutText(itemLongName(item, { getQuest: deps.getQuest ?? null })) } };
       const no = bagRefuses(item);
       if (no) return { verdict: 'skip', refusal: no };
-      if (remote.kind === 'ground' && lockRefuses(item, 'drop')) return { verdict: 'skip', refusal: { text: lockedText(itemLongName(item, { getQuest: deps.getQuest ?? null })) } };
+      if (isLocked(item)) return { verdict: 'skip', refusal: { text: lockedText(itemLongName(item, { getQuest: deps.getQuest ?? null })) } };   // the player chose to keep it: a click still stows it, a sweep of the page does not
       if (listAtCap(to, item, cap)) return { verdict: 'stop', refusal: { text: containerFull() } };
     }
     const plan = taking

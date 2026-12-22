@@ -16,7 +16,7 @@ import { readBankCabinLink } from '../../net/boatIdentity.js';
 import { clampLegalReputations } from '../court.js';   // AUDIT 23 (C4)
 import { releaseCapLatch } from '../levelCap.js';   // AUDIT FB1026d C1: a level a save owes past the cap let go at the load
 import { defineLiveMaxMagicka, defineLiveMaxHealth } from '../chargen.js';   // AUDIT 39: the live MaxMagicka accessor, on the LOAD arm too; DISC10-E L4: and MaxHealth's
-import { rebuildEquipState, isEquipped, unequipSlot } from '../equip.js';   // AUDIT 17e C1   // AUDIT 63 F28: RemoveItem takes an EQUIPPED item off the doll on its way out
+import { rebuildEquipState, isEquipped, unequipSlot, isEquipTableSlot } from '../equip.js';   // AUDIT 17e C1   // AUDIT 63 F28: RemoveItem takes an EQUIPPED item off the doll on its way out
 import { templateByIndex } from '../item/itemTemplates.js';   // AUDIT 63r F28: `shortName` is SetItem's template read, not an optional override
 import { heldOutOf } from '../item/heldOut.js';   // RPT1026-ITEMS HELD-OUT: a counter's staged lot is still the player's
 import { restartHeldEnchantments } from '../enchantments.js';   // E2: the held bundles' restore half
@@ -364,6 +364,17 @@ function cloneAlchemyItem(it) {
   return copy;
 }
 
+/**
+ * A pack piece as a save writes it: a copy, with a worn mark that names no slot left off (equip.js isEquipTableSlot).
+ * @param {Record<string, unknown>} item
+ * @returns {Record<string, unknown>}
+ */
+export function savedPackItem(item) {
+  const copy = { ...item };
+  if (copy.equipSlot != null && !isEquipTableSlot(copy.equipSlot)) delete copy.equipSlot;
+  return copy;
+}
+
 /** A plain-object snapshot of the player + scene extras. */
 export function snapshotPlayer(entity, { position = null, pose = null, classicMinutes = 0, readiedSpellIndex = null, world = null, locationKey = null, quest = null, talk = null, interior = null, dungeon = null, travelMap = null, escortingFaces = null, quickslots = null, spawns = null, smallerDungeonsState = 0, modData = null } = {}) {
   // Q4-v: `quest` is the bridge's whole envelope (machine + notebook +
@@ -510,7 +521,7 @@ export function snapshotPlayer(entity, { position = null, pose = null, classicMi
   }
   // RPT1026-ITEMS HELD-OUT (systems/item/heldOut.js): and the goods a counter holds out of the pack while it stands - an
   // Identify's lot, a sale's - at the pack's end; a save written under the window lost them for good
-  snap.items = [...(entity.items ?? []), ...heldOutOf(entity)].map(cloneAlchemyItem);
+  snap.items = [...(entity.items ?? []), ...heldOutOf(entity)].map((it) => savedPackItem(cloneAlchemyItem(it)));
   // E4: `data.playerEntity.goldPieces = entity.GoldPieces`
   // (SerializablePlayer.cs:133). Gold left the item list when it
   // became the counter DFU keeps it in, so the envelope carries it

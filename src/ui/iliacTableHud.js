@@ -31,6 +31,7 @@ import { cardPanelChromeCss, dressCardPanel, foldWords } from './card/cardPanelK
 import { PIXELIFY_FIVE_FACE } from './pixelifyFive.js'; // FIX-D: the face's five, carried by every sheet that sets it
 import { t, localizedText } from '../systems/textManager.js'; // CARDS-PLUS (L10N4): the words this panel's look added, in the player's language
 import { playGambitWord } from './gambitTableWords.js'; // KG3: the third game's press, in the player's language
+import { swallowPresses } from './ownPresses.js';
 
 /** A temper as the panel names it. */
 export const TEMPER_WORDS = Object.freeze({ tight: 'careful', loose: 'reckless', bluffer: 'sly' });
@@ -549,13 +550,6 @@ body .dfiliac .pw.ahead{border-color:#f3cf86 #7a5424 #5c3f1a #c08a3e;color:#f3cf
 @media (pointer:coarse){.dfiliac .opt{min-height:44px}}
 @media (prefers-reduced-motion:reduce){.dfiliac .tray .ic,.dfiliac .tray .ic:hover,.dfiliac .tray .ic.picked{transform:none}}
 `;
-
-/** A press on the panel is the panel's - never a swing or a look (the Hold'em panel's own law). */
-const swallowPresses = (node) => {
-  const swallow = (e) => e.stopPropagation();
-  for (const t of ['pointerdown', 'mousedown', 'click', 'touchstart', 'wheel', 'contextmenu'])
-    node.addEventListener(t, swallow);
-};
 
 /**
  * The panel in the page. `onPress(id, value)`: 'deck' and 'foe' with an index, 'keeps', 'ranked', 'regulars', 'board', 'deal', 'holdem', 'pack',
