@@ -493,10 +493,12 @@ export function createComeSailAwayPool({ renderer = null, pipeline = null, fetch
     await prepare(boat.hull);
     return spawnNow(boat, player);
   }
-  /** CSA-C: every hull's needs loaded once, so SpawnBoat can run straight through when the C# calls it. */
-  let preloaded = false, preloading = null;
-  function preload() {
-    preloading ??= (async () => {
+  /** CSA-C: every hull's needs loaded once - her models, her classic ones, her pictures - so SpawnBoat can run straight
+   *  through when the C# calls it. This is all a saved boat waits for (`ready`): the bakes below are only read off a hull
+   *  that already stands, each made where it is first asked if the preload has not come to it. */
+  let areHullsLoaded = false, hullsLoading = null;
+  function loadHulls() {
+    hullsLoading ??= (async () => {
       if (!(await ensureModels())) return false;
       for (let hull = 0; hull < HULL_NAMES.length; hull++) await prepare(hull);
       // AUDIT GN2-PF3: her pictures painted (her archive's first ask builds all twenty-five on the vendor door - DF-LOOK:
@@ -509,13 +511,24 @@ export function createComeSailAwayPool({ renderer = null, pipeline = null, fetch
         try { await pipeline.getTexture(art.archive); for (const n of Object.values(art.night)) art.glow(n); }
         catch (e) { warnOnce(`tex:${art.archive}`, `[come-sail-away] TEXTURE.${art.archive} will not load - the boats' faces in it draw nothing`, e); }
       }
-      for (let hull = 0; hull < HULL_NAMES.length; hull++) deckOf(hull, 0);   // DECK-WALK: baked while the world loads (10-50 ms a hull), never mid-voyage (AUDIT NAV2 F57: every rig's deck, one a hull)
-      // AUDIT 2: and, the same way, each hull's planking and bows read for her name boards (SHIP-PLAQUE: 10-50 ms a hull, the
-      // pool's draw's the first time a named ship of it was seen) and the livery painter's base pictures
-      for (let hull = 0; hull < HULL_NAMES.length; hull++) plaques.prime(hull);
-      for (let hull = 0; hull < HULL_NAMES.length; hull++) figureheads.prime(hull);   // FIGUREHEAD: her stem read and the carving fitted (20-100 ms a hull)
+      areHullsLoaded = true;
+      return true;
+    })();
+    return hullsLoading;
+  }
+  /** The hulls loaded, then what is read off each once and kept - her deck (DECK-WALK), her name boards' planking
+   *  (SHIP-PLAQUE), her carving's mount (FIGUREHEAD). A hull's three run together: they are read off one boat (boatAtRest). */
+  let preloading = null;
+  function preload() {
+    preloading ??= (async () => {
+      if (!(await loadHulls())) return false;
+      for (let hull = 0; hull < HULL_NAMES.length; hull++) {
+        deckOf(hull, 0);
+        plaques.prime(hull);
+        figureheads.prime(hull);
+      }
+      atRest = null;
       try { warmLiveryArt(); } catch { /* painted as she is first seen painted - the paint shop's own ask says what failed */ }
-      preloaded = true;
       return true;
     })();
     return preloading;
@@ -1072,13 +1085,22 @@ export function createComeSailAwayPool({ renderer = null, pipeline = null, fetch
    *  deck keeps the walls it stands shut, never a floor of it (the new galleon's two hatch covers and the Carrack's two
    *  cargo doors are holes when open; every door's leaf is a wall across its doorway shut, as before). */
   const decks = new Map();
+  /** The boat a hull's bakes are read off, stood at rest, with her drawn surface once it is read: one hull's at a time, so
+   *  the three read off her build her once. @type {{ hull: number, boat: any, surface: any[] | null } | null} */
+  let atRest = null;
+  function boatAtRest(hull) {
+    if (atRest?.hull === hull) return atRest;
+    const boat = new Boat(hull, 0);
+    spawnBoat(boat, { models, player: () => ({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }), billboardSize: billboardSizeOf, modelBounds: modelBoundsOf });
+    atRest = { hull, boat, surface: null };
+    return atRest;
+  }
   /** AUDIT GN-D7: whether a collider's node is a part that opens - a door, a hatch's cover (a DoorTrigger under it). */
   const opens = (node) => !!node?.children?.some((k) => k.name === 'DoorTrigger');
   function deckOf(hull, variant = 0) {
     if (!models) return null;
     if (decks.has(hull)) return decks.get(hull);
-    const probe = new Boat(hull, 0);
-    spawnBoat(probe, { models, player: () => ({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }), billboardSize: billboardSizeOf, modelBounds: modelBoundsOf });
+    const probe = boatAtRest(hull).boat;
     const meshes = [];
     const frame = invertAffine(probe.MeshObject.worldMatrix());
     for (const { node, collider: c, world } of colliderPoses(probe.GameObject)) {
@@ -1109,8 +1131,9 @@ export function createComeSailAwayPool({ renderer = null, pipeline = null, fetch
    *  deck's (deckOf) and stand a hull's walls coarsely; her name board is laid on what is seen. */
   function hullSurface(hull) {
     if (!models) return null;
-    const probe = new Boat(hull, 0);
-    spawnBoat(probe, { models, player: () => ({ position: [0, 0, 0], rotation: [0, 0, 0, 1] }), billboardSize: billboardSizeOf, modelBounds: modelBoundsOf });
+    const resting = boatAtRest(hull);
+    if (resting.surface) return resting.surface;
+    const probe = resting.boat;
     const frame = invertAffine(probe.MeshObject.worldMatrix());
     const out = [];
     const stack = [probe.MeshObject];
@@ -1133,13 +1156,14 @@ export function createComeSailAwayPool({ renderer = null, pipeline = null, fetch
       }
       out.push({ positions: pos, indices: g.indices, name: n.name ?? '' });
     }
+    resting.surface = out;
     return out;
   }
 
   return {
     hullSurface,   // SHIP-PLAQUE
     figureheads,   // FIGUREHEAD: each hull's mount (a probe's reading)
-    ensureModels, spawn, spawnNow, preload, ready: () => preloaded, remove, setVariant, frame, batches, people, draw, lights, offsetAll, destroyAll,
+    ensureModels, spawn, spawnNow, loadHulls, preload, ready: () => areHullsLoaded, remove, setVariant, frame, batches, people, draw, lights, offsetAll, destroyAll,
     deckOf,   // DECK-WALK
     hullRig,   // OWS2
     portrait,   // MENU-ORDER: a hull's picture for the shipmaster's card

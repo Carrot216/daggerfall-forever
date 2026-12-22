@@ -1541,14 +1541,22 @@ export async function getBytes(name) {
   if (hit) return hit;
   try {
     const stored = await idbRead(key);
-    if (stored) { const u8 = new Uint8Array(stored); mem.set(key, u8); readAgain.add(key); return u8; }
+    if (stored) return keepReadBytes(key, stored);
   } catch { /* no IDB (private mode etc.) - fall through to network */ }
   const res = await fetch(`./arena2/${name}`);
   if (!res.ok) throw new Error(`${name}: ${res.status} - not in the stored ARENA2 selection and no server copy; re-pick a complete ARENA2 folder`);
-  const u8 = new Uint8Array(await res.arrayBuffer());
-  mem.set(key, u8);
+  return keepReadBytes(key, await res.arrayBuffer());
+}
+
+/**
+ * Keep a file read from the store or the server in memory. It is marked as read again, so forgetBytes can let it go.
+ * @param {string} key @param {ArrayBuffer} buffer @returns {Uint8Array}
+ */
+function keepReadBytes(key, buffer) {
+  const bytes = new Uint8Array(buffer);
+  mem.set(key, bytes);
   readAgain.add(key);
-  return u8;
+  return bytes;
 }
 
 /** Read a picked FileList into (NAME, ArrayBuffer) entries: uppercase
@@ -1752,23 +1760,69 @@ export async function walkDroppedEntries(roots, onFile) {
 }
 
 
+/** Is this device's stored set whole and of the current diet: its manifest current and every required file there?
+ *  @param {IDBDatabase} database */
+async function storedSetWhole(database) {
+  const manifest = await idbGetManifest(database);
+  if (!manifest || manifest.v !== MANIFEST_V) return false;
+  for (const name of REQUIRED_ARENA2) if (!(await idbHas(database, name))) return false;
+  return true;
+}
+
+/** Where ensureArena2 will let a boot read, asked without a folder or a wipe: 'stored' for a whole, current set,
+ *  'server' when nothing is stored and the server serves (the desktop app, the dev server), else null - the gate
+ *  then asks for a folder or wipes a set first. @returns {Promise<'stored' | 'server' | null>} */
+async function settledSource() {
+  let storedFiles = 0;
+  try {
+    const database = await getDb();
+    if (await storedSetWhole(database)) return 'stored';
+    storedFiles = await idbCount(database);
+  } catch { /* no IndexedDB: the server alone */ }
+  if (storedFiles > 0) return null;
+  try { return (await fetch(`./arena2/${PROBE}`)).ok ? 'server' : null; } catch { return null; }
+}
+
+/** A file's bytes from the server, or null when it does not serve them. @param {string} name */
+async function serverBuffer(name) {
+  const response = await fetch(`./arena2/${name}`);
+  return response.ok ? response.arrayBuffer() : null;
+}
+
+/**
+ * Read `names` into memory before a boot asks for them, from the source the boot's data gate settles on, so its reads
+ * take no wait. It never asks for a folder, wipes nothing and never throws: a set the gate would wipe is left to it.
+ * @param {readonly string[]} names @returns {Promise<number>} how many it read
+ */
+export async function warmArena2Bytes(names) {
+  try {
+    const source = await settledSource();
+    if (!source) return 0;
+    const kept = await Promise.all(names.map(async (name) => {
+      const key = normalizeName(name);
+      if (mem.has(key)) return false;
+      const buffer = source === 'stored' ? await idbRead(key) : await serverBuffer(name);
+      if (!buffer || mem.has(key)) return false;
+      keepReadBytes(key, buffer);
+      return true;
+    }));
+    return kept.filter(Boolean).length;
+  } catch {
+    return 0;
+  }
+}
+
 /** Boot gate: resolves when a data source can serve. Shows the
  *  folder-pick overlay only when neither IndexedDB nor the network
  *  path has data (i.e. the deployed site on first visit). */
 export async function ensureArena2() {
   try {
     const d = await getDb();
-    const m = await idbGetManifest(d);
+    if (await storedSetWhole(d)) return;   // complete, current-diet set
     // A2-WHOLE: a manifest is only as good as the set under it. A set
     // stored before the completeness check could be missing the files
     // every boot needs - it is wiped here, so the picker comes back
     // instead of the same 404 on every launch.
-    if (m && m.v === MANIFEST_V) {
-      let whole = true;
-      for (const n of REQUIRED_ARENA2) if (!(await idbHas(d, n))) { whole = false; break; }
-      if (whole) return;   // complete, current-diet set
-      await clearStoredData();
-    }
     if (await idbCount(d) > 0) await clearStoredData();   // partial or stale-diet: poison, wipe to the picker
   } catch { /* no IDB */ }
   try { const r = await fetch(`./arena2/${PROBE}`); if (r.ok) return; } catch { /* offline dev server */ }

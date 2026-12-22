@@ -34,7 +34,7 @@ import { inBay } from './tamriel/tamrielFrame.js';
 import { beyondKey } from './arenaRoads.js';
 import { WATER_BYTE } from './roadsProducer.js';
 import { GENERATOR_VERSION } from './roadsCache.js';
-import { WoodsFile } from '../formats/woodsFile.js';   // AUDIT TESA II R6: the height map's own bytes in the print
+import { heightMapBytes } from '../formats/woodsFile.js';   // the height map's own bytes in the print
 import { countryStandsAt } from './tamrielCountry.js';
 import { lairStandsAt, lairPlanned, lairBlockCount } from './tamrielDungeons.js';
 import { BIOMES_VERSION } from './tamriel/tamrielBiomes.js';   // AUDIT TESA-BIOME Z3: the zones' law decides each pixel's climate, so its places
@@ -297,8 +297,7 @@ export function inputsPrint({ woodsBytes, fit, trace, spec, nodes, obstacles, ga
   const mix = (v) => { h = Math.imul(h ^ (v >>> 0), 16777619) >>> 0; };
   // AUDIT TESA II R6: every byte of WOODS.WLD's height map (the boot's smoothing writes it in place - roadsCache.js
   // AUDIT 58 F4) and every relief cell, where every seventh was read and a change on the other six moved nothing
-  const woods = new WoodsFile();
-  const heights = woods.load(woodsBytes) ? woods.heightMapBuffer : woodsBytes;
+  const heights = heightMapBytes(woodsBytes) ?? woodsBytes;
   mix(woodsBytes.length);
   for (let i = 0; i < heights.length; i++) mix(heights[i]);
   if (trace) for (let i = 0; i < trace.land.length; i++) if (trace.land[i]) mix(i * 977 + trace.province[i]);

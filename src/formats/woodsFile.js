@@ -25,6 +25,23 @@
 export const MAP_WIDTH = 1000;
 export const MAP_HEIGHT = 500;
 const MAP_BUFFER_LENGTH = MAP_WIDTH * MAP_HEIGHT;
+/** Where the header holds the height map's offset, in bytes. */
+const HEIGHT_MAP_OFFSET_FIELD = 28;
+
+/**
+ * The small height map where it lies in WOODS.WLD's raw bytes: a view of them, not a copy. The height map is half a
+ * megabyte of the file's 26, so a print of the heights alone reads this and not the whole file.
+ * @param {Uint8Array|null|undefined} bytes the raw file
+ * @returns {Uint8Array|null} null when the bytes are not WOODS.WLD's
+ */
+export function heightMapBytes(bytes) {
+  if (!bytes || bytes.byteLength < HEIGHT_MAP_OFFSET_FIELD + 4) return null;
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.getUint32(4, true) * header.getUint32(8, true) !== MAP_BUFFER_LENGTH) return null;
+  const start = header.getUint32(HEIGHT_MAP_OFFSET_FIELD, true);
+  const heights = bytes.subarray(start, start + MAP_BUFFER_LENGTH);
+  return heights.length === MAP_BUFFER_LENGTH ? heights : null;
+}
 
 export class WoodsFile {
   constructor() {
@@ -67,7 +84,7 @@ export class WoodsFile {
       dataSection1Offset: v.getUint32(16, true),
       unknown1: v.getUint32(20, true),
       unknown2: v.getUint32(24, true),
-      heightMapOffset: v.getUint32(28, true),
+      heightMapOffset: v.getUint32(HEIGHT_MAP_OFFSET_FIELD, true),
       // 28 null uint32s follow; offsets start at 32 + 112 = 144.
     };
   }

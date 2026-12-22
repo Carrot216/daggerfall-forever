@@ -131,6 +131,16 @@ export function breathFrame(
 }
 
 /**
+ * The next frame as a promise, woken as `breathFrame` wakes a breath; at once where no frame runs (Node, a test). For
+ * work broken across frames outside the stream's own breather.
+ * @returns {Promise<void>}
+ */
+export function waitForFrame() {
+  if (typeof requestAnimationFrame !== 'function') return Promise.resolve();
+  return new Promise((resolve) => breathFrame(() => resolve()));
+}
+
+/**
  * @param {{now?: () => number, raf?: (fn: () => void) => unknown, sliceMs?: number, budget?: ?(() => number), onSlice?: ?((ms: number) => void), frames?: ?(() => number)}} [opts]
  *   PERF-EXT24: `budget` answers each slice's milliseconds as the slice
  *   begins (frameFitBudget, in the world host); absent, every slice is

@@ -26,6 +26,7 @@ import { tamrielTrace } from '../world/tamriel/tamrielLand.js';
 import { CAPITALS, capitalGates, capitalSpanPixels, capitalOnPixel, capitalCentrePixel, capitalSpan } from '../world/tamrielCapitals.js';
 import { WATER_BYTE } from '../world/roadsProducer.js';
 import { LOCATION_TYPES } from '../formats/mapsFile.js';
+import { heightMapBytes } from '../formats/woodsFile.js';
 import { resetPastBayPlaces, addPastBayPlaces } from '../world/pastBayPlaces.js';
 import { cyrodiilTrunkSpec, CYRODIIL_ROADS } from '../world/road/cyrodiilRoads.js';   // VOYAGER-CYRODIIL
 import { resetExactPieces, addExactPieces, clearExactPieces } from '../systems/travel/landPieces.js';   // EXACT-PIECES: the land's pieces, a region at a time
@@ -136,8 +137,10 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
     const from = player ?? { x: 500, y: 250 };
     at = regionAt(lattice, from.x, from.y);
     const trace = tamrielTrace(), fit = tamrielFit();
-    // AUDIT RELEASE R4-4: the regions with land a returning boot scanned before, on this very ground, kept (tamrielBootCache.js)
-    const ground = `w1|g${GROUND_ROLL_VERSION}|b${BIOMES_VERSION}|${landLayer().stamp ? `l${landLayer().stamp}|` : ''}${fit ? `${fit.ox}:${fit.oy}:${fit.ppu}` : '-'}|${fnv32(woodsBytes ?? []).toString(36)}`;   // w1: the kept set is the regions EXACT-PIECES wants (regionWanted - the Bay's own too), not the regions with land a boot before it kept
+    // The regions with land a returning boot scanned before, on this very ground, kept (tamrielBootCache.js). The scan
+    // reads the Bay's height map and nothing else of WOODS.WLD, so the print is of those bytes: the whole file is 26 MB,
+    // and hashing it here would hold the first world frame for half a second.
+    const ground = `w2|g${GROUND_ROLL_VERSION}|b${BIOMES_VERSION}|${landLayer().stamp ? `l${landLayer().stamp}|` : ''}${fit ? `${fit.ox}:${fit.oy}:${fit.ppu}` : '-'}|${fnv32(heightMapBytes(woodsBytes) ?? woodsBytes ?? []).toString(36)}`;   // w2: the kept set is the regions EXACT-PIECES wants (regionWanted - the Bay's own too), under a print of the height map alone
     const regions = regionsByNearness(lattice, keptLandRegions({ lattice, scan: (r) => regionWanted(r, heightAt), ground }), from);   // EXACT-PIECES: the Bay's own regions too
     // AUDIT TESA II R9: the crossings' runs past the Bay held as an Arena place's pixel is - no rolled place on the road
     const inputs = { woodsBytes, trace, fit: fit ? { ox: fit.ox, oy: fit.oy, ppu: fit.ppu } : null, spec, nodes, obstacles, gates, held: [...held, ...joinRunPixels(joins)], lattice, trunks };
