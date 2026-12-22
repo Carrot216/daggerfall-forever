@@ -710,6 +710,7 @@ function refreshMeshList() {
 
 function openArchive(bytes, label) {
   bsa = new MwBsaFile(bytes);
+  for (const tex of textureCache.values()) tex?.dispose?.();
   textureCache.clear();
   allMeshNames = bsa.list().filter((n) => n.endsWith('.nif'));
   refreshMeshList();

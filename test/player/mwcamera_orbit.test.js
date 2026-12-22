@@ -92,10 +92,13 @@ test('mwView orbit state machine: hybrid TogglePerspective, CameraOrbit key, eas
     mwViewResetOrbit();
     mwCamera.restore({ firstPerson: true, baseDistance: 192 });
 
-    // Press TogglePerspective in 1P -> immediately switches to 3P without entering orbit
+    // Press TogglePerspective in 1P -> immediately switches to 3P without entering orbit on subsequent held frames
     mwViewStepOrbitInput({ toggleHeld: true, dt: 0 });
     assert.equal(mwCamera.thirdPerson(), true);
     assert.equal(mwViewOrbitHeld(), false);
+    mwViewStepOrbitInput({ toggleHeld: true, dt: 1 / 60 });
+    assert.equal(mwViewOrbitHeld(), false, 'frame 2 of a 1P->3P tap must not enter orbit');
+    assert.equal(mwViewOrbiting(), false);
     mwViewStepOrbitInput({ toggleHeld: false, dt: 1 / 60 });
     assert.equal(mwCamera.thirdPerson(), true, 'release after 1P->3P press does not toggle back');
 

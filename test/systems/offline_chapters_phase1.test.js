@@ -141,12 +141,12 @@ test('localProfDoor delivers Court writ, deducts stores, enforces daily cap & re
 });
 
 test('Skyrim Alchemy mapping & craftWritHost offline delivery with rollback on failure', async () => {
-  assert.equal(skyrimPotionWritId({ kind: 'potion', effects: [{ id: 'restore_health', mag: 20, dur: 0 }] }), 'healing');
-  assert.equal(skyrimPotionWritId({ kind: 'poison', effects: [{ id: 'restore_health', mag: 20, dur: 0 }] }), null);
+  assert.equal(skyrimPotionWritId({ kind: 'potion', effects: [{ id: 'restoreHealth', mag: 20, dur: 0 }] }), 'healing');
+  assert.equal(skyrimPotionWritId({ kind: 'poison', effects: [{ id: 'restoreHealth', mag: 20, dur: 0 }] }), null);
   assert.equal(skyrimPotionWritId({ kind: 'potion', effects: [{ id: 'nonexistent', mag: 1, dur: 0 }] }), null);
 
   const classicBottle = { group: 'UselessItems1', templateIndex: 83, potionRecipeKey: HEALING_KEY, stackCount: 1 };
-  const skyrimBottle = { group: 'UselessItems1', templateIndex: 83, potionRecipeKey: 0, stackCount: 2, alch: { kind: 'potion', effects: [{ id: 'restore_health', mag: 30, dur: 0 }] } };
+  const skyrimBottle = { group: 'UselessItems1', templateIndex: 83, potionRecipeKey: 0, stackCount: 2, alch: { kind: 'potion', effects: [{ id: 'restoreHealth', mag: 30, dur: 0 }] } };
   const writ = { id: 'k:1:r00000000000000000000:0', product: 'potion:healing', kind: 'potion', qty: 2, brewed: 2 };
 
   // Online default rejects Skyrim custom bottles

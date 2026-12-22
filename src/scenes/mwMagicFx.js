@@ -110,13 +110,16 @@ export function createMwMagicFx({
   }
 
   /** One visual, spawned: a handle whose `state()` is pending until its assets land, then live, ended or failed. */
+  let clearGen = 0;
   function spawn(visual, place, { loop = false, alpha = 1 } = {}) {
     const cat = catalogNow();
     let state = cat && visual ? 'pending' : 'failed';
     const handle = { state: () => state, end() { if (state === 'pending' || state === 'live') state = 'ended'; } };
     if (state === 'failed') return handle;
+    const myGen = clearGen;
     load(cat, visual).then((a) => {
       if (state !== 'pending') return;
+      if (myGen !== clearGen) { state = 'ended'; return; }
       if (!a || dead) { state = 'failed'; return; }
       state = 'live';
       live.push({ visual, fx: createVfx(a.desc, { textureOverride: visual.texture, loop }), place, gpu: createVfxGpu(renderer, a.textures, vfxCapacity(a.desc)), handle, alpha });   // EG-ZG: its share of itself
@@ -217,6 +220,7 @@ export function createMwMagicFx({
     },
     /** A load, a teleport: every effect in the old place goes. */
     clear() {
+      clearGen++;
       for (const e of live) { e.handle.end(); e.gpu.release(); }
       live.length = 0;
     },

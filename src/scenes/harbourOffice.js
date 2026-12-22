@@ -505,17 +505,15 @@ export function createHarbourOffice(deps) {
           const dx = c.px - playerPixel.x;
           const dy = c.py - playerPixel.y;
           const d = Math.hypot(dx, dy);
-          if (d < 1) {
-            const sp = sitePos?.(c.id);
-            if (sp && playerFeet && Number.isFinite(sp[0]) && Number.isFinite(playerFeet[0])) {
-              const dxM = sp[0] - playerFeet[0];
-              const dzM = sp[2] - playerFeet[2];
-              const distM = Math.round(Math.hypot(dxM, dzM));
-              const dir = compassWords(dxM, -dzM);
-              distanceText = `~${distM} m ${dir} (${t('naval.charts.here', 'In these waters')})`;
-            } else {
-              distanceText = t('naval.charts.here', 'In these waters');
-            }
+          const sp = sitePos?.(c.id);
+          if (sp && playerFeet && Number.isFinite(sp[0]) && Number.isFinite(playerFeet[0])) {
+            const dxM = sp[0] - playerFeet[0];
+            const dzM = sp[2] - playerFeet[2];
+            const distM = Math.round(Math.hypot(dxM, dzM));
+            const dir = compassWords(dxM, -dzM);
+            distanceText = `~${distM} m ${dir} (${t('naval.charts.here', 'In these waters')})`;
+          } else if (d < 1) {
+            distanceText = t('naval.charts.here', 'In these waters');
           } else {
             distanceText = t('naval.charts.liveDist', '{dist} {dir} of you', { dist: leaguesWords(d), dir: compassWords(dx, dy) });
           }

@@ -125,7 +125,7 @@ import { flashPlayerDamage } from '../ui/damageFlash.js';   // AUDIT 24 (wave 39
 import { bloodAtlas } from '../combat/blood/bloodArt.js';
 import { onPlayerMeleeSwing, onPlayerDamagedFrom, onFoeBackstabSwing, takePlayerHitMeta } from '../combat/combatFeel.js';
 import { resolveIncomingBlock, willParryIncoming, performShove, resolveFoeTelegraphGlint } from '../combat/activeBlock.js';
-import { EQUIP_SLOTS } from '../systems/equip.js';
+import { EQUIP_SLOTS, rebuildEquipState } from '../systems/equip.js';
 import { mwViewThirdPerson } from '../player/mwView.js';
 import { puppetLead } from './puppetLead.js';   // DESYNC-ZERO: a moving puppet leads its last word
 import { appliedOwnerTm } from '../net/ownerClock.js';   // OWNER-CLOCK: and by its owner's clock, where the frame says it
@@ -2946,6 +2946,11 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
         questMarker: !!f._questMarker,   // AUDIT (pre-merge) F1: a marker's foe restored indoors (the marker walk is suppressed there) is still one
         placed: !!f.placed,   // WOD3: a mod-placed foe stays out of the encounter cap across a load
         site: f.site ?? null,   // WOD7: and a shared camp's foe keeps riding for its site
+        ...(f._isSparring ? { isSparring: true } : {}),
+        ...(Number.isFinite(f._duelWager) && f._duelWager > 0 ? { duelWager: Number(f._duelWager) } : {}),
+        ...(f._surrenderedSpar ? { surrenderedSpar: true } : {}),
+        ...(f.livingRole ? { livingRole: f.livingRole } : {}),
+        ...(f._isSparring && f.entity?.name ? { name: f.entity.name } : {}),
       });
     });
   }
@@ -3012,6 +3017,16 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
         // :208-224). ai.flies needs no fixup - the pool re-reads
         // basics.behaviour every tick, DFU's live CanFly read.
         if (sf.specialTransformationCompleted && f.mobile) f.mobile.setSpecialTransformationCompleted();
+        if (sf.isSparring) { f._isSparring = true; f.managed = true; }
+        if (Number.isFinite(sf.duelWager) && sf.duelWager > 0) f._duelWager = Number(sf.duelWager);
+        if (sf.surrenderedSpar) f._surrenderedSpar = true;
+        if (sf.livingRole) f.livingRole = sf.livingRole;
+        if (typeof sf.name === 'string' && f.entity) f.entity.name = sf.name;
+        if (sf.isSparring && sf.items && f.entity && f.entity.items.some((it) => it && it.equipSlot != null)) {
+          const slots = rebuildEquipState(f.entity);
+          const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+          if (mainHand) f.entity.weapon = mainHand;
+        }
       }).catch((e) => console.error('[encounter] restore failed:', e?.message ?? e)));
     }
     return Promise.all(pending);

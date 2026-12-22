@@ -404,8 +404,31 @@ test('Playtest Round 1: Any-origin goods, SMITH_STOCK, tracks Map parity, and fi
   const target = comm.commissions[0];
   const rec = recipeById(target.recipeId);
   assert.ok(rec, `Expected recipe for ${target.recipeId}`);
-  player.items.push({ templateIndex: rec.templateIndex, nativeMaterialValue: rec.metal ?? 0, currentCondition: 100 });
+  player.items.push({ templateIndex: rec.templateIndex, nativeMaterialValue: Number.isInteger(rec.material) ? rec.material : 0, currentCondition: 100 });
   assert.equal(findCommissionPackPieces(target, player).length, 1);
+
+  // Vanilla looted jewel (no material/nativeMaterialValue) matches ring:silver:ruby (material 0)
+  const jewelPlayer = makePlayer(0, []);
+  jewelPlayer.items.push({ templateIndex: 135, currentCondition: 100 });
+  assert.equal(findCommissionPackPieces({ recipeId: 'ring:silver:ruby' }, jewelPlayer).length, 1);
+
+  // Weapons enforce exact material (steel dagger matches dagger:steel, iron dagger does not)
+  const weapPlayer = makePlayer(0, []);
+  weapPlayer.items.push(
+    { templateIndex: 113, material: 1, currentCondition: 100 },
+    { templateIndex: 113, material: 0, currentCondition: 100 },
+  );
+  assert.equal(findCommissionPackPieces({ recipeId: 'dagger:steel' }, weapPlayer).length, 1);
+
+  // Protected / temporary items are never taken for commissions
+  const guardPlayer = makePlayer(0, []);
+  guardPlayer.items.push(
+    { templateIndex: 113, material: 1, currentCondition: 100, locked: true },
+    { templateIndex: 113, material: 1, currentCondition: 100, questItem: true },
+    { templateIndex: 113, material: 1, currentCondition: 100, boundConjured: true },
+    { templateIndex: 113, material: 1, currentCondition: 100, timeForItemToDisappear: 60 },
+  );
+  assert.equal(findCommissionPackPieces({ recipeId: 'dagger:steel' }, guardPlayer).length, 0);
 });
 
 test('Playtest Round 1: Offline Raiding Parties proximity, 12h duration, and console commands', () => {

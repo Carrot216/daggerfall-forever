@@ -321,3 +321,29 @@ test('applyDamageToNonPlayer ignores protected duelists and companion hits on pe
   assert.equal(dmgCalls, 0);
   assert.equal(hostileCalls, 0);
 });
+
+test('applyDamageToNonPlayer keeps _surrenderedSpar intact when ally lands the finishing blow', () => {
+  const duelist = makeFoe({ _isSparring: true, _surrenderedSpar: false });
+  let hostileCalls = 0;
+  duelist.ai.makeEnemyHostileToAttacker = () => { hostileCalls++; };
+
+  const ally = makeFoe({
+    seq: 2,
+    _isSparring: false,
+    companion: 'c1',
+    entity: { health: 80, maxHealth: 80, team: 'PlayerAlly', mobileTeam: 'PlayerAlly', activeEffects: [] },
+  });
+
+  applyDamageToNonPlayer(ally, duelist, {
+    bowAttack: true,
+    calculateAttackDamage: () => 50,
+    dealDamage: (target) => {
+      beginSparEnd(target, { playerWon: true, foes: [target, ally], now: 1000 });
+    },
+  });
+
+  assert.equal(duelist._surrenderedSpar, true);
+  assert.equal(isSparProtected(duelist), true);
+  assert.equal(isSparPeaceful(duelist), true);
+  assert.equal(hostileCalls, 0);
+});

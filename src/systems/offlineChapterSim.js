@@ -374,6 +374,8 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
           }
         }
       }
+    } else if (c.playerSeat) {
+      c.playerSeat = null;
     }
 
     if (c.event === 'schism') {
@@ -452,6 +454,12 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
       }
     }
 
+    // Snapshot pre-reset chapter strengths so rival event weights are independent of Map iteration order.
+    const preResetMap = new Map();
+    for (const [fid, ch] of regionChapters.entries()) {
+      preResetMap.set(fid, { ...ch });
+    }
+
     // Resolve Schism, Crackdown, Succession, soft reset, and draw next Season's events.
     for (const c of regionChapters.values()) {
       /** @type {string|null} */
@@ -513,7 +521,7 @@ export function stepRegionChaptersWeek(regionChapters, week, playerMeritByFactio
         });
       }
 
-      const drawn = drawChapterSeasonEvent(seasonNext, c, regionChapters, preResetBands.get(c.faction) ?? 'steady');
+      const drawn = drawChapterSeasonEvent(seasonNext, c, preResetMap, preResetBands.get(c.faction) ?? 'steady');
       c.event = drawn.event;
       c.rival = drawn.rival;
       c.sides = drawn.sides;

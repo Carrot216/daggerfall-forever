@@ -212,7 +212,7 @@ import { silenceBlocksCast, attemptSoulTrap, peerSoulTrapOf, SOUL_TRAP_TEXT, dis
 import { preloadTradeArt } from '../ui/native/nativeTrade.js';   // DR1: X7's Identify window - the SPELL's, castable underground
 import { createTradeWindow, tradeDoorReady } from '../ui/tradeDoor.js';   // the enhanced/native fork, same law as ui/inventoryDoor.js
 import { identifySpellPass, identifiedTallyText, notEnoughSpellPointsText } from '../systems/tradeModes.js';   // DR1: DoModeAction's spell arm (:954-995)
-import { isEquipped, EQUIP_SLOTS } from '../systems/equip.js';   // DR1: FilterLocalItems' `!item.IsEquipped` (:693); PARTY-LOOT: a claimed piece taken back off
+import { isEquipped, EQUIP_SLOTS, rebuildEquipState } from '../systems/equip.js';   // DR1: FilterLocalItems' `!item.IsEquipped` (:693); PARTY-LOOT: a claimed piece taken back off
 import { totalGoldAmount } from '../systems/court.js';   // DR1: the trade screen's gold strip - AUDIT 58: PlayerEntity.GetGoldAmount (:1313-1316), coins PLUS letters
 import { isAzurasStarEquipped, registerFoeDoor } from '../systems/artifactEffects.js';   // V3: the Star's kill capture; AUDIT PSCALE1 DOORS-2: Namira's reflection through this pool's door
 import { recordEntityPlacement } from '../systems/diagnostics/encounterLogger.js';
@@ -6826,6 +6826,11 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
         // AUDIT 63 F27: SpecialTransformationCompleted (:126, restored
         // :225-228 through the setter).
         specialTransformationCompleted: !!f.mobile?.specialTransformationCompleted,
+        ...(f._isSparring ? { isSparring: true } : {}),
+        ...(Number.isFinite(f._duelWager) && f._duelWager > 0 ? { duelWager: Number(f._duelWager) } : {}),
+        ...(f._surrenderedSpar ? { surrenderedSpar: true } : {}),
+        ...(f.livingRole ? { livingRole: f.livingRole } : {}),
+        ...(f._isSparring && f.entity?.name ? { name: f.entity.name } : {}),
       })),
       piles: lootPiles.map((p) => ({ items: p.items.map((it) => ({ ...it })) })),
       // AUDIT 23 (save-load-4): player-dropped piles are containers in
@@ -6892,6 +6897,18 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     if (sf.team != null) f.entity.team = sf.team;
     if (sf.mobileTeam != null) f.entity.mobileTeam = sf.mobileTeam;
     if (sf.wabbajackActive != null) f.entity.wabbajackActive = !!sf.wabbajackActive;
+    if (!wire) {
+      f._isSparring = Boolean(sf.isSparring);
+      f._duelWager = Number.isFinite(sf.duelWager) && sf.duelWager > 0 ? Number(sf.duelWager) : 0;
+      f._surrenderedSpar = Boolean(sf.surrenderedSpar);
+      if (sf.livingRole != null) f.livingRole = sf.livingRole;
+      if (typeof sf.name === 'string' && f.entity) f.entity.name = sf.name;
+      if (sf.isSparring && f.entity && Array.isArray(f.entity.items) && f.entity.items.some((it) => it && it.equipSlot != null)) {
+        const slots = rebuildEquipState(f.entity);
+        const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+        if (mainHand) f.entity.weapon = mainHand;
+      }
+    }
     // AUDIT 63 F27: the Seducer's transformation, BEFORE the corpse
     // arm below - spawnCorpse reads f.mobile.basics.corpseTexture,
     // and only the setter has rewritten it to the winged 400/5 by
@@ -6943,10 +6960,10 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
     // player/mobileEnemyActivate.js:"The flag is per-foe" states in its own header.
     // A PRE-PASS over the WHOLE live pool, not a line in the loop
     // below: that loop visits only the indices the record carries.
-    for (const f of foes) if (f?.entity) f.entity.pickpocketAttempted = false;
+    for (const f of foes) if (f?.entity) { f.entity.pickpocketAttempted = false; delete f.entity._planarMarkUntil; }
     // REVENANT-FATE (the 2026-10-02 audit): a judgement in flight is the replaced game's - a same-dungeon load patched the
     // foe whole and left it kneeling, or burning (its pile dropped after the load)
-    for (const f of foes) { if (!f) continue; f.yielded = null; f.executing = null; f.sparing = null; f.trophy = null; f.yieldEvent = null; }
+    for (const f of foes) { if (!f) continue; f.yielded = null; f.executing = null; f.sparing = null; f.trophy = null; f.yieldEvent = null; delete f._parley; }
     if (truncate) corpsePrefabs.clearAsh();   // AUDIT DEX D1: a prefab's ash is no saved object - the rebuilt level holds none (BestiaryTrollCorpseEntity.cs:65-66)
     if (truncate) clearOwnPuppets();   // QUEST-PARTY phase 3c: the save holds none (collectWorld), so its indices are this pool's without them - they stand again from their owners' next frames
     // AUDIT BAL (bible/05-Combat/Balance-Arc.md section 10): THE SAVE'S WORD ON AN ELITE, NOT THIS BUILD'S PICK. The pick

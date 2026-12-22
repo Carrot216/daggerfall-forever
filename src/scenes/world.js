@@ -39,7 +39,7 @@ import { rollHoldFoes } from '../world/worldOfDaggerfall/wodPrivateersHold.js'; 
 import { rollLootRarity, pileSource, dungeonRarityTier, stampWonWeapons } from '../systems/loot/lootRarity.js';   // WOD3: LR1 over the camps' piles; SIGIL1: their weapons' sigils
 import { revenantToReturn, revenantSpawnOptions, revenantPresence, takeRevenantNotice, revenantSay, releaseRevenantStand, revenantRecord, revenantMomentEvent, revenantRumor, revenantMapMarks, revenantHuntEntries, revenantTakes, revenantFelled, revenantFelledEvent, revenantRoutSweep, revenantRoutedEvent, revenantWarnEvent, revenantBetrayEvent, forgetLastSlew, killerOf as revenantKillerOf, inheritRevenant } from '../systems/revenant/revenant.js';   // REVENANT: who comes back, and what the player is told
 import { endPlayerFights, playerHarmMark, playerHarmedWithin } from '../systems/harmMark.js';   // RVN10 (bible/12-Enhanced-AI/Feud-Arc.md 21.2): a respawn's jump is no flight
-import { isTacticalConsuming, stepTacticalConsume, cancelTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
+import { isTacticalConsuming, stepTacticalConsume, resetTacticalConsume, TACTICAL_CONSUME_HARM_TAIL_MS } from '../combat/tacticalConsume.js';
 import { setTacticalCastHoldReaders, resetTacticalCast } from '../combat/tacticalCast.js';
 import { resetActiveBlock } from '../combat/activeBlock.js';
 import { closeDebugConsole } from '../ui/debugConsole.js';
@@ -675,7 +675,7 @@ import { composeContents } from '../systems/worldHover.js';   // WORLD-HOVER: th
 import { mobilePersonName, lootPileName } from '../systems/worldTooltips.js';   // WORLD-HOVER H2: MobilePersonNPC.NameNPC (.cs:299-302); M5: a dropped pile's word (.cs:534-548), outdoors too
 import { wagonHoverName } from '../player/eyeOfTheBeholder/eotbWagon.js';   // WORLD-HOVER M6: the cart's word, beside its producer
 import { waterSourceHoverName } from '../systems/survival/items.js';   // WORLD-HOVER M6: a water source's word, beside its producer
-import { mwViewFirstPerson, mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewLoadPose, mwViewNewGame, mwViewRebase, mwViewAttachWagon, mwViewDrawWagon, mwViewWagonTargets, setEotbCartYields, mwViewWagonActivate, setEotbComeSailAway, mwViewHoldThird, mwViewHoldChanged, mwViewTogglePerspective, mwViewHoldFirst, mwViewCanTogglePerspective, mwViewStepOrbitInput, mwViewOrbitDelta } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride and the load's POV; CSA-J: EOTB's boat
+import { mwViewFirstPerson, mwViewFrame, mwViewWheel, mwViewDrawBody, mwViewFootstep, mwViewLoadPose, mwViewNewGame, mwViewRebase, mwViewAttachWagon, mwViewDrawWagon, mwViewWagonTargets, setEotbCartYields, mwViewWagonActivate, setEotbComeSailAway, mwViewHoldThird, mwViewHoldChanged, mwViewTogglePerspective, mwViewHoldFirst, mwViewCanTogglePerspective, mwViewStepOrbitInput, mwViewOrbitDelta, mwViewResetOrbit } from '../player/mwView.js';   // MW-D25: the Morrowind camera; AUDIT-EOTB2: the sprite's stride and the load's POV; CSA-J: EOTB's boat
 import { mwViewAttachHorse, mwViewSaddle, mwViewHorseRig } from '../player/mwView.js';   // COATS3D: the 3D horse under the Morrowind body - its rig, the saddle the body sits
 import { seaZoomReach } from '../player/seaZoom.js';   // FIELD BUGS 2026-09-29 (the sea) #3: the zoom at a helm
 import { mwCamera } from '../player/mwCamera.js';   // MW-D30: persistence
@@ -7168,7 +7168,7 @@ export async function bootWorld(canvas, renderer, params, status) {
 
   setForceDeathHook(forcePlayerDeath);
   setCorpseClockReader(() => Math.floor(worldMinutes()));
-  registerPlayerRestoreHook(() => { cancelTacticalConsume(); resetTacticalCast(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
+  registerPlayerRestoreHook(() => { resetTacticalConsume(); resetTacticalCast(); resetActiveBlock(); _resetWeaponPoisonForTests(); });
 
   let _lichRespawning = false;
   setLichCemeteryRespawnHook((entity) => {
@@ -10024,7 +10024,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   }
   /** A boarding's foe, stood where the host says, on the side it names - the handle fills when its stand lands. */
   const navalSpawnFoe = (mobile, feet, yaw, side, { name = null, team = null, boat = null, gender = null, levelBonus = 0, hpMult = 1, damageMult = 1, forcedBossTraits = null, isOfficer = false, isCaptain = false } = {}) => {
-    const handle = { foe: null, gone: false, yielded: false };
+    const handle = { foe: null, gone: false, yielded: false, failed: false };
     const spawnLevel = levelBonus > 0 ? Math.max(1, (playerEntity?.level ?? 1) + levelBonus) : null;
     const foeOpts = side === 'ally'
       ? { yaw, feetGiven: true, loose: true, transient: true, allied: true, team: null, ...(gender ? { gender } : {}) }
@@ -10054,7 +10054,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     // over open water on a load)
     exteriorFoes.spawnFoe(mobile, feet, foeOpts)   // LIVING CREW: a crewman stood as himself
       .then((f) => {
-        if (!f) return;
+        if (!f) { handle.failed = true; return; }
         if (handle.gone) { exteriorFoes.removeFoe(f); return; }
         handle.foe = f;
         navalDeckBody(f, boat);
@@ -10067,7 +10067,7 @@ export async function bootWorld(canvas, renderer, params, status) {
         if (name && f.entity) f.entity.name = name;   // AUDIT NAV1 (B9): her captain by name - the target bar reads it (hudFoeTarget.js)
         if (handle.yielded) navalStandDown(handle);
       })
-      .catch((e) => console.warn('[naval] a boarder would not stand', e?.message ?? e));
+      .catch((e) => { handle.failed = true; console.warn('[naval] a boarder would not stand', e?.message ?? e); });
     return handle;
   };
   /** AUDIT NAV1 (B3): a boarder who yields - hostile no more (the quest system's own `restrain foe`, questFoeHost.js
@@ -10318,7 +10318,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       landing: (boat, feet) => navalDeckLanding(boat, feet),
       railSpots: (boat, toward, n) => navalRailSpots(boat, toward, n),
       spawnFoe: navalSpawnFoe,
-      foeDown: (h) => !!h?.foe?.dead,
+      foeDown: (h) => !!(h?.foe?.dead || h?.failed),
       removeFoe: (h) => { if (!h) return; h.gone = true; if (h.foe && !h.foe.dead) exteriorFoes.removeFoe(h.foe); },
       standDown: navalStandDown,
       takeHelm: (boat) => { naval?.cancelAim?.(); lowerGlass(); resetActiveBlock(); player.freezeMotor = 0; mwViewHoldFirst(false); if (boat && csaRuntime) csaCall(() => csaRuntime.StartSailing(boat)); },   // AUDIT NAV1 (B11): "You control the boat!"
@@ -17497,6 +17497,9 @@ export async function bootWorld(canvas, renderer, params, status) {
     if (worldTimeScale() !== 1) resetTimeScale();
     crewAshore.clear();   // AUDIT CC-A8: the party out of every pool before the save lands - a dungeon's patches its foes by number, and a companion in the list took another's record
     clearSworn();   // REVENANT-COMPANION: the sworn too
+    conjurationAshore.clear();
+    championAshore.clear();
+    undeadAshore.clear();
     direnniSiege?.onModeOrWorldChange?.();
     // AUDIT-MACL F2: THE LATCH GOES UP BEFORE THE FIRST AWAIT, and MAC-L4
     // is why it has to be said out loud. This guard and the latch below
@@ -17576,7 +17579,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       _livingSceneHost?.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume(); resetTacticalCast();
+      resetTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();
@@ -17851,7 +17854,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   }
   function applyPose(pose) {
     overworldLoadReset();   // AUDIT OW5b D4: a load without a pose is a load all the same
-    if (!pose) return;
+    if (!pose) { mwViewResetOrbit(); return; }
     // AUDIT ONCRASH1 B5d: A SAVE IS A DOOR TOO. ONCRASH1's commit said the angle defect was "not reachable offline";
     // it was, through this line. A quickload or a classic import carrying a non-numeric or absurd `yaw` wrote it
     // straight into `cam.yaw`, which feeds fpArm's turn wrap and some twenty `Math.sin(cam.yaw)` sites - so a
@@ -22191,24 +22194,29 @@ export async function bootWorld(canvas, renderer, params, status) {
       renownTracker.earn(xp, villainQuestLowers());   // PVP-VILLAIN-KEEP: a quest done lowers the villain meter
       sigilDrinks(xp);   // SIGIL1
     };
-  } else if (isOfflineFirmamentActive()) {
-    initOfflineRenown({
-      playerEntity,
-      firmBook,
-      say: (t) => townTalk?.say?.(t),
-    });
-    setRenownKillHandler((foe) => {
-      const xp = onOfflineFoeKilled(foe);
-      if (xp > 0) sigilDrinks(xp);
-    });
+  } else if (!params.has('online')) {
+    if (isOfflineFirmamentActive()) {
+      initOfflineRenown({
+        playerEntity,
+        firmBook,
+        say: (t) => townTalk?.say?.(t),
+      });
+      setRenownKillHandler((foe) => {
+        const xp = onOfflineFoeKilled(foe);
+        if (xp > 0) sigilDrinks(xp);
+      });
+    }
     const paid = new Set();
+    registerPlayerRestoreHook(() => paid.clear());
     renownQuestEnded = (q) => {
       if (!q?.questSuccess) return;
       const key = String(q.uid ?? q.questName ?? '');
       if (!key || paid.has(key)) return;
       paid.add(key);
-      const xp = onOfflineQuestEnded(playerEntity);
-      if (xp > 0) sigilDrinks(xp);
+      if (isOfflineFirmamentActive()) {
+        const xp = onOfflineQuestEnded(playerEntity);
+        if (xp > 0) sigilDrinks(xp);
+      }
       if (isOfflineChaptersActive()) {
         const reg = _questRegionIndex();
         if (Number.isInteger(reg)) {
@@ -28870,13 +28878,11 @@ export async function bootWorld(canvas, renderer, params, status) {
   // (BOARD_OPEN); until it has, and whenever it is not, the board is DFU's own - the rumour box - and the read that
   // settles it is asked (the town's board is read on arrival anyway, for the count over it).
   // CRAFT-WRITS (bible/06-Systems/Professions-Arc.md section 49): the Work tab's crafting writs, their goods out of the pack and the record
-  if (isOfflineChaptersActive()) {
-    onOfflineChaptersReset(() => profBook?.forgetWrits?.());
-    onOfflineChaptersChanged(() => {
-      profBook?.forgetWrits?.();
-      chapterBanners?.invalidate?.();
-    });
-  }
+  onOfflineChaptersReset(() => profBook?.forgetWrits?.());
+  onOfflineChaptersChanged(() => {
+    profBook?.forgetWrits?.();
+    chapterBanners?.invalidate?.();
+  });
   const craftWrits = createCraftWritHost({
     player: () => playerEntity,
     session: () => realmSession,
@@ -31592,9 +31598,14 @@ export async function bootWorld(canvas, renderer, params, status) {
     modStartLoad: () => {
       crewAshore.clear();
       clearSworn();
+      conjurationAshore.clear();
+      championAshore.clear();
+      undeadAshore.clear();
+      _livingSceneHost?.resetCompanionState?.();
+      _livingSceneHost?.clear();
       clearApotheosisChampions();
       clearQuarantinePasses();
-      cancelTacticalConsume(); resetTacticalCast();
+      resetTacticalConsume(); resetTacticalCast();
       resetActiveBlock();
       dismissAllMinions();
       clearAllUndeadMinions();
@@ -32569,7 +32580,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       if (modes?.mode === 'dungeon' && dCtx?.spawnLooseFoe) {
         f = await dCtx.spawnLooseFoe(mType, spawnPos, { yawRad: yaw + Math.PI, level: lvl });
       } else if (exteriorFoes?.spawnFoe) {
-        f = await exteriorFoes.spawnFoe(mType, spawnPos, { yaw: yaw + Math.PI, feetGiven: true, loose: true, transient: true, managed: true, band: false, level: lvl });
+        f = await exteriorFoes.spawnFoe(mType, spawnPos, { yaw: yaw + Math.PI, feetGiven: true, loose: true, managed: true, band: false, level: lvl });
       }
       if (f) {
         f.livingRole = 'rival_adventurer';
@@ -34056,8 +34067,13 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
       const id = key.slice(8);
       const s = harbourOffice.sites().find((x) => x.id === id);
       if (s && travelViewCanGo()) {
-        const o = mapPixelToWorldCoords(Math.floor(s.px), Math.floor(s.py));
-        travelViewWalkTo(tvSceneOf(o.x + 16384, o.z + 16384, 0), { x: Math.floor(s.px), y: Math.floor(s.py) });
+        const live = naval?.siteWorldPos?.(s.id);
+        if (live && Number.isFinite(live[0]) && Number.isFinite(live[2])) {
+          travelViewWalkTo([live[0], live[1] ?? 0, live[2]], { x: Math.floor(s.px), y: Math.floor(s.py) });
+        } else {
+          const o = mapPixelToWorldCoords(Math.floor(s.px), Math.floor(s.py));
+          travelViewWalkTo(tvSceneOf(o.x + 16384, o.z + 16384, 0), { x: Math.floor(s.px), y: Math.floor(s.py) });
+        }
       }
       return;
     }
@@ -35504,7 +35520,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
     mwViewStepOrbitInput({
       toggleHeld: held(keys, 'TogglePerspective'),
       orbitKeyHeld: held(keys, 'CameraOrbit'),
-      blocked: !walkMode || gamePaused() || pointerSurfaces.size > 0 || _loading || (modes?.overlayHeld ?? false) || modeWheel.isOpen() || !!travelView?.active || !!yards?.flying?.() || !!poiEditor?.active?.(),
+      blocked: !walkMode || gamePaused() || pointerSurfaces.size > 0 || _loading || (modes?.overlayHeld ?? false) || !!modes?.decorFlying?.() || modeWheel.isOpen() || !!travelView?.active || !!yards?.flying?.() || !!poiEditor?.active?.(),
       dt,
     });
     if (modes.frame(dt, now)) {

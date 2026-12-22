@@ -783,7 +783,7 @@ export function applyDamageToNonPlayer(attacker, target, {
   // enchantment door is the caller's (it owns the item seam); the
   // health write is the pool's own damageFoe, so death runs whole.
   dealDamage?.(target, damage);
-  if (damage > 0 && attacker.entity?.divineChampion) {
+  if (damage > 0 && attacker.entity?.divineChampion && !isSparProtected(target)) {
     const auraRes = applyChampionOnHitAura(attacker, target, damage, { onInflictPoison, rolls });
     if (auraRes?.bonusDamage > 0 && !target.dead && (target.entity?.health ?? 0) > 0) {
       dealDamage?.(target, auraRes.bonusDamage);
@@ -795,7 +795,13 @@ export function applyDamageToNonPlayer(attacker, target, {
   const sameCamp = sCamp != null && aCamp != null && sCamp === aCamp;
   const sameTeam = tEnt?.team && aEnt?.team && tEnt.team !== 'PlayerEnemy' && tEnt.team === aEnt.team;
   const bothAllies = tEnt?.team === 'PlayerAlly' && aEnt?.team === 'PlayerAlly';
-  if (!sameCamp && !sameTeam && !bothAllies) {
+  if (
+    !sameCamp &&
+    !sameTeam &&
+    !bothAllies &&
+    !isSparProtected(target) &&
+    !(isSparPeaceful(target) && isPlayerAllyFoe(attacker))
+  ) {
     if (target._surrenderedSpar) target._surrenderedSpar = false;
     target.ai?.makeEnemyHostileToAttacker?.(attacker, attacker.ai?.feet ?? null);
   }

@@ -117,7 +117,9 @@ import {
   completeRegionalCrisisContract,
 } from './crisisPresenter.js';
 import { goldStack, isGoldPieces, addItem } from '../inventory.js';
-import { equipItem, equipTableOf, fillEquipTable, EQUIP_SLOTS } from '../equip.js';
+import { equipItem, equipTableOf, fillEquipTable, rebuildEquipState, EQUIP_SLOTS } from '../equip.js';
+import { computeEntityMods } from '../entityMods.js';
+import { changeLegalRep } from '../court.js';
 import {
   createWeapon,
   armorOfMaterial,
@@ -258,7 +260,8 @@ export function adjustPlayerRegionalRep(player, regIdx, delta) {
   if (!player.legalRep || typeof player.legalRep !== 'object') {
     player.legalRep = {};
   }
-  player.legalRep[regIdx] = next;
+  if (player.legalRep[regIdx] == null) player.legalRep[regIdx] = current;
+  changeLegalRep(player, regIdx, next - current);
   if (!player.regionalReputations || typeof player.regionalReputations !== 'object') {
     player.regionalReputations = {};
   }
@@ -2488,6 +2491,7 @@ export function createLivingSceneHost(deps) {
   let companionId = /** @type {number|string|null} */ (null);
   let companionDisplayName = 'Adventurer';
   let companionSpawning = false;
+  let companionSpawnGen = 0;
   const noticeDelayS = Number.isFinite(deps.noticeDelayS) ? Math.max(0, deps.noticeDelayS) : 0.75;
   const noticeGuardMs = Number.isFinite(deps.noticeGuardMs) ? Math.max(0, deps.noticeGuardMs) : 400;
   let pendingNotice = /** @type {{ rows: string[], delayLeftS: number, minDisplayMs: number } | null} */ (null);
@@ -2690,6 +2694,7 @@ export function createLivingSceneHost(deps) {
 
     if ((!companionFoe || !deps.inPool(companionFoe)) && !companionSpawning && feet) {
       companionSpawning = true;
+      const spawnGen = companionSpawnGen;
       const mobileType = CLASS_TO_MOBILE_TYPE[comp.className] ?? MOBILE_TYPES.Knight;
       const cx = feet[0] + 2.4;
       const cz = feet[2] + 2.4;
@@ -2706,9 +2711,18 @@ export function createLivingSceneHost(deps) {
         }),
       )
         .then((rec) => {
+          if (spawnGen !== companionSpawnGen) {
+            if (rec) {
+              try {
+                if (deps.inPool(rec)) deps.remove(rec);
+              } catch (_e) {}
+            }
+            return;
+          }
           companionSpawning = false;
           if (!rec) return;
-          const latest = getActiveAdventurerCompanion(nowMin);
+          const liveNow = Number.isFinite(deps.clock?.()) ? deps.clock() : nowMin;
+          const latest = getActiveAdventurerCompanion(liveNow);
           if (!latest || String(latest.id) !== String(comp.id)) {
             try {
               if (deps.inPool(rec)) deps.remove(rec);
@@ -2725,7 +2739,7 @@ export function createLivingSceneHost(deps) {
           companionDisplayName = comp.displayName || comp.name || 'Adventurer';
         })
         .catch(() => {
-          companionSpawning = false;
+          if (spawnGen === companionSpawnGen) companionSpawning = false;
         });
     } else if (companionFoe && !companionFoe.dead && companionFoe.ai && feet) {
       if (!companionFoe.ai.follow) {
@@ -4321,6 +4335,11 @@ export function createLivingSceneHost(deps) {
                 )
                   .then((rec) => {
                     if (!rec) return;
+                    if (stood !== s) {
+                      if (deps.inPool(rec)) deps.remove(rec);
+                      return;
+                    }
+                    rec.livingSiteKind = LIVING_SITE_KINDS.PLEA_ENCOUNTER;
                     if (rec.entity) {
                       rec.entity.name = m === 0 ? 'Desperate Cutpurse' : 'Ambush Cutthroat';
                       rec.entity.team = 'Criminals';
@@ -4356,10 +4375,11 @@ export function createLivingSceneHost(deps) {
                 player.activeEffects = player.activeEffects.filter(
                   (e) => e?.kind !== 'disease' && e?.kind !== 'poison',
                 );
+                computeEntityMods(player);
               }
               if (Number.isFinite(player.maxHealth)) {
                 player.health = player.maxHealth;
-                player.currentHealth = player.maxHealth;
+                if ('currentHealth' in player) player.currentHealth = player.maxHealth;
               }
               deps.playSound?.(LIVING_SOUNDS.GOLD_COINS);
               deps.say(LIVING_WORDS.pleaOutcome(PLEA_OUTCOME.HELPED), 5);
@@ -5343,6 +5363,24 @@ export function createLivingSceneHost(deps) {
         return;
       }
 
+      const pendingTok = Symbol('ltSpawn');
+      site._pendingActorSnaps ??= new Map();
+      site._pendingActorSnaps.set(pendingTok, {
+        mobileType: a.mobileType,
+        feet: [actorFeet[0], actorFeet[1], actorFeet[2]],
+        yaw: Number.isFinite(a.yaw) ? a.yaw : 0,
+        name: a.name ?? null,
+        level: Number.isFinite(a.level) ? a.level : null,
+        hostile: Boolean(site.hostile || a.hostile || blueprint.kind === LIVING_SITE_KINDS.URBAN_SKIRMISH || a.role?.startsWith('skirmish_')),
+        team: a.team ?? null,
+        livingRole: a.role ?? null,
+        factionSide: a.factionSide ?? null,
+        allied: Boolean(a.allied),
+        suppressInfighting: Boolean(a.suppressInfighting),
+        isHordeMinion: Boolean(a.isHordeMinion),
+        isHordeNecromancer: Boolean(a.isHordeNecromancer),
+      });
+
       Promise.resolve(
         deps.spawn(a.mobileType, actorFeet, {
           yaw: a.yaw,
@@ -5364,6 +5402,7 @@ export function createLivingSceneHost(deps) {
         }),
       )
         .then((rec) => {
+          site._pendingActorSnaps?.delete(pendingTok);
           if (!rec) return;
           if (stood !== site) {
             if (deps.inPool(rec)) deps.remove(rec);
@@ -5529,7 +5568,9 @@ export function createLivingSceneHost(deps) {
             retargetSkirmishFoes(site);
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          site._pendingActorSnaps?.delete(pendingTok);
+        });
     };
   }
 
@@ -6894,7 +6935,24 @@ export function createLivingSceneHost(deps) {
 
     /** Returns true if an active Living Tamriel urban crisis/site is standing at the given town pixel. */
     hasActiveTownSiteAt(px, py) {
-      if (!stood || stood.blueprint?.kind !== LIVING_SITE_KINDS.URBAN_SKIRMISH) return false;
+      if (!stood || !stood.blueprint) return false;
+      const k = stood.blueprint.kind;
+      const urbanKind =
+        k === LIVING_SITE_KINDS.URBAN_SKIRMISH ||
+        k === LIVING_SITE_KINDS.NEMESIS_AMBUSH ||
+        k === LIVING_SITE_KINDS.BANDIT_HOLDUP ||
+        k === LIVING_SITE_KINDS.QUARANTINE_TENT ||
+        k === LIVING_SITE_KINDS.PLEA_ENCOUNTER;
+      if (!urbanKind) return false;
+      if (
+        stood.orderRestored ||
+        stood.hordeCleared ||
+        stood.campCleared ||
+        stood.holdupCleared ||
+        stood.nemesisResolved
+      ) {
+        return false;
+      }
       if (!deps.inLocationRect?.()) return false;
       const cur = deps.playerTravelPixel?.();
       return Boolean(cur && cur.x === px && cur.y === py);
@@ -7091,6 +7149,7 @@ export function createLivingSceneHost(deps) {
 
     /** Resets companion tracking across in-process save/load transitions. */
     resetCompanionState() {
+      companionSpawnGen++;
       companionFoe = null;
       companionId = null;
       companionSpawning = false;
@@ -7221,7 +7280,35 @@ export function createLivingSceneHost(deps) {
           lootDropped: Boolean(f.lootDropped),
           _suppressLoot: Boolean(f._suppressLoot),
           surrenderedSpar: Boolean(f._surrenderedSpar),
+          isSparring: Boolean(f._isSparring),
+          duelWager: Number.isFinite(f._duelWager) && f._duelWager > 0 ? Number(f._duelWager) : 0,
           advDialog: f._advDialog ? cloneJsonSafe(f._advDialog) : null,
+        });
+      }
+
+      for (const pending of stood._pendingActorSnaps?.values() ?? []) {
+        if (!pending || !Number.isFinite(pending.mobileType)) continue;
+        if (pending._rawSaved) {
+          actors.push(cloneJsonSafe(pending._rawSaved));
+          continue;
+        }
+        const p = packPos(pending.feet);
+        if (!p) continue;
+        actors.push({
+          mobileType: pending.mobileType,
+          ...p,
+          yaw: Number.isFinite(pending.yaw) ? pending.yaw : 0,
+          name: pending.name ?? null,
+          level: Number.isFinite(pending.level) ? pending.level : null,
+          hostile: Boolean(pending.hostile),
+          encountered: Boolean(pending.hostile),
+          team: pending.team ?? null,
+          livingRole: pending.livingRole ?? null,
+          factionSide: pending.factionSide ?? null,
+          allied: Boolean(pending.allied),
+          suppressInfighting: Boolean(pending.suppressInfighting),
+          isHordeMinion: Boolean(pending.isHordeMinion),
+          isHordeNecromancer: Boolean(pending.isHordeNecromancer),
         });
       }
 
@@ -7393,13 +7480,17 @@ export function createLivingSceneHost(deps) {
       site._spawnActor = makeSpawnActorForSite(site);
       syncSiteColliders(site);
 
+      site._pendingActorSnaps = new Map();
       for (const { sa, actorFeet } of validActors) {
         const actorCampId = sa.factionSide ? `${siteCampId}_${sa.factionSide}` : siteCampId;
+        const pendingTok = Symbol('ltRestore');
+        site._pendingActorSnaps.set(pendingTok, { mobileType: sa.mobileType, _rawSaved: sa });
         site._pendingSpawns += 1;
         let spawnSettled = false;
         const settleSpawn = () => {
           if (!spawnSettled) {
             spawnSettled = true;
+            site._pendingActorSnaps?.delete(pendingTok);
             site._pendingSpawns = Math.max(0, (site._pendingSpawns || 0) - 1);
           }
         };
@@ -7442,6 +7533,8 @@ export function createLivingSceneHost(deps) {
             rec.lootDropped = Boolean(sa.lootDropped);
             rec._suppressLoot = Boolean(sa._suppressLoot);
             if (sa.surrenderedSpar) rec._surrenderedSpar = true;
+            if (sa.isSparring) rec._isSparring = true;
+            if (Number.isFinite(sa.duelWager) && sa.duelWager > 0) rec._duelWager = Number(sa.duelWager);
             if (sa.advDialog && typeof sa.advDialog === 'object') {
               const dlg = cloneJsonSafe(sa.advDialog);
               if (meta.adv && !dlg.adv) dlg.adv = meta.adv;
@@ -7476,10 +7569,15 @@ export function createLivingSceneHost(deps) {
               if (Array.isArray(sa.items)) {
                 delete rec.entity.lootCap;
                 rec.entity.items = sa.items.map((it) => ({ ...it }));
-                fillEquipTable(equipTableOf(rec.entity), rec.entity.items);
+                if (rec.entity.items.some((it) => it && it.equipSlot != null)) {
+                  const slots = rebuildEquipState(rec.entity);
+                  const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+                  if (mainHand) rec.entity.weapon = mainHand;
+                }
               }
               if (Array.isArray(sa.activeEffects)) {
                 rec.entity.activeEffects = sa.activeEffects.map((a) => ({ ...a }));
+                computeEntityMods(rec.entity);
               }
               if (Number.isInteger(sa.traits) && rec.entity.eliteFoe) {
                 rec.entity.bossTraits = undefined;

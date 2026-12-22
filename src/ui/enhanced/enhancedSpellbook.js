@@ -54,7 +54,7 @@ const SPELL_DRAG_BOX = 38;
 // for the diamond's spell slot.
 import { setHotbarDropMode, hotbarAcceptsDrops, beginHotbarDrag, takeHotbarDragClick, hotbarMode, toggleHotbarSpell,
   spellSigil, spellInitials,   // PX23b: the classic's OWN words for the two icons
-  hotbarShownSlotOf, setHotbarPick, hotbarHasSecondSet, openHotbarSecondSet, hotbarSecondSetLabel } from './enhancedHotbar.js';   // DIAMOND-HB: shown-slot lookup; hover + key to slot
+  hotbarShownLocationOf, setHotbarPick, hotbarHasSecondSet, openHotbarSecondSet, hotbarSecondSetLabel } from './enhancedHotbar.js';   // DIAMOND-HB: shown-slot lookup; hover + key to slot
 import { listenWindowKeys } from '../windowStack.js';   // COVERED-KEYS: the window's keys, gated while a box covers it
 
 const el = (tag, cls, text) => {
@@ -321,8 +321,9 @@ function paintDetailColumn(detail, sel, magicka, allCount) {
   if (hotbarMode()) {
     // HB1: the hotbar's button in the diamond's place - on the bar comes
     // off, else it goes on the first free slot. Dragging picks the slot.
-    const at = hotbarShownSlotOf(sel.spell, { spell: true });   // DIAMOND-HB
-    const hb = el('button', `act sb-slot${at >= 0 ? ' on' : ''}`, at >= 0 ? `Off hotbar ${at + 1}` : 'Add to hotbar');
+    const loc = hotbarShownLocationOf(sel.spell, { spell: true });   // DIAMOND-HB
+    const tag = loc ? (loc.active ? `${loc.slot + 1}` : `B${loc.page + 1}·${loc.slot + 1}`) : '';
+    const hb = el('button', `act sb-slot${loc ? ' on' : ''}`, loc ? `Off hotbar ${tag}` : 'Add to hotbar');
     hb.onclick = () => { notice = toggleHotbarSpell(sel.spell); render(); };
     acts.append(hb);
   } else {

@@ -567,11 +567,12 @@ export class NavalRenderer {
     const fxCap = cap - Math.min(cap, (aimQuads + beamQuads) * 6);
     const over = alpha.length + add.length - fxCap / 6;
     if (over > 0) alpha.splice(0, Math.min(alpha.length, over));
+    let fxVerts = 0;
     const lay = (list, blend) => {
       // every picture a cell of the sheet: the list, in its order, is one run
       const start = v;
       for (const p of list) {
-        if (v + 6 > fxCap) break;
+        if (fxVerts + 6 > fxCap || v + 6 > cap) break;
         const { ax, ay } = particleAxes(p, axes);
         const uv = SHEET_UV[pictureOf(p)];
         v = writeQuad(
@@ -587,6 +588,7 @@ export class NavalRenderer {
           uv.v0,
           uv.v1,
         );
+        fxVerts += 6;
       }
       run(blend, 'sheet', start);
     };

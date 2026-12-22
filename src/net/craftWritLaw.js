@@ -320,21 +320,21 @@ export const writPotionKey = (/** @type {string} */ product) => {
 const POTION_BOTTLE = GROUP_TEMPLATE_INDICES.UselessItems1[1];
 /** Pure mapping from Skyrim Alchemy primary effect IDs to WRIT_POTIONS recipe IDs (for offline crafting writs). */
 const SKYRIM_EFFECT_TO_WRIT_POTION = Object.freeze({
-  restore_health: 'healing',
-  restore_magicka: 'restorePower',
-  restore_fatigue: 'stamina',
-  resist_fire: 'resistFire',
-  resist_frost: 'resistFrost',
-  resist_shock: 'resistShock',
-  resist_poison: 'resistPoison',
-  cure_disease: 'cureDisease',
-  cure_poison: 'curePoison',
-  fortify_strength: 'orcStrength',
+  restoreHealth: 'healing',
+  restoreMagicka: 'restorePower',
+  restoreFatigue: 'stamina',
+  resistFire: 'resistFire',
+  resistFrost: 'resistFrost',
+  resistShock: 'resistShock',
+  resistPoison: 'resistPoison',
+  cureDisease: 'cureDisease',
+  curePoison: 'curePoison',
+  fortifyStrength: 'orcStrength',
   invisibility: 'invisibility',
   chameleon: 'chameleonForm',
-  free_action: 'freeAction',
-  slowfall: 'slowFalling',
-  water_walking: 'waterWalking',
+  freeAction: 'freeAction',
+  slowFalling: 'slowFalling',
+  waterWalking: 'waterWalking',
 });
 /**
  * Map a pure positive Skyrim Alchemy bottle's primary effect to a WRIT_POTIONS id, or null.

@@ -177,6 +177,7 @@ let unbindTips = () => {};
 let captionTimer = null;
 const iconKeys = []; // per slot (bottom row): the kind whose picture is drawn
 const topIconKeys = []; // per slot (top row): separate cache so icons never clobber each other
+let unsubFpArm = null;
 let customModHeld = false;
 let customModCode = null;
 
@@ -268,6 +269,7 @@ export function setHotbarDragging(on) {
 let hand = null; // { kind: 'item', item, name } | { kind: 'spell', spell, name } | { kind: 'slot', slot, name }
 let arranging = false; // the bar raised under a window by LT
 let handPress = -1; // the slot a press began on while something was in hand - put down on that press's click
+let handPressPage = -1;
 const padInHand = () => {
   try {
     return controllerLook();
@@ -307,21 +309,23 @@ export function toggleHotbarArrange() {
   paint();
   return arranging;
 }
-/** Put what is in hand on slot `i`. A slot in hand onto itself is put back; onto another, the two swap. */
-export function placeHotbarHand(i) {
+/** Put what is in hand on slot `i` (optionally on `targetPage`). A slot in hand onto itself is put back; onto another, the two swap. */
+export function placeHotbarHand(i, targetPage = activeHotbarPage()) {
   if (!hand || !(i >= 0 && i < HOTBAR_CAPACITY)) return false;
+  const page = Math.max(0, Math.min(hotbarCount() - 1, Number.isInteger(targetPage) ? targetPage : activeHotbarPage()));
   const h = hand;
   hand = null;
   handPress = -1;
+  handPressPage = -1;
   let ok = true;
   if (h.kind === 'slot') {
     const fromPage = h.page ?? activeHotbarPage();
-    if (i !== h.slot || fromPage !== activeHotbarPage()) {
-      swapHotbarSlotsAt(fromPage, h.slot, activeHotbarPage(), i);
-      strikeAt(activeHotbarPage(), i, true);
+    if (i !== h.slot || fromPage !== page) {
+      swapHotbarSlotsAt(fromPage, h.slot, page, i);
+      strikeAt(page, i, true);
       showCaption(HOTBAR_TEXT.added(h.name, i + 1));
     }
-  } else ok = h.kind === 'item' ? hotbarDropItem(i, h.item) : hotbarDropSpell(i, h.spell);
+  } else ok = h.kind === 'item' ? hotbarDropItem(i, h.item, page) : hotbarDropSpell(i, h.spell, page);
   lastSig = null;
   raiseSync();
   paint();
@@ -636,6 +640,14 @@ export function mountHotbarDock(dockEl, diamondEl = null) {
   quadDock = diamondEl;
   const home = homeDock();
   if (!dropOwners.size && home && bar.parentNode !== home) home.append(bar);
+  if (!unsubFpArm && typeof fpArm?.subscribe === 'function') {
+    unsubFpArm = fpArm.subscribe(() => {
+      for (let k = 0; k < iconKeys.length; k++) iconKeys[k] = null;
+      for (let k = 0; k < topIconKeys.length; k++) topIconKeys[k] = null;
+      lastSig = null;
+      paint();
+    });
+  }
   bindKeys();
 }
 /** DIAMOND-HB: the bar's place in play - the diamond's corner for the diamond, else the column over the vitals. */
@@ -865,7 +877,8 @@ function paint() {
   const marks = botView.map((v) => (pvp ? slotMarks(v, entity) : null)); // PVP-SET
   const botPay = botView.map(payFor);
   const topPay = topView.map(payFor);
-  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${curPage}|${botPage}|${topPage}|${chordMode}|${viewSig(botView, marks, botPay)}||${viewSig(topView, null, topPay)}`;
+  const mwIconPref = `${getPref('mwItemIcons') ?? ''}|${getPref('mwArtifactModels') ?? ''}`;
+  const sig = `${hotbarRevision()}|${dropping ? 1 : 0}|${fit.box}x${fit.dpr}|${curPage}|${botPage}|${topPage}|${chordMode}|${mwIconPref}|${viewSig(botView, marks, botPay)}||${viewSig(topView, null, topPay)}`;
   if (sig === lastSig) return;
   lastSig = sig;
   botView.forEach((v, k) => paintSlot(slots[v.slot], v, entity, marks[k], botPay[k], iconKeys));
@@ -994,7 +1007,8 @@ function iconFor(s, i, item, entity, spellIcon = null, mwIcon = null, keyCache =
     : spellIcon != null
       ? `spell:${spellIcon}:${mwIcon ?? ''}`
       : '';
-  const key = kind ? `${kind}@${fit.box}x${fit.dpr}` : '';
+  const mwPref = item ? `|${getPref('mwItemIcons') ?? ''}|${getPref('mwArtifactModels') ?? ''}` : '';
+  const key = kind ? `${kind}@${fit.box}x${fit.dpr}${mwPref}` : '';
   if (keyCache[i] === key) return !!s.icon.getAttribute('src');
   keyCache[i] = key;
   const again = () => {
@@ -1249,7 +1263,8 @@ function onKey(e) {
   const i = slotOfActions(acts); // AUDIT KB1: the event's own read - a listener writes no latch
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB: only keys of shown slots (1-4 for the diamond)
   const chord = nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
-  const page = chord ? secondaryHotbarPage() : activeHotbarPage();
+  const clampedActive = Math.min(activeHotbarPage(), nBars - 1);
+  const page = chord ? secondaryHotbarPage() : clampedActive;
   if (chord) modeWheel.cancel();
   e.preventDefault();
   e.stopImmediatePropagation();
@@ -1272,11 +1287,17 @@ function onMouse(e) {
   if (!code) return;
   const i = slotOfActions(eventActions({ code, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey }));
   if (i < 0 || i >= hotbarSize()) return; // DIAMOND-HB
+  const nBars = hotbarCount();
+  const xbOn = crossbarMode();
+  const chord = nBars > 1 && !xbOn && !hotbarDiamond() && !secondOn() && isChordPressed(e);
+  const clampedActive = Math.min(activeHotbarPage(), nBars - 1);
+  const page = chord ? secondaryHotbarPage() : clampedActive;
+  if (chord) modeWheel.cancel();
   e.preventDefault();
   e.stopImmediatePropagation(); // the hosts' mousedown (the swing, the activate) never sees a button a slot took
   heldHotbarSlot = i;
   heldHotbarMouseBtn = e.button;
-  pressHotbar(i);
+  pressHotbarAt(page, i);
 }
 
 // ── DIAMOND-HB: hover an item or spell and press a slot key ───────
@@ -1438,13 +1459,22 @@ export function hotbarDropSpell(i, sp, page = activeHotbarPage()) {
 export function hotbarShownSlotOf(thing, opts = {}) {
   const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
   if (!loc) return -1;
-  if (loc.page !== activeHotbarPage()) return -1;
+  const activePage = Math.min(activeHotbarPage(), hotbarCount() - 1);
+  if (loc.page !== activePage) return -1;
   return loc.slot >= 0 && loc.slot < hotbarSize() ? loc.slot : -1;
+}
+
+/** Shown hotbar location across all enabled bars (respecting diamond 4-slot cap). */
+export function hotbarShownLocationOf(thing, opts = {}) {
+  const loc = hotbarSlotLocationOf(thing, { ...opts, maxBars: hotbarCount() });
+  if (!loc || loc.slot < 0 || loc.slot >= hotbarSize()) return null;
+  const activePage = Math.min(activeHotbarPage(), hotbarCount() - 1);
+  return { page: loc.page, slot: loc.slot, active: loc.page === activePage };
 }
 
 function findFreeAcrossBars(size) {
   const n = hotbarCount();
-  const cur = activeHotbarPage();
+  const cur = Math.min(activeHotbarPage(), n - 1);
   const order = [cur];
   for (let p = 0; p < n; p++) if (p !== cur) order.push(p);
   for (const p of order) {
@@ -1455,9 +1485,9 @@ function findFreeAcrossBars(size) {
 }
 
 export function toggleHotbarItem(item) {
-  const at = hotbarShownSlotOf(item);
-  if (at >= 0) {
-    clearHotbarSlotAt(activeHotbarPage(), at);
+  const loc = hotbarShownLocationOf(item);
+  if (loc) {
+    clearHotbarSlotAt(loc.page, loc.slot);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(hotbarEntryForItem(item)?.name ?? 'It');
@@ -1477,9 +1507,9 @@ export function toggleHotbarItem(item) {
   return HOTBAR_TEXT.added(hotbarEntryForItem(item)?.name ?? 'It', target.slot + 1);
 }
 export function toggleHotbarSpell(sp) {
-  const at = hotbarShownSlotOf(sp, { spell: true });
-  if (at >= 0) {
-    clearHotbarSlotAt(activeHotbarPage(), at);
+  const loc = hotbarShownLocationOf(sp, { spell: true });
+  if (loc) {
+    clearHotbarSlotAt(loc.page, loc.slot);
     lastSig = null;
     paint();
     return HOTBAR_TEXT.removed(shownSpellName(sp) ?? 'It');
@@ -1711,6 +1741,7 @@ function bindSlot(node, i) {
       if (hand && (e.button ?? 0) === 0) {
         e.preventDefault();
         handPress = i;
+        handPressPage = page;
         return;
       } // PAD-ARRANGE: the hand is put down on this press's click
       if (armed && (e.button ?? 0) === 0) {
@@ -1752,9 +1783,10 @@ function bindSlot(node, i) {
     if (hbTook?.node === node && hbTook.button === e.button) e.stopPropagation();
   });
   node.addEventListener('click', (e) => {
-    if (!hand || handPress !== i) return;
+    const page = pageOf();
+    if (!hand || handPress !== i || (handPressPage >= 0 && handPressPage !== page)) return;
     e.stopPropagation?.();
-    placeHotbarHand(i);
+    placeHotbarHand(i, page);
   });
   node.addEventListener('contextmenu', (e) => {
     if (!editable()) return;
@@ -1781,6 +1813,8 @@ export function detachHotbarDock() {
   hideHudTip();
   if (bar && bar.parentNode === dock) bar.remove();
   if (bar && bar.parentNode === quadDock) bar.remove(); // DIAMOND-HB
+  unsubFpArm?.();
+  unsubFpArm = null;
   dock = null;
   quadDock = null;
   liveOpts = {};

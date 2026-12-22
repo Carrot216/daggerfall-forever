@@ -256,7 +256,7 @@ function blockNode(doc, b, acts, canvases) {
       f.value = b.value ?? '';
       f.placeholder = b.placeholder ?? 'Search...';
       f.setAttribute('aria-label', b.placeholder ?? 'Search');
-      f.dataset.searchAct = String(acts.push(b.onInput) - 1);
+      if (b.onInput) f.dataset.searchAct = String(acts.push(b.onInput) - 1);
       n.append(f);
       if (b.count) n.append(el(doc, 'span', 'port-search-meta', b.count));
       if (b.value && b.onClear) {

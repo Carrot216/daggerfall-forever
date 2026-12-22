@@ -60,7 +60,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const read = (p) => readFileSync(join(root, p), 'utf8');
+const read = (p) => readFileSync(join(root, p), 'utf8').replace(/\r\n/g, '\n');
 
 /** The name, its short form, its form in a file name, and the one sentence
  *  that says what it is - which names no other game (BR5). */
@@ -326,7 +326,7 @@ test('BR5: no surface still says Daggerfall Online - whole, split across a wordm
   // AUDIT BR5: THE ONE PLACE IT STAYS, ON PURPOSE - the four download names every copy built before the rename asks
   // for (app/lib/downloads.cjs LEGACY_DOWNLOAD_FILES), each line whole and only those four; the next test names them.
   const LEGACY_LINE = /^app\/lib\/downloads\.cjs:\d+: {2}(winSetup|winPortable|mac|linux): 'DaggerfallOnline-[\w.-]+',$/;
-  const lines = hits ? hits.split('\n') : [];
+  const lines = hits ? hits.split(/\r?\n/) : [];
   assert.equal(lines.filter((l) => LEGACY_LINE.test(l)).length, 4, 'the old download names, four and no more');
   hits = lines.filter((l) => !LEGACY_LINE.test(l)).join('\n');
   assert.equal(hits, '', `the old name survives:\n${hits}`);

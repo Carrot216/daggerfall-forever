@@ -3558,6 +3558,7 @@ export function createNavalHost(deps) {
           const hatchDeal = dealer(hatchSpots.length ? hatchSpots : [[entry.ship.pos, entry.ship.yaw]]);
           const team = crewTeamOf(entry.ship.cls);
           const offProf = officerProfileOf(entry.ship.cls, { lethalityDamage: deps.board?.lethalityDamage?.() ?? 1 });
+          let spawned = 0;
           for (let i = 0; i < count; i++) {
             const spec = b.pending.shift();
             if (!spec) break;
@@ -3570,12 +3571,15 @@ export function createNavalHost(deps) {
             };
             const handle = deps.board?.spawnFoe?.(spec.mobile, spot[0], spot[1], 'enemy', opts);
             if (handle) {
+              spawned++;
               b.foes.push({ handle, captain: false, officer: !!spec.officer });
               if (Array.isArray(entry.deck)) entry.deck.push(handle);
             }
           }
-          sound(NAVAL_SFX.grapple, entry.ship.pos, 0.5);
-          deps.say?.(t('naval.boarding.reinforce', 'Reinforcements surge up from below decks! ({n} more)', { n: count }), 3);
+          if (spawned > 0) {
+            sound(NAVAL_SFX.grapple, entry.ship.pos, 0.5);
+            deps.say?.(t('naval.boarding.reinforce', 'Reinforcements surge up from below decks! ({n} more)', { n: spawned }), 3);
+          }
         }
       }
     }
@@ -5667,8 +5671,7 @@ export function createNavalHost(deps) {
       const boat = myBoat();
       const st = boat ? myBoatState(boat) : null;
       if (!st?.guns) return false;
-      st.guns.setLoad?.('broadside', kind);
-      return true;
+      return !!st.guns.setLoad?.('starboard', kind);
     },
     repairAll() {
       const boat = myBoat();
