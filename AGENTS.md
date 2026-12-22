@@ -19,17 +19,16 @@ Primary focus: Native desktop clients (Windows, macOS, Linux) prioritizing offli
 
 # 2. Development Rules & Guidelines
 1. **NO DESTRUCTIVE REMOVALS (Keep, Don't Delete)**: Never delete original engine features, shop systems, or netcode outright. Always disable or hide them cleanly via `FORK_FLAGS` (`src/config/forkFlags.js`) or modular settings so they remain intact and recoverable.
-2. **SURGICAL & ATOMIC MODIFICATIONS**: No unsolicited sweeping refactorings, architecture overhauls, or indiscriminate formatting sweeps. Make minimal, surgical, purposeful edits strictly within requested modules.
-3. **PRESERVE CORE ENGINE MECHANICS**: Core Daggerfall math, classic binary format parsers, quest logic, collision/physics, and hand-rolled WebGL2 rendering pipeline must not be altered unless explicitly tasked.
+2. **SURGICAL & ATOMIC MODIFICATIONS**: No unsolicited sweeping refactorings or formatting sweeps. Make minimal, purposeful edits strictly within requested modules.
+3. **PRESERVE CORE ENGINE MECHANICS**: Do not alter classic math, binary format parsers, quest logic, collision/physics, or WebGL2 rendering unless explicitly tasked.
 4. **QUALITY GATES & FAST VERIFICATION**:
-   - Never run the entire `npm test` suite by default (it is massive and includes thousands of server/scene tests).
-   - Use scoped test runs (e.g. `node --test test/ui/brand.test.js`) or fast gates (`npm run lint`, `npm run types`, `npm run gates` — which includes `test/ui/brand.test.js` — and `npm run gates:release`).
-   - Any change touching settings, `src/systems/features.js`, `src/systems/uiPrefs.js`, `src/ui/settings/settingsMap.js`, `locales/`, settings rows in `src/ui/enhanced/enhancedMenu.js`, or tracked docs MUST run `npm run gates` (covers `org2_options.test.js` + `brand.test.js` BR1/BR5).
-   - Before any merge to `main` or release bump/tag, MUST run `npm run gates:release` (mirrors the exact 9-file `DFF Core & System tests` suite in `.github/workflows/release-desktop.yml`).
-   - Full `npm test` is strictly reserved for explicit requests from "13" — never run `npm test` on your own.
-   - **NO PLAYWRIGHT WITHOUT DIRECT COMMAND**: Never run Playwright (`tools/*Probe.mjs`, `tools/screenshot.mjs`, `tools/lib/liveE2e.mjs`, or headless Chromium) without an explicit direct command from "13".
-   - Always ensure `npm run build` succeeds cleanly before concluding a functional change.
-5. **EXECUTION AUTONOMY**: When the user requests direct execution without prompting, proceed autonomously with high engineering precision, safe atomic edits, and clean verification — EXCEPT when a change triggers the **Performance Impact Gate** (Rule 15: `Medium` or `High` impact), which requires presenting the impact estimate and getting the lead's go-ahead first, or **Rule Evolution Proposals** (Rule 26).
+   - Never run the entire `npm test` suite by default (reserved for explicit requests from "13").
+   - Use scoped runs (`node --test ...`) or fast gates (`npm run lint`, `npm run types`, `npm run gates`, `npm run gates:release`).
+   - Changes touching settings, `features.js`, `uiPrefs.js`, `settingsMap.js`, `locales/`, settings rows in `enhancedMenu.js`, or tracked docs MUST run `npm run gates` (`org2_options.test.js` + `brand.test.js` BR1/BR5).
+   - Before any merge to `main` or release bump/tag, MUST run `npm run gates:release` (9-file CI suite).
+   - **NO PLAYWRIGHT WITHOUT DIRECT COMMAND**: Never run Playwright (`tools/*Probe.mjs`, `tools/screenshot.mjs`, `tools/lib/liveE2e.mjs`, headless Chromium) without explicit approval from "13".
+   - Always ensure `npm run build` succeeds before concluding a functional change.
+5. **EXECUTION AUTONOMY**: Proceed autonomously with safe atomic edits and verification — EXCEPT on **Performance Impact Gate** (Rule 15: `Medium`/`High`) or **Rule Evolution Proposals** (Rule 26).
 6. **CODE STYLE & MODULE CONVENTIONS**:
    - Strict ESM (`import`/`export`, `*.js`, `*.mjs`) in `src/`, `server/`, `tools/`, and `scripts/`.
    - CommonJS (`*.cjs`) in `app/` (Electron main and launcher support modules).
@@ -87,7 +86,7 @@ Primary focus: Native desktop clients (Windows, macOS, Linux) prioritizing offli
     - Whenever reporting verification results (`lint`, `types`, `node --test`, `gates`, `build`, probes), always quote the verbatim final verdict line (e.g., `pass / fail / skipped` counts and build status) instead of paraphrasing as "passed".
 21. **PLAYER-FIRST REPORTING**:
     - Lead every completion report with 2–4 concise plain-language bullets stating **what changed in the game for the player** and the **verification verdict**. Keep file paths and code-level details brief below or on request.
-    - **In-Game Console Command Blocks**: Whenever giving multi-command in-game debug console sequences or QA test plans, always chain consecutive commands with `;` (e.g. `tgm; set_level 15; addgold 2000`) so the game console (`executeConsoleLine`) parses them as one paste; keep `async` commands (like `spawn`) separate when a later command depends on their completion.
+    - **Actionable Console-Driven QA Plans**: For every QA/playtest checklist or multi-command console sequence, ALWAYS provide concrete, fast, copy-paste console command flows (`additem`, `spawn`, `set_time`, `set_attr`, `spelltome`, etc., chained with `;`, keeping `async` commands like `spawn` separate) verified directly against `src/systems/consoleCommands.js` — never vague prose like "turn vampire" or "trap a soul" without exact commands (if no command exists, state that honestly and give the fastest real path).
 22. **VISUAL BEFORE/AFTER VERIFICATION**:
     - Only when explicitly authorized by "13" to run Playwright, for changes affecting rendering, shaders, 3D meshes, lighting, or noticeable UI layout, capture fixed-view `before` and `after` screenshots (via `tools/screenshot.mjs`, `tools/lib/liveE2e.mjs`, or the relevant probe with `ARENA2_PATH`), inspect both images via `read_file` (with final visual review by the planning model), and present them to "13" on significant visual changes. Otherwise skip browser probes and note if skipped.
 23. **FEATURE REGISTRY & IDEAS DISCIPLINE (`DFF_Changes.md` & `IDEAS.md`)**:
@@ -103,7 +102,8 @@ Primary focus: Native desktop clients (Windows, macOS, Linux) prioritizing offli
 25. **DEEP ROOT-CAUSE & REGRESSION-MINIMIZING FIXES**:
     - **Never Patch the First Visible Symptom**: Trace the full execution chain and identify all interacting root causes and callers before proposing or applying any fix.
     - **Mandatory Regression Impact Analysis**: For every candidate fix, explicitly analyze what other systems, scenes, game modes, controls, settings, or tests share the touched code path and could regress.
-    - **Minimum-Risk Fix Selection**: Choose and implement ONLY the fix option where you can explicitly argue why the risk of breaking anything else in the game is minimal. Prefer isolated, scoped fixes over broad mutations of shared utilities/formulas; if every available fix carries non-trivial regression risk, stop and present the trade-offs to "13" before editing.
+    - **Minimum-Risk Fix Selection**: Choose ONLY the fix option with minimal risk of breaking shared systems. Prefer isolated, scoped fixes over broad mutations of shared utilities; if every option carries non-trivial regression risk, stop and present trade-offs to "13".
+    - **Unchecked-Module Wiring Verification**: When manually wiring or adapting calls in modules without `// @ts-check` (especially behind `?.` or silent `try/catch` fallbacks), verify every invoked method name and return shape against the target module and add a test with the provider active (non-null).
 26. **SELF-LEARNING & RULE EVOLUTION PROTOCOL**:
     - **Proactive Proposal Trigger (High-Signal Filter)**: At the end of a task, proactively propose a rule/skill update ONLY when work uncovered at least one of:
       1. A new hard engine seam, data contract, or invariant whose violation breaks gameplay, rendering, or saves.
