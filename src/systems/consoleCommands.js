@@ -6298,6 +6298,259 @@ registerCommand('wereboar', 'Become a transformed wereboar (or unmorph/cure/stat
 );
 
 registerCommand(
+  'vampire',
+  'Become a vampire (default Lyrezi), check status, feed, or cure: vampire [clan|status|feed|cure]',
+  'vampire [vraseth|haarvenu|thrafey|lyrezi|montalion|khulari|garlythi|anthotis|selenu|status|feed|cure]',
+  async (args = []) => {
+    if (!playerEntity) return 'No player entity found.';
+    const [{ VAMPIRE_CLANS }, vamp, { playerInSunlight }] = await Promise.all([
+      import('./infection.js'),
+      import('./vampirism.js'),
+      import('./passiveSpecials.js'),
+    ]);
+    const now = Math.floor(worldMinutes());
+    const clanEntries = Object.entries(VAMPIRE_CLANS).filter(([name]) => name !== 'None');
+    const clanNameOf = (id) => clanEntries.find(([, cid]) => cid === id)?.[0] ?? 'None';
+    const raw = String(args?.[0] ?? '').trim().toLowerCase();
+
+    if (raw === 'status') {
+      const cur = vamp.liveVampirism(playerEntity);
+      if (!cur) return 'Vampirism: None (mortal).';
+      const sunAverse = vamp.racialSunAverse(playerEntity);
+      const inSun = playerInSunlight(now);
+      const mod = vamp.vampireStatMod(now, sunAverse);
+      const sat = vamp.isVampireSatiated(playerEntity, now);
+      return `Vampirism: ${clanNameOf(cur.clan)} | satiated=${sat} | inSunlight=${inSun} | sunAverse=${sunAverse} | statMod=${mod >= 0 ? `+${mod}` : mod}`;
+    }
+
+    if (raw === 'feed') {
+      if (!vamp.liveVampirism(playerEntity)) return 'Not a vampire.';
+      vamp.onVampireHit(playerEntity, now);
+      vamp.vampirismMagicRound(playerEntity, { nowMinutes: now, skyMinutes: now });
+      computeEntityMods(playerEntity);
+      surfacePlayer?.();
+      return 'Vampirism: fed (satiated=true).';
+    }
+
+    if (raw === 'cure') {
+      const ok = vamp.cureVampirism(playerEntity);
+      if (!ok) return 'Not a vampire.';
+      computeEntityMods(playerEntity);
+      surfacePlayer?.();
+      return 'Vampirism cured.';
+    }
+
+    let clanName = 'Lyrezi';
+    let clanId = VAMPIRE_CLANS.Lyrezi;
+    if (raw) {
+      const match =
+        clanEntries.find(([n]) => n.toLowerCase() === raw) ??
+        clanEntries.find(([n]) => n.toLowerCase().startsWith(raw));
+      if (!match) {
+        return `Usage: vampire [${clanEntries.map(([n]) => n.toLowerCase()).join('|')}|status|feed|cure]`;
+      }
+      [clanName, clanId] = match;
+    }
+
+    const cur = vamp.liveVampirism(playerEntity);
+    if (cur && cur.clan === clanId) {
+      vamp.vampirismMagicRound(playerEntity, { nowMinutes: now, skyMinutes: now });
+      computeEntityMods(playerEntity);
+      surfacePlayer?.();
+      return `Already a vampire (clan ${clanName}).`;
+    }
+    if (cur) vamp.cureVampirism(playerEntity);
+
+    const entry = vamp.createVampirismCurse(playerEntity, clanId, { now });
+    if (!entry) {
+      return 'Cannot apply vampirism: another racial override is active. Cure it first (e.g. lycan cure).';
+    }
+    vamp.vampirismMagicRound(playerEntity, { nowMinutes: now, skyMinutes: now });
+    computeEntityMods(playerEntity);
+    surfacePlayer?.();
+    const spells = (playerEntity.spells ?? []).filter((s) => s.tag === 'vampire').length;
+    return `Vampirism applied: clan ${clanName} (${spells} clan spell(s) granted). Note: guild memberships swapped to the vampire book — run guild_max after vampire if testing guilds.`;
+  },
+);
+registerCommand('vampirism', 'Alias for vampire', 'vampirism [clan|status|feed|cure]', (args = []) =>
+  getConsoleCommand('vampire').callback(args),
+);
+registerCommand('vamp', 'Alias for vampire', 'vamp [clan|status|feed|cure]', (args = []) =>
+  getConsoleCommand('vampire').callback(args),
+);
+
+registerCommand(
+  'guild_max',
+  'Set max rank (or specific rank 0..9) in all guilds or one guild: guild_max [all|<guild> [rank=9]|status]',
+  'guild_max [all|<guild> [rank=9]|status]',
+  async (args = []) => {
+    if (!playerEntity) return 'No player entity found.';
+    const [guildsMod, variantsMod, repMod, { GUILD_GROUPS }] = await Promise.all([
+      import('./guild/guilds.js'),
+      import('./guild/guildVariants.js'),
+      import('./faction/factionRep.js'),
+      import('../formats/factionFile.js'),
+    ]);
+    const {
+      GUILDS,
+      activeMemberships,
+      joinGuild,
+      membershipKey,
+      membershipOf,
+      joinedGuildOfGroup,
+      daySinceZero,
+      getTitle,
+      RANK_REQ_REPUTATION,
+    } = guildsMod;
+    const { DIVINES, ORDERS, templeOf, orderOf } = variantsMod;
+    const { getReputation, setReputation } = repMod;
+
+    const nowDate = dateFromClassicMinutes(worldMinutes());
+    const book = activeMemberships(playerEntity);
+    const norm = (s) => String(s ?? '').toLowerCase().replace(/[\s_:-]/g, '');
+
+    const coreAliases = new Map([
+      ['fightersguild', GUILDS.FightersGuild],
+      ['fighters', GUILDS.FightersGuild],
+      ['fighter', GUILDS.FightersGuild],
+      ['fg', GUILDS.FightersGuild],
+      ['magesguild', GUILDS.MagesGuild],
+      ['mages', GUILDS.MagesGuild],
+      ['mage', GUILDS.MagesGuild],
+      ['mg', GUILDS.MagesGuild],
+      ['thievesguild', GUILDS.ThievesGuild],
+      ['thieves', GUILDS.ThievesGuild],
+      ['thief', GUILDS.ThievesGuild],
+      ['tg', GUILDS.ThievesGuild],
+      ['darkbrotherhood', GUILDS.DarkBrotherhood],
+      ['brotherhood', GUILDS.DarkBrotherhood],
+      ['dark', GUILDS.DarkBrotherhood],
+      ['db', GUILDS.DarkBrotherhood],
+    ]);
+
+    const currentTemple = () => {
+      const m = joinedGuildOfGroup(book, GUILD_GROUPS.HolyOrder);
+      const name = m?.guild?.startsWith('Temple:') ? m.guild.slice('Temple:'.length) : null;
+      return (name && templeOf(name)) || templeOf('Julianos');
+    };
+    const currentOrder = () => {
+      const m = joinedGuildOfGroup(book, GUILD_GROUPS.KnightlyOrder);
+      const name = m?.guild?.startsWith('Order:') ? m.guild.slice('Order:'.length) : null;
+      return (name && orderOf(name)) || orderOf('Dragon');
+    };
+
+    const resolveGuild = (query) => {
+      const key = norm(query);
+      if (coreAliases.has(key)) return coreAliases.get(key);
+      if (key === 'temple' || key === 'holyorder') return currentTemple();
+      if (key === 'order' || key === 'knightly' || key === 'knightlyorder' || key === 'knights') return currentOrder();
+      for (const divine of Object.keys(DIVINES)) {
+        const dKey = divine.toLowerCase();
+        if (key === dKey || key === `temple${dKey}`) return templeOf(divine);
+      }
+      for (const order of Object.keys(ORDERS)) {
+        const oKey = order.toLowerCase();
+        if (key === oKey || key === `order${oKey}`) return orderOf(order);
+      }
+      return null;
+    };
+
+    const applyGuildRank = (guild, rawRank) => {
+      const rank = Number.isFinite(rawRank) ? Math.max(0, Math.min(9, Math.trunc(rawRank))) : 9;
+      if (!membershipOf(book, guild)) {
+        joinGuild(book, guild, nowDate, playerEntity.factionRep ?? null);
+      }
+      const m = book[membershipKey(guild)];
+      m.rank = rank;
+      m.lastRankChange = daySinceZero(nowDate);
+      m.probation = false;
+      if (playerEntity.factionRep) {
+        const curRep = getReputation(playerEntity.factionRep, guild.factionId);
+        const wantRep = rank === 9 ? 100 : Math.max(curRep, RANK_REQ_REPUTATION[rank] ?? 0);
+        setReputation(playerEntity.factionRep, guild.factionId, wantRep);
+      }
+      return `${guild.name} -> Rank ${rank} (${getTitle(m, playerEntity, guild)})`;
+    };
+
+    const a0 = String(args?.[0] ?? 'all').trim();
+    const a0Low = a0.toLowerCase();
+
+    if (a0Low === 'status' || a0Low === 'list') {
+      const entries = Object.values(book);
+      if (!entries.length) return 'No active guild memberships in current book.';
+      const lines = entries.map((m) => {
+        const g = resolveGuild(m.guild);
+        const rep = g && playerEntity.factionRep ? getReputation(playerEntity.factionRep, g.factionId) : 'n/a';
+        return `${m.guild}: Rank ${m.rank} (${g ? getTitle(m, playerEntity, g) : 'n/a'}), Rep=${rep}`;
+      });
+      return lines.join(' | ');
+    }
+
+    const parseRank = (tok) => {
+      if (tok == null || tok === '') return 9;
+      const n = Number.parseInt(String(tok), 10);
+      return Number.isNaN(n) ? null : n;
+    };
+
+    if (a0Low === 'all' || a0Low === '') {
+      const rank = parseRank(args?.[1]);
+      if (rank === null) return 'Usage: guild_max [all [0..9] | <guild> [0..9] | status]';
+      const targets = [
+        GUILDS.FightersGuild,
+        GUILDS.MagesGuild,
+        GUILDS.ThievesGuild,
+        GUILDS.DarkBrotherhood,
+        currentTemple(),
+        currentOrder(),
+      ].filter(Boolean);
+      const out = targets.map((g) => applyGuildRank(g, rank));
+      computeEntityMods(playerEntity);
+      surfacePlayer?.();
+      return out.join(' | ');
+    }
+
+    if (/^\d+$/.test(a0)) {
+      const rank = parseRank(a0);
+      const targets = [
+        GUILDS.FightersGuild,
+        GUILDS.MagesGuild,
+        GUILDS.ThievesGuild,
+        GUILDS.DarkBrotherhood,
+        currentTemple(),
+        currentOrder(),
+      ].filter(Boolean);
+      const out = targets.map((g) => applyGuildRank(g, rank));
+      computeEntityMods(playerEntity);
+      surfacePlayer?.();
+      return out.join(' | ');
+    }
+
+    const guild = resolveGuild(a0);
+    if (!guild) {
+      return `Unknown guild "${a0}". Use: all, fighters, mages, thieves, db, <divine> (e.g. julianos/arkay), <order> (e.g. dragon/rose), or status.`;
+    }
+    const rank = parseRank(args?.[1]);
+    if (rank === null) return 'Usage: guild_max <guild> [0..9]';
+    const msg = applyGuildRank(guild, rank);
+    computeEntityMods(playerEntity);
+    surfacePlayer?.();
+    return msg;
+  },
+);
+registerCommand('max_guilds', 'Alias for guild_max', 'max_guilds [all|<guild> [rank=9]|status]', (args = []) =>
+  getConsoleCommand('guild_max').callback(args),
+);
+registerCommand('guild_rank', 'Alias for guild_max: guild_rank <guild|all> [rank=9]', 'guild_rank <guild|all> [rank=9]', (args = []) =>
+  getConsoleCommand('guild_max').callback(args),
+);
+registerCommand('set_guild_rank', 'Alias for guild_max: set_guild_rank <guild|all> [rank=9]', 'set_guild_rank <guild|all> [rank=9]', (args = []) =>
+  getConsoleCommand('guild_max').callback(args),
+);
+registerCommand('guildrank', 'Alias for guild_max: guildrank <guild|all> [rank=9]', 'guildrank <guild|all> [rank=9]', (args = []) =>
+  getConsoleCommand('guild_max').callback(args),
+);
+
+registerCommand(
   'raceaudit',
   'Audit RacialOverhaul: raceaudit [all [lvl]]',
   'raceaudit [all [lvl]]',
