@@ -32580,7 +32580,7 @@ export async function bootWorld(canvas, renderer, params, status) {
       if (modes?.mode === 'dungeon' && dCtx?.spawnLooseFoe) {
         f = await dCtx.spawnLooseFoe(mType, spawnPos, { yawRad: yaw + Math.PI, level: lvl });
       } else if (exteriorFoes?.spawnFoe) {
-        f = await exteriorFoes.spawnFoe(mType, spawnPos, { yaw: yaw + Math.PI, feetGiven: true, loose: true, transient: true, managed: true, band: false, level: lvl });
+        f = await exteriorFoes.spawnFoe(mType, spawnPos, { yaw: yaw + Math.PI, feetGiven: true, loose: true, managed: true, band: false, level: lvl });
       }
       if (f) {
         f.livingRole = 'rival_adventurer';
