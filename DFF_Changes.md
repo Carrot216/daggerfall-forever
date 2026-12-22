@@ -175,7 +175,7 @@
 ## 15. Developer Tools, Diagnostics, Console & Quality Infrastructure
 - **Essence & Intent:** Give developers and testers deterministic QA tooling, fast offline verification, and full documentation.
 - **What Changed:**
-  - **In-Game Debug Console (80+ Commands):** Classic DFU + DFF commands covering spawning, time/calendar, weather, crises, Living Tamriel, Necromancy, Apotheosis (`apo`, `spellsword`), Visual Overhaul (`gfx`), Balance (`difficulty`, `lethality`, `risk`, `reflexes`, `stagger`, `testtrait`), Races (`raceaudit`), Mini-Dungeons (`md_*`), Relics (`relic`), and diagnostics (`dumpall`).
+  - **In-Game Debug Console (80+ Commands):** Classic DFU + DFF commands covering spawning, time/calendar, weather, crises, Living Tamriel, Necromancy, Apotheosis (`apo`, `spellsword`), Visual Overhaul (`gfx`), Balance (`difficulty`, `lethality`, `risk`, `reflexes`, `stagger`, `testtrait`), Races (`raceaudit`), Mini-Dungeons (`md_*`), Relics (`relic`), Wardrobe (`wardrobe` / `appearances` / `unlock_wardrobe`, paired with 3D/2D transmog preview fixes for `mwStyle`, `esArtifact`, dual-wield, and `Always 3D`/`Always Paperdoll` modes), and diagnostics (`dumpall`).
   - **Telemetry & Probes:** Automatic session, combat, encounter, Living Tamriel, and timeline loggers with 5-file rotation; Ascension (`test:god`, `test:ascension`) and 8-Race Quick Start Test Room presets; `npm run test:offline` (`offlineStressProbe.mjs`, `worldBootProbe.mjs`, 32 offline suites); `tools/shaderCompileProbe.mjs`; VitePress docs portal (`docs/`).
 - **Key Modules:** `src/systems/consoleCommands.js`, `src/systems/diagnostics/`, `src/scenes/testRoom.js`, `tools/testOffline.mjs`, `tools/shaderCompileProbe.mjs`, `docs/`.
 
