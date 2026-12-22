@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Where to find missing materials:"
 "notice.chapters.masterFocus","Master's Weekly Focus:"
 "prof.craftWrit.heldOffline","{pack, number} in your pack"
 notice.chapters.duty.raid,defend a settlement
+features.revenantMode.crossSave,Across saves
+features.revenantMode.note,"Choose whether fallen elites and champions that slay or escape you are kept per save, mirrored across saves for that character, or turned off."
+features.revenantMode.off,Off
+features.revenantMode.perSave,Per save
+features.revenantMode.title,Revenants
+living.adventurer.optLeaveAfterDuel,Part ways peacefully (Leave)
+living.nemesis.archetype.arcane,Arcane Rival
+living.nemesis.archetype.assassin,Shadow Assassin
+living.nemesis.archetype.bounty,Bounty Hunter
+living.nemesis.archetype.glory,Glory Challenger
+living.nemesis.archetype.grudge,Grudge Avenger
+living.nemesis.archetype.marauder,Chaotic Marauder
+rvn.page.off,Revenants are turned off in settings.

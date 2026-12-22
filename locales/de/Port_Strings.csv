@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Wo fehlende Materialien zu finden sind:"
 "notice.chapters.masterFocus","Wöchentlicher Fokus des Meisters:"
 "prof.craftWrit.heldOffline","{pack, number} im Gepäck"
 notice.chapters.duty.raid,eine Siedlung verteidigen
+features.revenantMode.crossSave,Spielstandsübergreifend
+features.revenantMode.note,"Wähle, ob Eliten und Champions, die dich töten oder entkommen, pro Spielstand gespeichert, über alle Spielstände des Charakters gespiegelt oder deaktiviert werden."
+features.revenantMode.off,Aus
+features.revenantMode.perSave,Pro Spielstand
+features.revenantMode.title,Wiedergänger
+living.adventurer.optLeaveAfterDuel,Friedlich auseinandergehen (Verlassen)
+living.nemesis.archetype.arcane,Arkaner Rivale
+living.nemesis.archetype.assassin,Schattenassassine
+living.nemesis.archetype.bounty,Kopfgeldjäger
+living.nemesis.archetype.glory,Ruhmesherausforderer
+living.nemesis.archetype.grudge,Grollrächer
+living.nemesis.archetype.marauder,Chaotischer Marodeur
+rvn.page.off,Wiedergänger sind in den Einstellungen deaktiviert.

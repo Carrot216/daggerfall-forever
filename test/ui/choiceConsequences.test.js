@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ChoiceWindow, stripChoicePrompt } from '../../src/ui/talkWindow.js';
+import { ActionTextBox } from '../../src/ui/actionText.js';
+import { createTownTalk } from '../../src/scenes/townTalk.js';
 import { HudText } from '../../src/ui/hud/hudText.js';
 import { drawEnhancedChoice, closeEnhancedChoice } from '../../src/ui/enhanced/enhancedDialog.js';
 
@@ -12,7 +14,9 @@ function fakeNode(tag) {
     className: '',
     textContent: '',
     id: '',
+    style: { setProperty() {} },
     attrs: {},
+    dataset: {},
     listeners: {},
     append(...cs) {
       for (const c of cs) {
@@ -194,4 +198,134 @@ test('stripChoicePrompt removes choice prompt suffix across locales', () => {
     stripChoicePrompt('Plain narrative text without prompt.'),
     'Plain narrative text without prompt.',
   );
+});
+
+function synthFnt() {
+  const bytes = new Uint8Array(4 + 240 * 4 + 240 * 32);
+  const v = new DataView(bytes.buffer);
+  v.setUint16(0, 5, true);
+  v.setUint16(2, 7, true);
+  for (let i = 0; i < 240; i++) {
+    v.setUint16(4 + i * 4, 4 + 240 * 4 + i * 32, true);
+    v.setUint16(4 + i * 4 + 2, 4, true);
+  }
+  return bytes;
+}
+
+test('ChoiceWindow is dropped before microtask notice push and never repaints behind it', async () => {
+  const hadDoc = globalThis.document;
+  const hadLoc = Object.hasOwn(globalThis, 'location') ? globalThis.location : undefined;
+  const doc = fakeDocument();
+  globalThis.document = doc;
+  globalThis.location = { search: '?skin=enhanced' };
+
+  try {
+    const canvas = { width: 640, height: 400, clientWidth: 640, getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }) };
+    const townTalk = createTownTalk({
+      renderer: { uploadTexture: (_k, n) => `tex:${n}`, createTexture: () => ({}), drawScreenQuad: () => {} },
+      canvas,
+      fetchBytes: async (n) => {
+        if (n === 'FONT0003.FNT') return synthFnt();
+        throw new Error('no ARENA2');
+      },
+      playerEntity: { name: 'T', stats: { personality: 50 }, skills: 30, skillUses: [] },
+      regionIndex: 0,
+    });
+    await townTalk.ensureLoaded();
+
+    const choiceWin = new ChoiceWindow({
+      lines: ['War Skirmish'],
+      options: [
+        {
+          code: 'Digit3',
+          label: '3. Reconcile & Pacify',
+          action: () => {
+            Promise.resolve().then(() => townTalk.pushOverlay(new ActionTextBox(['EVENT COMPLETED'])));
+          },
+        },
+      ],
+    });
+    townTalk.showOverlay(choiceWin);
+    townTalk.frame(0.016);
+
+    const btn = find(doc.body, 'dlg-btn')[0];
+    assert.ok(btn, 'enhanced choice button is rendered');
+    for (const fn of btn.listeners.click ?? []) fn({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(choiceWin.done, true, 'choice window marked done immediately on click');
+
+    // Microtask runs before next frame()
+    await Promise.resolve();
+    assert.ok(townTalk.overlay instanceof ActionTextBox, 'notice panel is now top overlay');
+
+    townTalk.frame(0.016);
+    assert.equal(find(doc.body, 'dlg-choice').length, 0, 'finished ChoiceWindow must not repaint behind notice');
+
+    // Dismissing the notice clears the overlay completely (does not uncover finished ChoiceWindow)
+    townTalk.overlay.input('confirm');
+    townTalk.frame(0.016);
+    assert.equal(townTalk.overlay, null, 'dismissing notice leaves no stale ChoiceWindow behind');
+  } finally {
+    closeEnhancedChoice();
+    if (hadLoc === undefined) delete globalThis.location;
+    else globalThis.location = hadLoc;
+    if (hadDoc === undefined) delete globalThis.document;
+    else globalThis.document = hadDoc;
+  }
+});
+
+test('ChoiceWindow finished synchronously inside action is not painted behind pushed notice and clears in one dismiss', async () => {
+  const hadDoc = globalThis.document;
+  const hadLoc = Object.hasOwn(globalThis, 'location') ? globalThis.location : undefined;
+  const doc = fakeDocument();
+  globalThis.document = doc;
+  globalThis.location = { search: '?skin=enhanced' };
+
+  try {
+    const canvas = { width: 640, height: 400, clientWidth: 640, getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 400 }) };
+    const townTalk = createTownTalk({
+      renderer: { uploadTexture: (_k, n) => `tex:${n}`, createTexture: () => ({}), drawScreenQuad: () => {} },
+      canvas,
+      fetchBytes: async (n) => {
+        if (n === 'FONT0003.FNT') return synthFnt();
+        throw new Error('no ARENA2');
+      },
+      playerEntity: { name: 'T', stats: { personality: 50 }, skills: 30, skillUses: [] },
+      regionIndex: 0,
+    });
+    await townTalk.ensureLoaded();
+
+    const choiceWin = new ChoiceWindow({
+      lines: ['Skirmish'],
+      options: [
+        {
+          code: 'Digit1',
+          label: '1. Act',
+          action: () => {
+            townTalk.pushOverlay(new ActionTextBox(['EVENT COMPLETED']));
+          },
+        },
+      ],
+    });
+    townTalk.showOverlay(choiceWin);
+    townTalk.frame(0.016);
+
+    const btn = find(doc.body, 'dlg-btn')[0];
+    assert.ok(btn, 'enhanced choice button is rendered');
+    for (const fn of btn.listeners.click ?? []) fn({ preventDefault() {}, stopPropagation() {} });
+    assert.equal(choiceWin.done, true, 'choice window marked done after click');
+    assert.ok(townTalk.overlay instanceof ActionTextBox, 'notice panel is now top overlay');
+
+    townTalk.frame(0.016);
+    assert.equal(find(doc.body, 'dlg-choice').length, 0, 'finished ChoiceWindow must not be painted behind notice');
+
+    townTalk.overlay.input('confirm');
+    townTalk.frame(0.016);
+    assert.equal(townTalk.overlay, null, 'single dismiss clears both notice and finished ChoiceWindow');
+  } finally {
+    closeEnhancedChoice();
+    if (hadLoc === undefined) delete globalThis.location;
+    else globalThis.location = hadLoc;
+    if (hadDoc === undefined) delete globalThis.document;
+    else globalThis.document = hadDoc;
+  }
 });

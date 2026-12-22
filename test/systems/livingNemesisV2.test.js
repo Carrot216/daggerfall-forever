@@ -5,8 +5,15 @@ import assert from 'node:assert/strict';
 import {
   shouldDispatchNemesis,
   determineNemesisArchetype,
+  selectNemesisAssignment,
   createNemesisHunter,
   resolveNemesisConfrontation,
+  recordNemesisResolved,
+  getNemesisMemory,
+  generateNemesisName,
+  NEMESIS_FIRST_NAMES,
+  NEMESIS_EPITHETS,
+  NEMESIS_COOLDOWN_MINUTES,
   NEMESIS_ARCHETYPES,
   NEMESIS_RESOLUTION,
 } from '../../src/systems/living/nemesisHost.js';
@@ -148,4 +155,35 @@ test('LT-10: Dialogue resolutions support Taunts ("на слабо") to dismiss 
     luckSavedResult.resolution === NEMESIS_RESOLUTION.LUCK_SAVED ||
     luckSavedResult.resolution === NEMESIS_RESOLUTION.DUEL,
   );
+});
+
+test('Nemesis composite name generator has >=100x100 parts, avoids retired names, and enforces 24h cooldown', () => {
+  restoreLivingSaveData(null);
+  resetLivingConfig();
+
+  assert.ok(NEMESIS_FIRST_NAMES.length >= 100, `Expected >=100 first names, got ${NEMESIS_FIRST_NAMES.length}`);
+  assert.ok(NEMESIS_EPITHETS.length >= 100, `Expected >=100 epithets, got ${NEMESIS_EPITHETS.length}`);
+  assert.equal(new Set(NEMESIS_FIRST_NAMES).size, NEMESIS_FIRST_NAMES.length, 'First names must be unique');
+  assert.equal(new Set(NEMESIS_EPITHETS).size, NEMESIS_EPITHETS.length, 'Epithets must be unique');
+
+  const n1 = generateNemesisName(NEMESIS_ARCHETYPES.CHAOTIC_MARAUDER, () => 0);
+  const n2 = generateNemesisName(NEMESIS_ARCHETYPES.CHAOTIC_MARAUDER, () => 0, new Set([n1]));
+  assert.ok(n1.includes(' '));
+  assert.equal(typeof n2, 'string');
+
+  const player = { level: 10, goldPieces: 5000, stats: { Personality: 50, Luck: 50 }, skills: { [SKILLS.Etiquette]: 30 } };
+  assert.equal(shouldDispatchNemesis(player, { playerLevel: 10, playerGold: 5000, nowMinutes: 1000 }), true);
+
+  const nem = createNemesisHunter(10, { archetype: NEMESIS_ARCHETYPES.CHAOTIC_MARAUDER, factionKey: 'dark_brotherhood', name: 'TestHunter One' });
+  const res = resolveNemesisConfrontation(player, nem, 'etiquette', () => 0.99);
+  assert.match(res.message, /\[\w+.*\d+\/\d+\]/, 'Result message should show roll degree and score/DC');
+
+  recordNemesisResolved(nem, { outcome: 'killed', nowMinutes: 1000 });
+  assert.equal(shouldDispatchNemesis(player, { playerLevel: 10, playerGold: 5000, nowMinutes: 1000 + 60 }), false);
+  assert.equal(shouldDispatchNemesis(player, { playerLevel: 10, playerGold: 5000, nowMinutes: 1000 + NEMESIS_COOLDOWN_MINUTES }), true);
+  assert.ok(getNemesisMemory().retiredNames.includes('TestHunter One'));
+  assert.equal(getNemesisMemory().factionHunters.dark_brotherhood, undefined, 'Defeated faction hunter must be cleared');
+
+  const nextAssign = selectNemesisAssignment(player, { playerLevel: 10, playerGold: 5000 });
+  assert.notEqual(nextAssign.customName, 'TestHunter One');
 });

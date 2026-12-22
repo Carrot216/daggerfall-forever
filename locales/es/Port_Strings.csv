@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Dónde encontrar los materiales que faltan:"
 "notice.chapters.masterFocus","Enfoque semanal del maestro:"
 "prof.craftWrit.heldOffline","{pack, number} en tu bolsa"
 notice.chapters.duty.raid,defender un asentamiento
+features.revenantMode.crossSave,Entre partidas
+features.revenantMode.note,"Elige si los élites y campeones que te matan o escapan se guardan por partida, se comparten entre los guardados de ese personaje o se desactivan."
+features.revenantMode.off,Desact.
+features.revenantMode.perSave,Por partida
+features.revenantMode.title,Revenants
+living.adventurer.optLeaveAfterDuel,Separarse en paz (Salir)
+living.nemesis.archetype.arcane,Rival arcano
+living.nemesis.archetype.assassin,Asesino de las sombras
+living.nemesis.archetype.bounty,Cazarrecompensas
+living.nemesis.archetype.glory,Desafiante de gloria
+living.nemesis.archetype.grudge,Vengador rencoroso
+living.nemesis.archetype.marauder,Merodeador caótico
+rvn.page.off,Los revenants están desactivados en los ajustes.

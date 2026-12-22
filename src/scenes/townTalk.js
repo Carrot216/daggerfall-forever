@@ -722,6 +722,7 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
     if (successor) return true;
     if (overlay) _onOverlayClosed = _suspendedCallbacks.pop() ?? null;
     else _suspendedCallbacks.length = 0;
+    if (overlay?.done && overlay !== win) return dropOverlay(fireCallback);
     return true;
   }
   /** PushWindow (UserInterfaceManager.cs:79-91) - the OTHER door.
@@ -732,6 +733,7 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
   function pushOverlay(win, onClosed = null) {
     if (!win) return false;
     if (hudFade.fadeInProgress) hudFade.clearFade();   // D4: UserInterfaceManager.PushWindow (:88-89), gate and all
+    if (overlay?.done && overlay !== win) dropOverlay();
     // ROAD review-p: WHAT THIS PUSH COVERS, read before reconcile can
     // move the stack. A full slot is a live window, and its callback
     // rides down with it. An EMPTY slot is one of two things - nothing
@@ -1509,7 +1511,7 @@ export function createTownTalk({ renderer, canvas, fetchBytes, playerEntity, reg
     // CORT01I0 stood under every plea box of a trial and was never
     // once rendered. Deepest first, then the slot's own occupant.
     if (overlay && font) {
-      windows.eachPaintedBeneath((w) => w.draw(renderer, canvas, font, s));   // AUDIT RISE-REST F3: nothing beneath the death screen
+      windows.eachPaintedBeneath((w) => { if (!w.done) w.draw(renderer, canvas, font, s); });   // AUDIT RISE-REST F3: nothing beneath the death screen
       overlay.draw(renderer, canvas, font, s);
     } else if (overlay && !font) dropOverlay(false);   // font-less: never trap the motor
   }

@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"缺失材料获取途径："
 "notice.chapters.masterFocus","大师本周焦点："
 "prof.craftWrit.heldOffline","背包中：{pack, number}"
 notice.chapters.duty.raid,保卫定居点
+features.revenantMode.crossSave,跨存档共享
+features.revenantMode.note,选择击杀你或逃跑的精英与冠军是按单个存档保存、在该角色的所有存档间同步，还是关闭。
+features.revenantMode.off,关
+features.revenantMode.perSave,按存档
+features.revenantMode.title,复仇怨灵
+living.adventurer.optLeaveAfterDuel,和平告别（离开）
+living.nemesis.archetype.arcane,奥术宿敌
+living.nemesis.archetype.assassin,暗影刺客
+living.nemesis.archetype.bounty,赏金猎人
+living.nemesis.archetype.glory,荣耀挑战者
+living.nemesis.archetype.grudge,怨恨复仇者
+living.nemesis.archetype.marauder,混沌劫掠者
+rvn.page.off,复仇怨灵已在设置中关闭。

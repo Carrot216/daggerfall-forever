@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Eksik malzemeleri nerede bulabilirsiniz:"
 "notice.chapters.masterFocus","Ustanın Haftalık Odağı:"
 "prof.craftWrit.heldOffline","Çantada {pack, number}"
 notice.chapters.duty.raid,bir yerleşimi savun
+features.revenantMode.crossSave,Kayıtlar arası
+features.revenantMode.note,"Sizi öldüren veya kaçan seçkinlerin ve şampiyonların kayıt başına mı tutulacağını, karakterin tüm kayıtlarına mı yansıtılacağını yoksa kapatılacağını seçin."
+features.revenantMode.off,Kapalı
+features.revenantMode.perSave,Kayıt başına
+features.revenantMode.title,Hortlaklar
+living.adventurer.optLeaveAfterDuel,Barışçıl şekilde ayrıl (Çık)
+living.nemesis.archetype.arcane,Gizemli Rakip
+living.nemesis.archetype.assassin,Gölge Suikastçı
+living.nemesis.archetype.bounty,Ödül Avcısı
+living.nemesis.archetype.glory,Şan Meydan Okuyucusu
+living.nemesis.archetype.grudge,Kinli İntikamcı
+living.nemesis.archetype.marauder,Kaotik Yağmacı
+rvn.page.off,Hortlaklar ayarlarda kapalı.

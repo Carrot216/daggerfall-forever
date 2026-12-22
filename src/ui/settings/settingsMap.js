@@ -202,6 +202,7 @@ export const CATEGORIES = Object.freeze([
       'port:offlineStarfall',
       'feat:mod-project-legacy',
       'feat:offline-respawn',
+      'feat:revenant-mode',
       'feat:mod-climates-calories',
       'feat:mod-roleplay-realism',
     ]),

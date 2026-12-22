@@ -108,7 +108,7 @@ test('ADVENTURER_MEETING: post-wager repeat hides Wager & Forfeit, keeps Etiquet
   beginSparEnd(foe, { playerWon: true, foes: [foe], playerEntity: player, now: 1000 });
   assert.equal(foe._advDialog.sparOutcome, 'PLAYER_WON');
 
-  // Re-open dialog after wager
+  // Re-open dialog after wager: Wager, Forfeit, Etiquette & Intimidate are hidden
   const spec2 = buildAdventurerMeetingChoiceSpec({
     adv,
     playerEntity: player,
@@ -119,38 +119,37 @@ test('ADVENTURER_MEETING: post-wager repeat hides Wager & Forfeit, keeps Etiquet
   });
   assert.ok(spec2);
   assert.match(spec2.lines[0], new RegExp(LIVING_WORDS.adventurerReTalkAfterWin().slice(0, 15)));
-  // Remaining: Etiquette, Intimidate, Hire, Decline (4 options, Wager & Forfeit hidden)
-  assert.equal(spec2.options.length, 4);
-  assert.deepEqual(spec2.options.map((o) => o.code), ['Digit1', 'Digit2', 'Digit3', 'Digit4']);
-
-  // Use Etiquette once -> hidden on next talk
-  spec2.options[0].action();
-  const spec3 = buildAdventurerMeetingChoiceSpec({
-    adv,
-    playerEntity: player,
-    foeRecord: foe,
-    regionIndex: 0,
-    state: foe._advDialog,
-    rng: () => 0.1,
-  });
-  assert.ok(spec3);
-  assert.equal(spec3.options.length, 3); // Intimidate, Hire, Decline
-
-  // Use Intimidate once -> hidden on next talk
-  spec3.options[0].action();
-  const spec4 = buildAdventurerMeetingChoiceSpec({
-    adv,
-    playerEntity: player,
-    foeRecord: foe,
-    regionIndex: 0,
-    state: foe._advDialog,
-    rng: () => 0.1,
-  });
-  assert.ok(spec4);
-  assert.equal(spec4.options.length, 2); // Hire, Decline
+  // Remaining: Hire, Part ways peacefully (2 options)
+  assert.equal(spec2.options.length, 2);
+  assert.deepEqual(spec2.options.map((o) => o.code), ['Digit1', 'Digit2']);
+  assert.match(spec2.options[1].label, /Part ways peacefully/i);
 });
 
-test('ADVENTURER_MEETING: post-loss header and CUTTHROAT exhaustion returns null', () => {
+test('ADVENTURER_MEETING: before wager, Etiquette and Intimidate remain available and hide once individually used', () => {
+  restoreLivingSaveData(null);
+  resetLivingConfig();
+  const player = makePlayer();
+  const adv = { id: 19, name: 'Torin', className: 'Warrior', level: 8, trait: 'HONORABLE', currentRegion: 0 };
+  const foe = makeAdvFoe(adv, 'rival_adventurer');
+
+  const spec1 = buildAdventurerMeetingChoiceSpec({ adv, playerEntity: player, foeRecord: foe, regionIndex: 0, rng: () => 0.1 });
+  assert.ok(spec1);
+  assert.equal(spec1.options.length, 6);
+
+  // Use Etiquette (index 1) -> hidden on next talk, Intimidate still shown
+  spec1.options[1].action();
+  const spec2 = buildAdventurerMeetingChoiceSpec({ adv, playerEntity: player, foeRecord: foe, regionIndex: 0, state: foe._advDialog, rng: () => 0.1 });
+  assert.ok(spec2);
+  assert.equal(spec2.options.length, 4); // Wager, Intimidate, Hire, Decline (Forfeit hidden once any check used)
+
+  // Use Intimidate (index 1) -> hidden on next talk
+  spec2.options[1].action();
+  const spec3 = buildAdventurerMeetingChoiceSpec({ adv, playerEntity: player, foeRecord: foe, regionIndex: 0, state: foe._advDialog, rng: () => 0.1 });
+  assert.ok(spec3);
+  assert.equal(spec3.options.length, 3); // Wager, Hire, Decline
+});
+
+test('ADVENTURER_MEETING: post-loss CUTTHROAT has no remaining actions and returns null', () => {
   const player = makePlayer();
   const adv = { id: 11, name: 'Vex', className: 'Rogue', level: 8, trait: 'CUTTHROAT', currentRegion: 0 };
   const foe = makeAdvFoe(adv, 'rival_adventurer');
@@ -170,6 +169,7 @@ test('ADVENTURER_MEETING: post-loss header and CUTTHROAT exhaustion returns null
   beginSparEnd(foe, { playerWon: false, foes: [foe], playerEntity: player, now: 2000 });
   assert.equal(foe._advDialog.sparOutcome, 'PLAYER_LOST');
 
+  // CUTTHROAT has no Hire, and Wager/Etiquette/Intimidate are hidden post-wager -> returns null
   const spec2 = buildAdventurerMeetingChoiceSpec({
     adv,
     playerEntity: player,
@@ -178,31 +178,7 @@ test('ADVENTURER_MEETING: post-loss header and CUTTHROAT exhaustion returns null
     state: foe._advDialog,
     rng: () => 0.1,
   });
-  assert.ok(spec2);
-  assert.match(spec2.lines[0], new RegExp(LIVING_WORDS.adventurerReTalkAfterLoss().slice(0, 15)));
-  assert.equal(spec2.options.length, 3); // Etiquette, Intimidate, Decline
-
-  spec2.options[0].action(); // Etiquette
-  const spec3 = buildAdventurerMeetingChoiceSpec({
-    adv,
-    playerEntity: player,
-    foeRecord: foe,
-    regionIndex: 0,
-    state: foe._advDialog,
-    rng: () => 0.1,
-  });
-  assert.ok(spec3);
-  spec3.options[0].action(); // Intimidate
-
-  const spec4 = buildAdventurerMeetingChoiceSpec({
-    adv,
-    playerEntity: player,
-    foeRecord: foe,
-    regionIndex: 0,
-    state: foe._advDialog,
-    rng: () => 0.1,
-  });
-  assert.equal(spec4, null, 'CUTTHROAT with all actionable options spent returns null');
+  assert.equal(spec2, null, 'CUTTHROAT after wager has no actionable options and returns null');
 });
 
 test('WANDERING_ADVENTURER: Decline burns nothing; Intel & Wager hide once used; Extort locks dialog cold', () => {
@@ -252,7 +228,7 @@ test('WANDERING_ADVENTURER: Decline burns nothing; Intel & Wager hide once used;
   assert.ok(specAfterIntel);
   assert.equal(specAfterIntel.options.length, 4); // Hire, Wager, Extort, Leave
 
-  // Wager Spar -> beginSparEnd -> hidden on next open
+  // Wager Spar -> beginSparEnd -> Spar & Extort hidden on next open, Leave switches to peaceful post-duel text
   specAfterIntel.options[1].action();
   beginSparEnd(foe, { playerWon: true, foes: [foe], playerEntity: player, now: 3000 });
   const specAfterWager = buildWanderingAdventurerChoiceSpec({
@@ -265,18 +241,69 @@ test('WANDERING_ADVENTURER: Decline burns nothing; Intel & Wager hide once used;
     rng: () => 0.1,
   });
   assert.ok(specAfterWager);
-  assert.equal(specAfterWager.options.length, 3); // Hire, Extort, Leave
+  assert.equal(specAfterWager.options.length, 2); // Hire, Part ways peacefully (Extort hidden post-wager)
+  assert.equal(
+    specAfterWager.options.some((o) => o.label.includes(LIVING_WORDS.roadAdvOptionExtort())),
+    false,
+    'Extort/Intimidate must be hidden after winning honest duel wager',
+  );
+  assert.ok(
+    specAfterWager.options[1].label.includes(LIVING_WORDS.adventurerOptionLeaveAfterDuel()),
+    'Leave option switches to peaceful post-duel wording',
+  );
 
-  // Successful Extort -> sets extorted = true, subsequent build returns null
-  specAfterWager.options[1].action();
-  assert.equal(foe._advDialog.extorted, true);
-  const specAfterExtort = buildWanderingAdventurerChoiceSpec({
-    adv,
+  // Post-wager with Intel unused keeps Intel, Hire, and peaceful Leave while hiding Spar & Extort
+  const advUnusedIntel = { id: 121, name: 'Ondolemar', className: 'Nightblade', level: 1, trait: 'HONORABLE', currentRegion: 0 };
+  const foeUnusedIntel = makeAdvFoe(advUnusedIntel, 'wandering_adventurer');
+  const specUnusedIntel1 = buildWanderingAdventurerChoiceSpec({
+    adv: advUnusedIntel,
     situation: ROAD_ADVENTURER_SITUATION.ROADSIDE_CAMP,
     playerEntity: player,
-    foeRecord: foe,
+    foeRecord: foeUnusedIntel,
     regionIndex: 0,
-    state: foe._advDialog,
+    rng: () => 0.1,
+  });
+  assert.ok(specUnusedIntel1);
+  specUnusedIntel1.options[2].action(); // Wager Spar
+  beginSparEnd(foeUnusedIntel, { playerWon: true, foes: [foeUnusedIntel], playerEntity: player, now: 3100 });
+  const specUnusedIntel2 = buildWanderingAdventurerChoiceSpec({
+    adv: advUnusedIntel,
+    situation: ROAD_ADVENTURER_SITUATION.ROADSIDE_CAMP,
+    playerEntity: player,
+    foeRecord: foeUnusedIntel,
+    regionIndex: 0,
+    state: foeUnusedIntel._advDialog,
+    rng: () => 0.1,
+  });
+  assert.ok(specUnusedIntel2);
+  assert.equal(specUnusedIntel2.options.length, 3); // Intel, Hire, Part ways peacefully
+  assert.equal(
+    specUnusedIntel2.options.some((o) => o.label.includes(LIVING_WORDS.roadAdvOptionExtort())),
+    false,
+    'Extort/Intimidate must stay hidden even when Intel is still unused',
+  );
+
+  // Pre-wager Extort -> sets extorted = true, subsequent build returns null
+  const advExtort = { id: 122, name: 'Maren', className: 'Rogue', level: 5, trait: 'HONORABLE', currentRegion: 0 };
+  const foeExtort = makeAdvFoe(advExtort, 'wandering_adventurer');
+  const specPreExtort = buildWanderingAdventurerChoiceSpec({
+    adv: advExtort,
+    situation: ROAD_ADVENTURER_SITUATION.ROADSIDE_CAMP,
+    playerEntity: player,
+    foeRecord: foeExtort,
+    regionIndex: 0,
+    rng: () => 0.1,
+  });
+  assert.ok(specPreExtort);
+  specPreExtort.options[3].action(); // Extort
+  assert.equal(foeExtort._advDialog.extorted, true);
+  const specAfterExtort = buildWanderingAdventurerChoiceSpec({
+    adv: advExtort,
+    situation: ROAD_ADVENTURER_SITUATION.ROADSIDE_CAMP,
+    playerEntity: player,
+    foeRecord: foeExtort,
+    regionIndex: 0,
+    state: foeExtort._advDialog,
     rng: () => 0.1,
   });
   assert.equal(specAfterExtort, null);
@@ -361,7 +388,7 @@ test('getDungeonActiveAdventurer ignores stale interceptedQuests when allowQuest
     rng: () => 0.1,
   });
   assert.ok(spec2);
-  assert.equal(spec2.options.length, 4); // Etiquette, Intimidate, Hire, Decline
+  assert.equal(spec2.options.length, 2); // Hire, Part ways peacefully (Etiquette/Intimidate hidden post-wager)
 
   // Intercepted path still re-opens if buyout failed, and returns null once recovered
   const intercepted = { recovered: false, forfeited: false };

@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Kde najít chybějící materiály:"
 "notice.chapters.masterFocus","Týdenní zaměření mistra:"
 "prof.craftWrit.heldOffline","{pack, number} v batohu"
 notice.chapters.duty.raid,ubránit osadu
+features.revenantMode.crossSave,Napříč uloženými pozicemi
+features.revenantMode.note,"Zvolte, zda se elitní nepřátelé a šampioni, kteří vás zabijí nebo uprchnou, ukládají pro každou pozici zvlášť, sdílejí napříč pozicemi postavy, nebo jsou vypnutí."
+features.revenantMode.off,Vyp.
+features.revenantMode.perSave,Na pozici
+features.revenantMode.title,Revenanti
+living.adventurer.optLeaveAfterDuel,Rozejít se v míru (Odejít)
+living.nemesis.archetype.arcane,Tajemný rival
+living.nemesis.archetype.assassin,Stínový vrah
+living.nemesis.archetype.bounty,Lovec odměn
+living.nemesis.archetype.glory,Vyzyvatel slávy
+living.nemesis.archetype.grudge,Zatrpklý mstitel
+living.nemesis.archetype.marauder,Chaotický nájezdník
+rvn.page.off,Revenanti jsou v nastavení vypnuti.

@@ -209,6 +209,7 @@ test('REVENANT ITS DROP AND ITS WORDS: gold by level and rank and gear on chance
 
 test('REVENANT ITS KEEPING: the save slot carries the records (never as out); the app\'s storage mirrors them per character, and the two merge by revision - an older save forgets no revenant made since, nor raises one slain (mutants: no mirror; the older revision wins; out carried over a load)', () => {
   fresh();
+  setPref('revenantMode', 'cross-save');
   const me = player('char-keep');
   const r = N.revenantDeed(me, orc(), 'slew', { now: 10, rolls: () => 0 });
   const saved = modSaveRecords()[N.REVENANT_SAVE];

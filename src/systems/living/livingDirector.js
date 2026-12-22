@@ -35,7 +35,7 @@ class LivingDirectorState {
       adventurers: {},
       travel: { lastInterruptMinute: -999999, roadIntelUntilMinute: 0, roadIntelRegion: null },
       pleas: { lastPleaMinute: -999999 },
-      nemesis: { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false },
+      nemesis: { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false, cooldownUntilMinutes: -999999, retiredNames: [] },
       checkpoints: { passesByRegion: {} },
       crisisQuests: {},
       undeadHorde: { lastHordeMinute: 0 },
@@ -51,7 +51,7 @@ class LivingDirectorState {
     this.subsystems.adventurers = {};
     this.subsystems.travel = { lastInterruptMinute: -999999, roadIntelUntilMinute: 0, roadIntelRegion: null };
     this.subsystems.pleas = { lastPleaMinute: -999999 };
-    this.subsystems.nemesis = { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false };
+    this.subsystems.nemesis = { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false, cooldownUntilMinutes: -999999, retiredNames: [] };
     this.subsystems.checkpoints = { passesByRegion: {} };
     this.subsystems.crisisQuests = {};
     this.subsystems.undeadHorde = { lastHordeMinute: 0 };
@@ -109,7 +109,7 @@ export function newLivingSaveData() {
       adventurers: {},
       travel: { lastInterruptMinute: -999999, roadIntelUntilMinute: 0, roadIntelRegion: null },
       pleas: { lastPleaMinute: -999999 },
-      nemesis: { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false },
+      nemesis: { encounters: 0, escapedCount: 0, lastNemesisName: null, lastArchetype: null, hasGrudge: false, cooldownUntilMinutes: -999999, retiredNames: [] },
       checkpoints: { passesByRegion: {} },
       crisisQuests: {},
       undeadHorde: { lastHordeMinute: 0 },
@@ -279,6 +279,12 @@ export function restoreLivingSaveData(data) {
           lastNemesisName: data.subsystems.nemesis.lastNemesisName ?? null,
           lastArchetype: data.subsystems.nemesis.lastArchetype ?? null,
           hasGrudge: Boolean(data.subsystems.nemesis.hasGrudge),
+          cooldownUntilMinutes: Number.isFinite(Number(data.subsystems.nemesis.cooldownUntilMinutes))
+            ? Number(data.subsystems.nemesis.cooldownUntilMinutes)
+            : -999999,
+          retiredNames: Array.isArray(data.subsystems.nemesis.retiredNames)
+            ? data.subsystems.nemesis.retiredNames.filter((n) => typeof n === 'string').slice(-50)
+            : [],
         };
       }
       if (data.subsystems.checkpoints && typeof data.subsystems.checkpoints === 'object') {

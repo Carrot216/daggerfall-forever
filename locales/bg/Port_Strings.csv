@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Къде да намерите липсващите м�
 "notice.chapters.masterFocus","Седмичен фокус на майстора:"
 "prof.craftWrit.heldOffline","{pack, number} в раницата"
 notice.chapters.duty.raid,защити селище
+features.revenantMode.crossSave,Във всички записи
+features.revenantMode.note,"Изберете дали елитните и шампионите, които ви убият или избягат, да се пазят за всеки запис поотделно, да се споделят между записите на героя или да са изключени."
+features.revenantMode.off,Изкл.
+features.revenantMode.perSave,На запис
+features.revenantMode.title,Ревенанти
+living.adventurer.optLeaveAfterDuel,Разделете се мирно (Тръгване)
+living.nemesis.archetype.arcane,Тайнствен съперник
+living.nemesis.archetype.assassin,Сенчест убиец
+living.nemesis.archetype.bounty,Ловец на глави
+living.nemesis.archetype.glory,Претендент за слава
+living.nemesis.archetype.grudge,Отмъстител
+living.nemesis.archetype.marauder,Хаотичен мародер
+rvn.page.off,Ревенантите са изключени в настройките.

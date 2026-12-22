@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Waar ontbrekende materialen te vinden zijn:"
 "notice.chapters.masterFocus","Weekfocus van de meester:"
 "prof.craftWrit.heldOffline","{pack, number} in je tas"
 notice.chapters.duty.raid,een nederzetting verdedigen
+features.revenantMode.crossSave,Tussen opslagen
+features.revenantMode.note,"Kies of elites en kampioenen die je doden of ontsnappen per opslag worden bewaard, over alle opslagen van het personage worden gespiegeld of uit staan."
+features.revenantMode.off,Uit
+features.revenantMode.perSave,Per opslag
+features.revenantMode.title,Revenants
+living.adventurer.optLeaveAfterDuel,Vredig afscheid nemen (Vertrekken)
+living.nemesis.archetype.arcane,Arcane rivaal
+living.nemesis.archetype.assassin,Schaduwsluipmoordenaar
+living.nemesis.archetype.bounty,Premiejager
+living.nemesis.archetype.glory,Roemuitdager
+living.nemesis.archetype.grudge,Wrok wreker
+living.nemesis.archetype.marauder,Chaotische plunderaar
+rvn.page.off,Revenants zijn uitgeschakeld in de instellingen.

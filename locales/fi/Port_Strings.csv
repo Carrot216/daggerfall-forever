@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Mistä puuttuvat materiaalit löytyvät:"
 "notice.chapters.masterFocus","Mestarin viikkofokus:"
 "prof.craftWrit.heldOffline","{pack, number} repussasi"
 notice.chapters.duty.raid,puolustaa asutusta
+features.revenantMode.crossSave,Kaikissa tallennuksissa
+features.revenantMode.note,"Valitse säilytetäänkö sinut surmanneet tai paenneet eliitit ja mestarit tallennuskohtaisesti, kaikissa hahmon tallennuksissa vai pois käytöstä."
+features.revenantMode.off,Pois
+features.revenantMode.perSave,Tallennuskohtainen
+features.revenantMode.title,Kostonhenget
+living.adventurer.optLeaveAfterDuel,Erota rauhassa (Poistu)
+living.nemesis.archetype.arcane,Salaperäinen kilpailija
+living.nemesis.archetype.assassin,Varjomurhaaja
+living.nemesis.archetype.bounty,Palkkionmetsästäjä
+living.nemesis.archetype.glory,Kunnian haastaja
+living.nemesis.archetype.grudge,Kaunainen kostaja
+living.nemesis.archetype.marauder,Kaoottinen ryöväri
+rvn.page.off,Kostonhenget on poistettu käytöstä asetuksissa.

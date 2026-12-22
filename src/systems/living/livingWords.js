@@ -380,6 +380,14 @@ export const LIVING_WORDS = Object.freeze({
     t('living.checkpoint.optForce', 'Refuse authorization and draw weapon (+Fight guards)'),
   checkpointCompromise: (gold = 25) =>
     t('living.checkpoint.compromise', 'The guard sighs: "Your story barely holds, but pay a reduced toll ({gold}g) and move along."', { gold }),
+  nemesisArchetypeLabel: (archetype) => {
+    if (archetype === 'SHADOW_ASSASSIN') return t('living.nemesis.archetype.assassin', 'Shadow Assassin');
+    if (archetype === 'GLORY_CHALLENGER') return t('living.nemesis.archetype.glory', 'Glory Challenger');
+    if (archetype === 'GRUDGE_AVENGER') return t('living.nemesis.archetype.grudge', 'Grudge Avenger');
+    if (archetype === 'ARCANE_RIVAL') return t('living.nemesis.archetype.arcane', 'Arcane Rival');
+    if (archetype === 'CHAOTIC_MARAUDER') return t('living.nemesis.archetype.marauder', 'Chaotic Marauder');
+    return t('living.nemesis.archetype.bounty', 'Bounty Hunter');
+  },
   nemesisMotive: (archetype) => {
     if (archetype === 'SHADOW_ASSASSIN') return LIVING_WORDS.nemesisMotiveAssassin();
     if (archetype === 'GLORY_CHALLENGER') return LIVING_WORDS.nemesisMotiveGlory();
@@ -417,6 +425,8 @@ export const LIVING_WORDS = Object.freeze({
     t('living.adventurer.optIntimidate', 'Intimidate to back down (Streetwise + Personality roll)'),
   adventurerOptionDecline: () =>
     t('living.adventurer.optDecline', 'Politely decline and walk away (Leave peacefully)'),
+  adventurerOptionLeaveAfterDuel: () =>
+    t('living.adventurer.optLeaveAfterDuel', 'Part ways peacefully (Leave)'),
   adventurerOutcome: (outcome, _name, _gold) => {
     if (outcome === 'PLAYER_WON' || outcome === 'LUCK_REVERSAL' || outcome === 'DIPLOMACY_PEACE') {
       return LIVING_WORDS.adventurerDuelWon();

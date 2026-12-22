@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BANNED_EXTERIOR_MODELS,
   CLIMATE_BASES,
   MINI_DUNGEON_SAMPLE_BLUEPRINTS,
   UNDERGROUND_TEXTURE_SETS,
@@ -76,4 +77,25 @@ test('buildMiniDungeonInteriorRecord builds windowless interiors with Enter mark
     assert.ok(built.containersMeta.some((c) => c.role === 'main'), `${bp.id} has main container`);
     assert.ok(spawns.length > 0, `${bp.id} has spawn points`);
   }
+});
+
+test('no built-in blueprint uses banned exterior/interior models (incl. 74083) and validator rejects 74083 outdoors', () => {
+  assert.ok(BANNED_EXTERIOR_MODELS.has(74083));
+  for (const bp of MINI_DUNGEON_SAMPLE_BLUEPRINTS) {
+    assert.ok(
+      !BANNED_EXTERIOR_MODELS.has(Number(bp.overworldIcon?.modelId)),
+      `${bp.id} overworldIcon uses banned model ${bp.overworldIcon?.modelId}`,
+    );
+    for (const m of bp.exterior?.models ?? []) {
+      assert.ok(
+        !BANNED_EXTERIOR_MODELS.has(Number(m.modelId)),
+        `${bp.id} exterior.models uses banned model ${m.modelId}`,
+      );
+    }
+  }
+  const badExt = structuredClone(MINI_DUNGEON_SAMPLE_BLUEPRINTS.find((b) => b.id === 'desert_caravan_ruin'));
+  badExt.exterior.models.push({ modelId: 74083, dx: 0, dy: 0, dz: 0, yawDeg: 0, sinkM: 0 });
+  const res = validateMiniDungeonBlueprint(badExt);
+  assert.equal(res.ok, false);
+  assert.ok(res.errors.some((e) => e.includes('74083')));
 });

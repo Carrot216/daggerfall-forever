@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Gdzie znaleźć brakujące materiały:"
 "notice.chapters.masterFocus","Tygodniowy cel mistrza:"
 "prof.craftWrit.heldOffline","{pack, number} w plecaku"
 notice.chapters.duty.raid,obronić osadę
+features.revenantMode.crossSave,Między zapisami
+features.revenantMode.note,"Wybierz, czy elity i czempioni, którzy cię zabiją lub uciekną, są zapisywani osobno dla każdego zapisu, współdzieleni między zapisami postaci, czy wyłączeni."
+features.revenantMode.off,Wył.
+features.revenantMode.perSave,Na zapis
+features.revenantMode.title,Upiory zemsty
+living.adventurer.optLeaveAfterDuel,Rozstać się w pokoju (Odejdź)
+living.nemesis.archetype.arcane,Tajemny rywal
+living.nemesis.archetype.assassin,Zabójca cienia
+living.nemesis.archetype.bounty,Łowca nagród
+living.nemesis.archetype.glory,Pretendent do chwały
+living.nemesis.archetype.grudge,Zacięty mściciel
+living.nemesis.archetype.marauder,Chaotyczny maruder
+rvn.page.off,Upiory zemsty są wyłączone w ustawieniach.

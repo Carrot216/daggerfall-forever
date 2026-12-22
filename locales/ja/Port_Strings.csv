@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"不足している資材の入手先:"
 "notice.chapters.masterFocus","マスターの今週の方針："
 "prof.craftWrit.heldOffline","所持：{pack, number}"
 notice.chapters.duty.raid,集落を防衛する
+features.revenantMode.crossSave,セーブ間で共有
+features.revenantMode.note,あなたを倒したり逃亡した精鋭や強者がセーブごとに保存されるか、同じキャラのセーブ間で引き継がれるか、無効になるかを選択します。
+features.revenantMode.off,オフ
+features.revenantMode.perSave,セーブごと
+features.revenantMode.title,レヴェナント
+living.adventurer.optLeaveAfterDuel,平和に別れる（立ち去る）
+living.nemesis.archetype.arcane,秘術の好敵手
+living.nemesis.archetype.assassin,影の暗殺者
+living.nemesis.archetype.bounty,賞金稼ぎ
+living.nemesis.archetype.glory,栄光の挑戦者
+living.nemesis.archetype.grudge,怨恨の復讐者
+living.nemesis.archetype.marauder,混沌の略奪者
+rvn.page.off,レヴェナントは設定でオフになっています。

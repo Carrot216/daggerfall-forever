@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Onde encontrar os materiais que faltam:"
 "notice.chapters.masterFocus","Foco semanal do mestre:"
 "prof.craftWrit.heldOffline","{pack, number} na bolsa"
 notice.chapters.duty.raid,defender um assentamento
+features.revenantMode.crossSave,Entre salvamentos
+features.revenantMode.note,"Escolha se elites e campeões que matam ou fogem de você ficam por salvamento, espelhados entre os salvamentos do personagem ou desativados."
+features.revenantMode.off,Desl.
+features.revenantMode.perSave,Por salvamento
+features.revenantMode.title,Revenants
+living.adventurer.optLeaveAfterDuel,Despedir-se em paz (Sair)
+living.nemesis.archetype.arcane,Rival Arcano
+living.nemesis.archetype.assassin,Assassino das Sombras
+living.nemesis.archetype.bounty,Caçador de Recompensas
+living.nemesis.archetype.glory,Desafiante da Glória
+living.nemesis.archetype.grudge,Vingador Rancoroso
+living.nemesis.archetype.marauder,Saqueador Caótico
+rvn.page.off,Os revenants estão desativados nas configurações.

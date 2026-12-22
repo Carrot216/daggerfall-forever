@@ -331,6 +331,15 @@ test('Stage 3.4: Scene Host spawns WAR_SKIRMISH on land, obeys wildernessLootMod
     const res2 = host.spawnWarSkirmishNow({ force: true });
     assert.equal(res2.ok, true);
     assert.equal(choiceCount, 1);
+
+    // Regression: when playerStance is 'peace', spawning a new skirmish MUST open ChoiceWindow
+    // and MUST NOT auto-roll/auto-complete pacify!
+    warRes.war.playerStance = 'peace';
+    warRes.war.regionPacified = { 21: 1 };
+    const res3 = host.spawnWarSkirmishNow({ force: true });
+    assert.equal(res3.ok, true);
+    assert.equal(choiceCount, 2, 'Peace stance must still open ChoiceWindow instead of auto-pacifying');
+    assert.equal(warRes.war.regionPacified[21], 1, 'pacifiedCount must not auto-increment without player clicking Pacify');
   } finally {
     LivingTamrielConfig.wildernessLootMode = prevWildLoot;
   }

@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Her finder du manglende materialer:"
 "notice.chapters.masterFocus","Mesterens ugentlige fokus:"
 "prof.craftWrit.heldOffline","{pack, number} i din oppakning"
 notice.chapters.duty.raid,forsvare en bosættelse
+features.revenantMode.crossSave,På tværs af gemninger
+features.revenantMode.note,"Vælg om eliter og mestre, der dræber eller undslipper dig, gemmes pr. spilfil, spejles på tværs af figurens gemninger eller er slået fra."
+features.revenantMode.off,Fra
+features.revenantMode.perSave,Pr. gemning
+features.revenantMode.title,Genfærd
+living.adventurer.optLeaveAfterDuel,Skilles i fred (Forlad)
+living.nemesis.archetype.arcane,Arkan rival
+living.nemesis.archetype.assassin,Skyggesnikmorder
+living.nemesis.archetype.bounty,Dusørjæger
+living.nemesis.archetype.glory,Æresudfordrer
+living.nemesis.archetype.grudge,Nagende hævner
+living.nemesis.archetype.marauder,Kaotisk marodør
+rvn.page.off,Genfærd er slået fra i indstillingerne.
