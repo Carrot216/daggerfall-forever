@@ -339,6 +339,26 @@ test('AUDIT QA2: a person\'s home keeps Person.cs\'s own chain - asked by its gr
   } finally { _resetLayoutPins(); _resetWorldDataReplacement(); }
 });
 
+test('a person\'s home the 50/50 roll put in this town, where every house is a player\'s home (S0000007\'s Sister of the Bluff, at Castle Daggerfall), is a house of the region, the roll\'s other half, and the quest starts; a free house keeps it in town, and a stated `local` still throws as Person.cs does (mutants: the region fallback dropped, a stated scope let through)', () => {
+  const towns = { 17: [
+    { name: 'Daggerford', px: [100, 100], buildings: [house(House1, 1), house(House2, 2), tavern(5)] },
+    { name: 'Charton', px: [103, 100], buildings: [house(House1, 3)] },
+  ] };
+  const SISTER = 'Person _sister_ faction The_Sisters_of_the_Bluff female';
+  const homeOf = (q) => q.getPlace(q.getPerson({ name: 'sister' }).homePlaceSymbol).siteDetails;
+  try {
+    const free = mapOf(towns, [17, 0]);
+    assert.equal(townOf(free, homeOf(quest(free.machine, [SISTER]))), 'Daggerford', 'a free house: the roll\'s own town');
+    const homed = mapOf(towns, [17, 0]);
+    const daggerford = mapIdOf(homed, 'Daggerford');
+    homed.world.isPlayerHome = (mapId) => mapId === daggerford;
+    const q = quest(homed.machine, [SISTER]);
+    assert.ok(q, 'the quest starts');
+    assert.equal(townOf(homed, homeOf(q)), 'Charton', 'a house of the region');
+    assert.equal(quest(homed.machine, [`${SISTER} local`]), null, 'a stated local throws, as Person.cs does');
+  } finally { _resetLayoutPins(); _resetWorldDataReplacement(); }
+});
+
 test('AUDIT QA2: NEAR-SITE\'s nearest town is the nearest by the travel reckoning in ANY region - the region-first order sent a local apothecary 126 pixels off past one 6 pixels over the border (mutant: the home region first)', () => {
   try {
     const m = mapOf({

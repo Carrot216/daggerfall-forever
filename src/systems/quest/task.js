@@ -122,8 +122,9 @@ export class Task {
    *  Barenziah click clear). */
   update() {
     let ranPrimaryAlwaysOnTrigger = false;
+    let isHeld = false;
     for (const action of this.actions) {
-      if (action.isComplete) continue;
+      if (action.isComplete || isHeld) continue;
 
       if ((action.isTriggerCondition && !this.getTriggerValue()) || action.isAlwaysOnTriggerCondition) {
         if (action.isAlwaysOnTriggerCondition && !ranPrimaryAlwaysOnTrigger) {
@@ -140,6 +141,8 @@ export class Task {
         if (!this.prevTriggered) action.initialiseOnSet();
         action.update(this);
         if (this.parentQuest.questBreak) return;
+        // a start held for its rival holds the actions after it (actions.js StartQuest `holdsTask`)
+        isHeld = action.holdsTask === true;
       }
     }
 
