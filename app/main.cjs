@@ -38,6 +38,8 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { frameRateSwitches } = require('./lib/frameRate.cjs');   // FPS-VSYNC: VSync off lifts Chromium's wait
 const { backendLaunch, holdsVSync, watchBackend, backendOption, chooseBackend, restartArgs } = require('./lib/graphicsBackend.cjs');   // GPU-BACKEND: the Vulkan opt-in and its guard
+const { grants: grantsPermission } = require('./lib/pagePermissions.cjs');
+const { relaunchApp } = require('./lib/relaunch.cjs');
 const { getScreenshotsDir } = require('./lib/screenshotStorage.cjs');
 const {
   writeSessionLogToDisk,
@@ -846,7 +848,7 @@ function restartForUpdate() {
   if (restartingForUpdate || installStarted) return;
   if (updateReady?.game) {
     restartingForUpdate = true;
-    app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== PLAY_SWITCH), PLAY_SWITCH] });
+    relaunchApp(app, [...process.argv.slice(1).filter((a) => a !== PLAY_SWITCH), PLAY_SWITCH]);
     app.quit();
     return;
   }
@@ -1883,7 +1885,7 @@ function setBackendFromLauncher(arg) {
 function restartFromLauncher() {
   if (!launcher || !viewOf(launcher.state).options.graphics?.restart) return;
   if (updateReady?.swap) { quitForSwap(); return; }
-  app.relaunch({ args: restartArgs(process.argv) });
+  relaunchApp(app, restartArgs(process.argv));
   app.quit();
 }
 
@@ -2333,8 +2335,9 @@ app.whenReady().then(() => {
   // check (Notification.permission, permissions.query, IdleDetector.start) - and with the request side alone fenced
   // the launcher read "granted" and ran an IdleDetector it had just been refused. With no check handler Electron
   // grants every check but the deprecated synchronous paste; every other page keeps exactly that.
-  session.defaultSession.setPermissionRequestHandler((wc, _permission, callback, details) => callback(!isLauncherPage(wc, details?.requestingUrl)));
-  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => !isLauncherPage(wc, requestingOrigin) && permission !== 'deprecated-sync-clipboard-read');
+  const pageMay = (wc, permission, address) => !isLauncherPage(wc, address) && grantsPermission(permission, address || wc?.getURL?.());
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => callback(pageMay(wc, permission, details?.requestingUrl)));
+  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin) => pageMay(wc, permission, requestingOrigin));
 
   // DA8: the launcher is the first window - the update check (inside DA6's
   // two gates), the first run's files (DA9: found, else chosen; the game's
