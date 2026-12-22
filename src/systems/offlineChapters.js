@@ -73,6 +73,28 @@ export const OFFLINE_CHAPTERS_VENDOR = 'chapters';
 export const OFFLINE_CHAPTERS_STORAGE_PREFIX = 'chap1.offline.';
 export const OFFLINE_REGION_COUNT = 71;
 export const OFFLINE_DUTY_KINDS = Object.freeze(['raid', 'starfall', 'bounty', 'quest']);
+/** Canonical Living Tamriel urban settlement-defense events credited as offline chapter duties. */
+export const LT_SETTLEMENT_DEFENSE_EVENTS = Object.freeze(new Set([
+  'EVT_WAR_INTERPROVINCIAL',
+  'EVT_WAR_ORSINIUM_RAID',
+  'EVT_WAR_DESERTERS_SHAKEDOWN',
+  'EVT_UNDEAD_HORDE_INVASION',
+  'EVT_PLAGUE_PYRE_DESECRATION',
+  'EVT_PLAGUE_RAT_SWARM',
+  'EVT_FAMINE_PREDATOR_INVASION',
+  'EVT_FAMINE_RELIEF_CARAVAN',
+  'EVT_WITCH_COVEN_ASSAULT',
+  'EVT_WITCH_DAEDRA_PACT_SIGHTING',
+  'EVT_SCARY_NIGHT_HORROR',
+  'EVT_MAD_WIZARD_RAMPAGE',
+  'EVT_TEMPLE_PURGE_SIEGE',
+  'EVT_HOLY_DAY_FANATICS',
+  'EVT_CRIME_DAYLIGHT_HEIST',
+  'EVT_NEW_RULER_CORONATION',
+]));
+/** True if `eventId` is one of the 16 LT settlement-defense events. */
+export const isLtSettlementDefenseEvent = (eventId) =>
+  typeof eventId === 'string' && LT_SETTLEMENT_DEFENSE_EVENTS.has(eventId);
 export const OFFLINE_PATRON_GUILD_ID = 'goffline001'; // matches GUILD_ID_RE /^g[0-9a-z]{10}$/
 export const OFFLINE_PATRON_TAG = 'PAT'; // matches GUILD_TAG_RE /^[A-Z0-9]{2,4}$/
 export const OFFLINE_PATRON_COST_GOLD = 2500;
@@ -177,6 +199,13 @@ export function offlineGameDay(worldMinutes = 0) {
 /** Current in-game week (0-indexed, 7 game days per week). */
 export function offlineGameWeek(worldMinutes = 0) {
   return Math.max(0, Math.floor((offlineGameDay(worldMinutes) - 1) / 7));
+}
+
+/** Effective chapter week synced with manual `chapters turn` / `chapters season` advances. */
+export function offlineEffectiveWeek(worldMinutes = 0) {
+  const cal = offlineGameWeek(worldMinutes);
+  const turned = Number.isSafeInteger(_state.lastTurnedWeek) ? _state.lastTurnedWeek : 0;
+  return Math.max(cal, turned);
 }
 
 /** Timestamp (in seconds relative to nowSec) when the current game day ends, for card countdowns. */
@@ -495,7 +524,7 @@ export function witnessOfflineRegionHalls(regionIndex, factions, worldMinutes = 
   if (!added) return [...merged].sort((a, b) => a - b);
   const list = [...merged].sort((a, b) => a - b);
   _state.knownHalls[key] = list;
-  const season = offlineSeasonOfWeek(offlineGameWeek(worldMinutes));
+  const season = offlineSeasonOfWeek(offlineEffectiveWeek(worldMinutes));
   for (const f of list) {
     const k = `${f}|${regionIndex}`;
     if (!_state.chapters[k]) _state.chapters[k] = createChapterRecord(f, regionIndex, season);
@@ -647,7 +676,7 @@ export function getOfflineMeritRow(faction, region, week) {
 export function ensureRegionChapterRecords(region, worldMinutes = 0, maps = null) {
   if (!Number.isInteger(region) || region < 0 || region >= OFFLINE_REGION_COUNT) return [];
   const factions = discoverRegionChapters(region, maps);
-  const season = offlineSeasonOfWeek(offlineGameWeek(worldMinutes));
+  const season = offlineSeasonOfWeek(offlineEffectiveWeek(worldMinutes));
   /** @type {import('./offlineChapterSim.js').ChapterState[]} */
   const out = [];
   let dirty = false;
@@ -801,7 +830,7 @@ export function forceOfflineChapterTurning(weeks = 1, { maps = null, region = nu
 
 /** Return the current tracked turning week (or derived from worldMinutes if not yet initialized). */
 export function offlineCurrentTurnedWeek(worldMinutes = 0) {
-  return _state.lastTurnedWeek ?? offlineGameWeek(worldMinutes);
+  return offlineEffectiveWeek(worldMinutes);
 }
 
 /** Console/QA helper: set a chapter's Strength (0..100). */
@@ -959,7 +988,7 @@ export function sponsorOfflineChapterPatron(faction, region, worldMinutes = 0, p
     }
   }
   c.patron = true;
-  const week = offlineGameWeek(worldMinutes);
+  const week = offlineEffectiveWeek(worldMinutes);
   appendChronicle(
     [
       {
@@ -1005,7 +1034,7 @@ export function offlineHallOfRecordsData(region, playerEntity = null) {
   }
   const offlineLines = [...standing, ...lines];
   const armsText = `${patronNameOf(playerEntity)}: ${heraldryText(_state.heraldry)}.`;
-  return { rows: [], zero: null, offlineLines, offlineArms: [armsText] };
+  return { rows: [], zero: null, offlineLines, offlineArms: [armsText], offlineHeraldry: { ..._state.heraldry } };
 }
 
 /**
@@ -1082,6 +1111,7 @@ export function createOfflineChapterSheet({ getWorldMinutes = () => 0, maps = nu
         ...season,
         sides: season.sides ? [...season.sides] : null,
         patron,
+        bannerHeraldry: c.patron || c.playerSeat === 'master' ? { ..._state.heraldry } : null,
       };
     },
     patronsIn() {
@@ -1111,8 +1141,8 @@ export function offlineRegionWritTable(region, gameDay, opts = {}) {
   syncOfflineChaptersChar(playerEntity);
   advanceOfflineChaptersTo(worldMinutes, { maps, playerEntity });
   ensureRegionChapterRecords(region, worldMinutes, maps);
-  const season = seasonOfGameDay(gameDay);
-  const week = offlineGameWeek(worldMinutes);
+  const season = offlineSeasonOfWeek(offlineEffectiveWeek(worldMinutes));
+  const week = offlineEffectiveWeek(worldMinutes);
   const expiresAt = offlineDayEndSec(worldMinutes, nowSec);
   const charId = offlineRealmCharId(playerEntity);
   const riskMult = offlineRiskMultiplier(region);
@@ -1225,6 +1255,7 @@ export function offlineRegionWritTable(region, gameDay, opts = {}) {
       patronCost: OFFLINE_PATRON_COST_GOLD,
       patronBid: null,
       master: rec.playerSeat === 'master',
+      heraldry: rec.patron || rec.playerSeat === 'master' ? { ..._state.heraldry } : null,
     };
   });
 
@@ -1296,11 +1327,12 @@ export function offlineRegionWritTable(region, gameDay, opts = {}) {
  * non-shut player-member chapters in `region`.
  * Enforces deduplication per `(gameDay, kind, id)`, shared Merit (`meritOfReceipt(n)` + +25 first today),
  * `MERIT_CAP_WEEK = 600`, and one chapter per guild per game week.
- * @param {{ kind: string, id: string|number, region: number, worldMinutes?: number, playerEntity?: any, maps?: any }} args
+ * @param {{ kind: string, id: string|number, region: number, worldMinutes?: number, playerEntity?: any, maps?: any, meritMultiplier?: number }} args
  */
-export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEntity = null, maps = null }) {
+export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEntity = null, maps = null, meritMultiplier = 1 }) {
   if (!isOfflineChaptersActive()) return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
-  if (!OFFLINE_DUTY_KINDS.includes(kind)) return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
+  const normKind = kind === 'defense' ? 'raid' : kind;
+  if (!OFFLINE_DUTY_KINDS.includes(normKind)) return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
   const idStr = String(id ?? '').trim();
   if (!idStr || !Number.isInteger(region) || region < 0 || region >= OFFLINE_REGION_COUNT) {
     return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
@@ -1308,7 +1340,7 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
 
   syncOfflineChaptersChar(playerEntity);
   const gameDay = offlineGameDay(worldMinutes);
-  const week = offlineGameWeek(worldMinutes);
+  const week = offlineEffectiveWeek(worldMinutes);
   pruneOldFills(gameDay);
   for (const k of Object.keys(_state.dutyFills)) {
     const d = Number(k);
@@ -1317,7 +1349,7 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
 
   const dk = String(gameDay);
   _state.dutyFills[dk] ??= {};
-  const list = (_state.dutyFills[dk][kind] ??= []);
+  const list = (_state.dutyFills[dk][normKind] ??= []);
   if (list.includes(idStr)) {
     return { ok: false, duplicate: true, firstToday: false, credited: [], summaryLine: '' };
   }
@@ -1335,8 +1367,9 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
     return { ok: true, duplicate: false, firstToday, credited: [], summaryLine: '' };
   }
 
-  const asking = regionalChapters.filter((f) => offlineChapterDutyKinds(f).includes(kind));
+  const asking = regionalChapters.filter((f) => offlineChapterDutyKinds(f).includes(normKind));
   const sharedBase = meritOfReceipt(asking.length || 1);
+  const mult = Math.max(1, Number(meritMultiplier) || 1);
   /** @type {Array<{ faction: number, merit: number, rep: number }>} */
   const credited = [];
 
@@ -1352,7 +1385,7 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
 
     let meritEarned = 0;
     if (asksKind) {
-      const wantMerit = sharedBase + (firstToday ? DUTY_FIRST_TODAY_MERIT_BONUS : 0);
+      const wantMerit = Math.round((sharedBase + (firstToday ? DUTY_FIRST_TODAY_MERIT_BONUS : 0)) * mult);
       const fKey = String(f);
       const cur = _state.merit[fKey];
       if (!cur || cur.week !== week) {
@@ -1367,11 +1400,11 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
     credited.push({ faction: f, merit: meritEarned, rep: repDelta });
   }
 
-  const label = kind === 'raid'
-    ? 'raided town defended'
-    : kind === 'starfall'
+  const label = normKind === 'raid'
+    ? 'settlement defended'
+    : normKind === 'starfall'
       ? 'fallen star cleared'
-      : kind === 'bounty'
+      : normKind === 'bounty'
         ? 'bounty fulfilled'
         : 'regional quest completed';
   const parts = credited
@@ -1382,7 +1415,58 @@ export function recordOfflineDuty({ kind, id, region, worldMinutes = 0, playerEn
     appendChronicle([{ season: offlineSeasonOfWeek(week), week, region, faction: regionalChapters[0], kind: 'duty', text: summaryLine }], true);
   }
   saveToStorage();
+  if (credited.length > 0) notifyChaptersChanged();
   return { ok: true, duplicate: false, firstToday, credited, summaryLine };
+}
+
+/**
+ * Credit one of the 16 approved Living Tamriel settlement-defense events (`defenders` or `peace` stance).
+ * Grants 2x Merit and Strength boost for `EVT_UNDEAD_HORDE`.
+ * @param {{ eventId: string, stance: string, region: number, worldMinutes?: number, playerEntity?: any, maps?: any, id?: string|null }} args
+ */
+export function recordOfflineLtDefenseDuty({
+  eventId,
+  stance,
+  region,
+  worldMinutes = 0,
+  playerEntity = null,
+  maps = null,
+  id = null,
+}) {
+  if (!isOfflineChaptersActive()) return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
+  if (!isLtSettlementDefenseEvent(eventId)) return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
+  if (stance !== 'defenders' && stance !== 'peace') return { ok: false, duplicate: false, firstToday: false, credited: [], summaryLine: '' };
+
+  const mult = eventId === 'EVT_UNDEAD_HORDE_INVASION' ? 2 : 1;
+  const dutyId = id ?? `lt:${eventId}:${offlineGameDay(worldMinutes)}:${region}`;
+  const res = recordOfflineDuty({
+    kind: 'defense',
+    id: dutyId,
+    region,
+    worldMinutes,
+    playerEntity,
+    maps,
+    meritMultiplier: mult,
+  });
+
+  if (res.ok && res.credited.length > 0) {
+    const strBoost = 2 * mult;
+    let changed = false;
+    for (const c of res.credited) {
+      if (c.merit > 0) {
+        const ch = _state.chapters[`${c.faction}|${region}`];
+        if (ch && !ch.shut) {
+          ch.strength = Math.max(0, Math.min(100, (ch.strength | 0) + strBoost));
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      saveToStorage();
+      notifyChaptersChanged();
+    }
+  }
+  return res;
 }
 
 /**
@@ -1683,7 +1767,7 @@ export function offlineRegionCommissions(region, gameDay, opts = {}) {
       slot,
       region,
       gameDay,
-      patronName: chapterCandidateName(offlineSeasonOfWeek(offlineGameWeek(worldMinutes)), faction ?? 40, region, slot),
+      patronName: chapterCandidateName(offlineSeasonOfWeek(offlineEffectiveWeek(worldMinutes)), faction ?? 40, region, slot),
       faction,
       guildName: faction != null ? hallPosterName(faction) ?? null : null,
       recipeId: r.id,
@@ -1717,7 +1801,7 @@ export function deliverOfflineCommission(commId, provenance = null, opts = {}) {
   if (!playerEntity || !Array.isArray(playerEntity.items)) return { ok: false, error: 'no-piece' };
 
   const gameDay = offlineGameDay(worldMinutes);
-  const week = offlineGameWeek(worldMinutes);
+  const week = offlineEffectiveWeek(worldMinutes);
   const board = offlineRegionCommissions(region, gameDay, { maps, tracks, playerEntity, worldMinutes });
   const comm = board.commissions.find((c) => c.id === commId);
   if (!comm) return { ok: false, error: 'commission-gone' };
@@ -1794,7 +1878,7 @@ export function getOfflineMyChaptersOverview(worldMinutes = 0, playerEntity = nu
   syncOfflineChaptersChar(playerEntity);
   advanceOfflineChaptersTo(worldMinutes, { playerEntity });
   const gameDay = offlineGameDay(worldMinutes);
-  const week = offlineGameWeek(worldMinutes);
+  const week = offlineEffectiveWeek(worldMinutes);
   const season = offlineSeasonOfWeek(week);
   const members = new Set(playerGuildFactions(playerEntity));
 

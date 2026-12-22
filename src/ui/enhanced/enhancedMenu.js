@@ -2048,6 +2048,7 @@ const normWords = (s) => String(s).toLowerCase().replace(/[\u2018\u2019]/g, "'")
 function itemMatches(item, pool, q) {
   if (!FORK_FLAGS.ENABLE_ARMORY && item === 'feat:armory-others') return false;
   if (!FORK_FLAGS.ENABLE_ONLINE_PLAY && item === 'card:peerSprites') return false;
+  if (!FORK_FLAGS.ENABLE_DFO_RAIDING_PARTIES && item === 'feat:mod-world-events-raiding-parties') return false;
   const text = normWords(itemText(item, pool));
   return normWords(q).split(/\s+/).filter(Boolean).every((w) => text.includes(w));
 }
@@ -2060,6 +2061,7 @@ const drawsHere = (key, pause) => (pause ? tierOf(key) === 'live' : drawsFlat(ke
 function itemNodes(item, ctx) {
   if (!FORK_FLAGS.ENABLE_ARMORY && item === 'feat:armory-others') return [];
   if (!FORK_FLAGS.ENABLE_ONLINE_PLAY && item === 'card:peerSprites') return [];
+  if (!FORK_FLAGS.ENABLE_DFO_RAIDING_PARTIES && item === 'feat:mod-world-events-raiding-parties') return [];
   const { pool, pause, fold = null, any = false } = ctx;
   if (optFilter !== 'all') {
     if (optFilter === 'changed' ? !itemChanged(item, pool) : !itemKinds(item).includes(optFilter)) return [];

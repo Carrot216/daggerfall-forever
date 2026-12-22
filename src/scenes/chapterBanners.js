@@ -54,7 +54,8 @@ export function createChapterBanners({
       const region = regionAt?.(p.px, p.py) ?? null;
       if (!Number.isInteger(region)) continue;
       for (const [bk, faction] of p.chapterHalls) {
-        const h = chapterOf?.(faction, region)?.patron?.heraldry ?? null;
+        const ch = chapterOf?.(faction, region);
+        const h = ch?.patron?.heraldry ?? ch?.bannerHeraldry ?? null;
         if (!h) continue;
         const anchors = hallBannerAnchors(p.homeFrames.get(bk));
         if (!anchors) continue;
@@ -97,6 +98,9 @@ export function createChapterBanners({
       }
       nearest.length = BANNERS_MAX;
       return nearest;
+    },
+    invalidate() {
+      at = -Infinity;
     },
   };
 }

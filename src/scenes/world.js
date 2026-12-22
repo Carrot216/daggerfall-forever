@@ -28872,7 +28872,10 @@ export async function bootWorld(canvas, renderer, params, status) {
   // CRAFT-WRITS (bible/06-Systems/Professions-Arc.md section 49): the Work tab's crafting writs, their goods out of the pack and the record
   if (isOfflineChaptersActive()) {
     onOfflineChaptersReset(() => profBook?.forgetWrits?.());
-    onOfflineChaptersChanged(() => profBook?.forgetWrits?.());
+    onOfflineChaptersChanged(() => {
+      profBook?.forgetWrits?.();
+      chapterBanners?.invalidate?.();
+    });
   }
   const craftWrits = createCraftWritHost({
     player: () => playerEntity,

@@ -388,11 +388,13 @@ import {
   setOfflineChapterMerit,
   offlineRegionCommissions,
   getOfflineMyChaptersOverview,
+  LT_SETTLEMENT_DEFENSE_EVENTS,
+  recordOfflineLtDefenseDuty,
 } from './offlineChapters.js';
 import { mintPiece } from './smithItems.js';
 import { writPotionKey, craftProductOf } from '../net/craftWritLaw.js';
+import { RECIPES } from '../net/recipeLaw.js';
 import { createPotion } from './loot/loot.js';
-import { listActiveOfflineRaids, spawnOfflineRaidNow, raidTypeName } from './raidingParties.js';
 import { hallPosterName, chapterBandOf } from '../net/npcChapterLaw.js';
 import { createMortarAndPestle } from './mortarAndPestle.js';
 import { getModCustomItemMeta, isModDataSynced, syncModData } from './mods/modDataSync.js';
@@ -3044,11 +3046,37 @@ registerCommand(
       return `Set [${fid}] in ${regName(r)} halls shut=${c.shut ? 'YES' : 'NO'}.`;
     }
     if (sub === 'duty') {
-      const kind = String(args[1] || '').toLowerCase();
-      const r = args[2] != null ? parseInt(args[2], 10) : curReg;
-      const res = recordOfflineDuty({ kind, id: `cmd:${kind}:${Date.now()}`, region: r, worldMinutes: wm, playerEntity });
-      if (!res.ok) return 'Usage: chapters duty <raid|starfall|bounty|quest> [region]';
-      return res.summaryLine || `Recorded duty '${kind}' in ${regName(r)} (no eligible member chapters here).`;
+      const action = String(args[1] || 'list').toLowerCase();
+      if (action === 'defend') {
+        const evtId = String(args[2] || 'EVT_WAR_ORSINIUM_RAID');
+        const regArg = args[3] != null ? parseInt(args[3], 10) : curReg;
+        const targetReg = Number.isInteger(regArg) ? regArg : curReg;
+        const res = recordOfflineLtDefenseDuty({
+          eventId: evtId,
+          stance: 'defenders',
+          region: targetReg,
+          worldMinutes: wm,
+          playerEntity,
+          maps: getDebugSceneContext()?.maps ?? null,
+          id: `console:${Date.now()}:${Math.floor(Math.random() * 1000)}`,
+        });
+        if (!res.ok) return `Duty not credited for ${evtId} in ${regName(targetReg)} (must be one of the 16 LT defense events).`;
+        return res.summaryLine || `Credited LT settlement defense (${evtId}) in ${regName(targetReg)} (no eligible member chapters here).`;
+      }
+      if (action === 'raid' || action === 'defense' || action === 'starfall' || action === 'bounty' || action === 'quest') {
+        const r = args[2] != null ? parseInt(args[2], 10) : curReg;
+        const res = recordOfflineDuty({ kind: action, id: `cmd:${action}:${Date.now()}`, region: r, worldMinutes: wm, playerEntity });
+        if (!res.ok) return 'Usage: chapters duty <list|defend [eventId] [region]|starfall|bounty|quest> [region]';
+        return res.summaryLine || `Recorded duty '${action}' in ${regName(r)} (no eligible member chapters here).`;
+      }
+      const list = [...LT_SETTLEMENT_DEFENSE_EVENTS].map(
+        (id) => `  - ${id}${id === 'EVT_UNDEAD_HORDE_INVASION' ? ' (2x Merit)' : ''}`,
+      );
+      return [
+        `LT Settlement Defense Events (${LT_SETTLEMENT_DEFENSE_EVENTS.size}):`,
+        ...list,
+        'Usage: chapters duty defend [eventId] [region]',
+      ].join('\n');
     }
     if (sub === 'seat') {
       const fid = parseInt(args[1], 10);
@@ -3167,12 +3195,20 @@ registerCommand(
             lines.push(`Added ${cw.qty}x ${cw.product} potion(s) to inventory.`);
           } else {
             const p = craftProductOf(cw.product);
-            const rid = p?.id ?? cw.product;
+            const dishRec =
+              cw.kind === 'dish' && p?.id
+                ? RECIPES.find((r) => r.kind === 'dish' && (r.id === p.id || r.id.startsWith(`${p.id}:`)))
+                : null;
+            const rid = dishRec?.id ?? cw.product;
+            let added = 0;
             for (let i = 0; i < cw.qty; i++) {
               const it = mintPiece({ recipe: rid, quality: 1, seed: day + i }, mkProv(day * 100 + idx * 10 + i));
-              if (it) addItem(playerEntity.items, it);
+              if (it) {
+                addItem(playerEntity.items, it);
+                added++;
+              }
             }
-            lines.push(`Added ${cw.qty}x ${rid} to inventory.`);
+            lines.push(added > 0 ? `Added ${added}x ${p?.name ?? rid} (${rid}) to inventory.` : `Could not mint ${rid}.`);
           }
         });
         return lines.join('\n');
@@ -3195,44 +3231,13 @@ registerCommand(
       }
       return 'Usage: chapters give <writ|craft|comm> [slot|all]';
     }
-    if (sub === 'raid') {
-      const action = String(args[1] || 'list').toLowerCase();
-      const ctx = getDebugSceneContext();
-      const curPx = ctx?.playerPixel?.() ?? null;
-      const mapsRef = ctx?.maps ?? null;
-      if (action === 'spawn') {
-        const loc = ctx?.currentLocation?.() ?? null;
-        const px = curPx?.x ?? loc?.px ?? 104;
-        const py = curPx?.y ?? loc?.py ?? 168;
-        const name = loc?.name ?? regName(curReg);
-        const r = spawnOfflineRaidNow({
-          regionIndex: curReg,
-          locationIndex: loc?.locationIndex ?? 0,
-          locationName: name,
-          px,
-          py,
-          nowMinutes: wm,
-          type: 'bandits',
-        });
-        return `Spawned 12h offline raid (${raidTypeName(r.type)}) at ${r.locationName} (${r.px}, ${r.py}) — 15 raiders, active for 720 game min.`;
-      }
-      const list = listActiveOfflineRaids(wm, curPx, mapsRef);
-      if (!list.length) return 'No offline raids scheduled yet. Advance time or run: chapters raid spawn';
-      const lines = [`Offline Raids (${list.length}):`];
-      for (const r of list) {
-        const stateLabel = r.cleansed ? 'CLEANSED' : r.active ? `ACTIVE (${Math.max(0, Math.round(r.endsInMin / 60 * 10) / 10)}h left)` : r.startsInMin > 0 ? `in ${Math.round(r.startsInMin / 60 * 10) / 10}h` : 'ended';
-        const trav = r.travelMin != null ? ` | travel ~${Math.round(r.travelMin / 60 * 10) / 10}h` : '';
-        lines.push(`  - ${r.locationName} (${regName(r.regionIndex)}) [${r.typeName ?? raidTypeName(r.type)}] — ${stateLabel}${trav}`);
-      }
-      return lines.join('\n');
-    }
     if (sub === 'history') {
       const n = args[1] != null ? parseInt(args[1], 10) || 15 : 15;
       const hist = getOfflineChapterHistory(n);
       if (!hist.length) return 'No chapter chronicle events recorded yet.';
       return hist.map((e) => `[S${e.season + 1} W${e.week}] ${e.text}`).join('\n');
     }
-    return 'Usage: chapters <status|turn|season|set|event|shut|history>';
+    return 'Usage: chapters <status|turn|season|set|event|shut|seat|focus|patron|merit|commissions|overview|heraldry|buy|give|duty|history>';
   },
 );
 

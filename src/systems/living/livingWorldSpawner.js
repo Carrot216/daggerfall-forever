@@ -89,6 +89,7 @@ import {
 } from './urbanDirector.js';
 import { resolveCrisisChoiceCheck, getEventDisplayName, SKIRMISH_PROP_THEME } from './crisisRegistry.js';
 import { applySkirmishReputationOutcome, previewSkirmishReputationOutcome } from './skirmishReputation.js';
+import { recordOfflineLtDefenseDuty } from '../offlineChapters.js';
 import { messageBox } from '../notify.js';
 import { recordWorldEvent } from '../gameLog.js';
 import {
@@ -4631,6 +4632,16 @@ export function createLivingSceneHost(deps) {
                 null,
               );
               if (prosMsg) rewardLines.push(prosMsg);
+              const dutyRes = recordOfflineLtDefenseDuty({
+                eventId: evt?.id,
+                stance: 'peace',
+                region: regIdx,
+                worldMinutes: nowMin,
+                playerEntity: player,
+                maps: deps.maps?.() ?? null,
+                id: `lt:${evt?.id}:${s.id ?? Math.floor(nowMin)}`,
+              });
+              if (dutyRes?.summaryLine) rewardLines.push(dutyRes.summaryLine);
 
               queueEventNotice(
                 buildCompletedNoticeRows({
@@ -6348,6 +6359,18 @@ export function createLivingSceneHost(deps) {
                   }
                 }
 
+                if (po.targetSide === 'rebels' || po.targetSide === 'boss' || po.allySide === 'guards') {
+                  const dutyRes = recordOfflineLtDefenseDuty({
+                    eventId: po.eventId,
+                    stance: 'defenders',
+                    region: po.regionIndex,
+                    worldMinutes: deps.worldMinutes?.() ?? nowMin,
+                    playerEntity: pl,
+                    maps: deps.maps?.() ?? null,
+                    id: `lt:${po.eventId}:${stood.id ?? Math.floor(nowMin)}`,
+                  });
+                  if (dutyRes?.summaryLine) rewardLines.push(dutyRes.summaryLine);
+                }
                 if (po.targetSide === 'rebels' || po.targetSide === 'boss') {
                   const contractRes = completeRegionalCrisisContract(po.regionIndex, pl);
                   if (contractRes) {

@@ -30,7 +30,17 @@ import {
   getOfflineChapterHeraldry,
   OFFLINE_CHAPTERS_STORAGE_PREFIX,
   offlineWeeksPerSeason,
+  offlineEffectiveWeek,
+  LT_SETTLEMENT_DEFENSE_EVENTS,
+  isLtSettlementDefenseEvent,
+  recordOfflineLtDefenseDuty,
+  createOfflineChapterSheet,
+  offlineHallOfRecordsData,
+  forceOfflineChapterTurning,
 } from '../../src/systems/offlineChapters.js';
+import { FORK_FLAGS } from '../../src/config/forkFlags.js';
+import { layoutBookLines } from '../../src/ui/bookReader.js';
+import { CRISIS_EVENTS } from '../../src/systems/living/crisisRegistry.js';
 import { SMITH_STOCK } from '../../src/net/professionLaw.js';
 import { whereIs } from '../../src/ui/settings/settingsMap.js';
 import { FEATURES, checkFeatures } from '../../src/systems/features.js';
@@ -433,11 +443,78 @@ test('Playtest Round 1: Offline Raiding Parties proximity, 12h duration, and con
   assert.ok(active.some((r) => r.locationName === 'Testburg'));
 
   // Console commands return strings and never throw
-  const raidOut = executeConsoleLine('chapters raid');
-  assert.equal(typeof raidOut, 'string');
-  assert.match(raidOut, /Testburg|raids/i);
+  const dutyList = executeConsoleLine('chapters duty');
+  assert.equal(typeof dutyList, 'string');
+  assert.match(dutyList, /EVT_UNDEAD_HORDE_INVASION/);
+  assert.match(dutyList, /16/);
+  const dutyDef = executeConsoleLine('chapters duty defend EVT_UNDEAD_HORDE_INVASION 17');
+  assert.equal(typeof dutyDef, 'string');
   const giveWrit = executeConsoleLine('chapters give writ 0');
   assert.equal(typeof giveWrit, 'string');
   const giveComm = executeConsoleLine('chapters give comm 0');
   assert.equal(typeof giveComm, 'string');
+});
+
+test('Playtest Round 2: FORK_FLAGS disables DFO raids, 16 LT settlement-defense duties, effective week, banners for Master, and book image token', () => {
+  resetOfflineChaptersState();
+  setPref('offlineChapters', true);
+  setPref('offlineProfessions', true);
+
+  assert.equal(FORK_FLAGS.ENABLE_DFO_RAIDING_PARTIES, false);
+  assert.equal(LT_SETTLEMENT_DEFENSE_EVENTS.size, 16);
+  const crisisIds = new Set(CRISIS_EVENTS.map((e) => e.id));
+  for (const id of LT_SETTLEMENT_DEFENSE_EVENTS) {
+    assert.ok(crisisIds.has(id), `LT defense event ID missing from CRISIS_EVENTS: ${id}`);
+  }
+  assert.equal(isLtSettlementDefenseEvent('EVT_UNDEAD_HORDE_INVASION'), true);
+  assert.equal(isLtSettlementDefenseEvent('EVT_TAVERN_CHESS_WAGER'), false);
+
+  const player = makePlayer(1000, [GUILD_FACTION_IDS.FightersGuild]);
+  ensureRegionChapterRecords(17, 0);
+  const strBefore = getOfflineChaptersState().chapters[`${GUILD_FACTION_IDS.FightersGuild}|17`].strength;
+
+  // Refuses attackers / neutral / non-defense event
+  assert.equal(recordOfflineLtDefenseDuty({ eventId: 'EVT_WAR_ORSINIUM_RAID', stance: 'attackers', region: 17, worldMinutes: 1440, playerEntity: player }).ok, false);
+  assert.equal(recordOfflineLtDefenseDuty({ eventId: 'EVT_WAR_ORSINIUM_RAID', stance: 'neutral', region: 17, worldMinutes: 1440, playerEntity: player }).ok, false);
+  assert.equal(recordOfflineLtDefenseDuty({ eventId: 'EVT_TAVERN_CHESS_WAGER', stance: 'defenders', region: 17, worldMinutes: 1440, playerEntity: player }).ok, false);
+
+  // Credits defenders (normal) and peace
+  const r1 = recordOfflineLtDefenseDuty({ eventId: 'EVT_WAR_ORSINIUM_RAID', stance: 'defenders', region: 17, worldMinutes: 1440, playerEntity: player, id: 'lt-test-1' });
+  assert.equal(r1.ok, true);
+  assert.ok(r1.credited[0].merit > 0);
+  const mNormal = r1.credited[0].merit;
+
+  // Undead Horde grants 2x Merit (on a fresh day so firstToday matches)
+  const r2 = recordOfflineLtDefenseDuty({ eventId: 'EVT_UNDEAD_HORDE_INVASION', stance: 'peace', region: 17, worldMinutes: 2 * 1440, playerEntity: player, id: 'lt-test-horde' });
+  assert.equal(r2.ok, true);
+  assert.equal(r2.credited[0].merit, mNormal * 2);
+  const strAfter = getOfflineChaptersState().chapters[`${GUILD_FACTION_IDS.FightersGuild}|17`].strength;
+  assert.ok(strAfter > strBefore, `Expected strength boost (${strAfter} > ${strBefore})`);
+
+  // Effective week stays synced with manual forceOfflineChapterTurning
+  const w0 = offlineEffectiveWeek(0);
+  forceOfflineChapterTurning(3, 0, { playerEntity: player });
+  const ov = getOfflineMyChaptersOverview(0, player);
+  assert.equal(ov.week, w0 + 3);
+
+  // Banner heraldry appears for Master seat even when patron === false
+  setOfflineChapterPatron(GUILD_FACTION_IDS.FightersGuild, 17, false, 0);
+  setOfflineChapterSeat(GUILD_FACTION_IDS.FightersGuild, 17, 'master', 0);
+  const sheet = createOfflineChapterSheet({ getWorldMinutes: () => 0, getPlayerEntity: () => player });
+  const ch = sheet.chapterOf(GUILD_FACTION_IDS.FightersGuild, 17);
+  assert.equal(ch.patron, null);
+  assert.ok(ch.bannerHeraldry?.field, 'Expected bannerHeraldry for Master seat');
+
+  // Hall of Records includes offlineHeraldry & layoutBookLines keeps image tokens
+  const hor = offlineHallOfRecordsData(17, player);
+  assert.ok(hor.offlineHeraldry?.field);
+  const dummyImg = { bitmap: { width: 52, height: 156 }, width: 52, height: 156 };
+  const lines = layoutBookLines({ pageCount: 1, getPageTokens: () => [{ formatting: 0, image: dummyImg }] });
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].image, dummyImg);
+
+  // chapters give craft all mints items without silent null failures
+  const craftOut = executeConsoleLine('chapters give craft all');
+  assert.equal(typeof craftOut, 'string');
+  assert.doesNotMatch(craftOut, /Could not mint/);
 });

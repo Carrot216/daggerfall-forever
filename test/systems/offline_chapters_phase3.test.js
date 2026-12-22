@@ -95,7 +95,7 @@ test('Parley excludes active Raiding Party attackers (foe.raidKey != null)', () 
 
 test('offline Raiding Parties wiring, bidirectional LT isolation, and chapters duty console command', () => {
   const raidHostSrc = readFileSync('src/scenes/raidHost.js', 'utf8');
-  assert.match(raidHostSrc, /isOfflineChaptersActive\(\)/);
+  assert.match(raidHostSrc, /FORK_FLAGS\.ENABLE_DFO_RAIDING_PARTIES/);
   assert.match(raidHostSrc, /onRaidCleanse:/);
   assert.match(raidHostSrc, /isTownBusyByLiving:/);
 

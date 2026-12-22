@@ -1262,15 +1262,25 @@ export function mountNoticeBoard(host, deps) {
     // CHAP7b: its patron this Season; offline: personal Patronage & heraldry
     if (offline) {
       if (c.playerSeat === 'master') {
-        card.append(
+        const mLine = el('p', 'notice-chapter notice-seat');
+        mLine.setAttribute('style', 'display:flex;gap:8px;align-items:center;');
+        const mArms = c.heraldry ?? c.patron?.heraldry ?? null;
+        if (mArms) {
+          const crest = el('span', '');
+          crest.setAttribute('style', 'display:inline-flex;line-height:0;flex-shrink:0;');
+          crest.innerHTML = bannerSvg(mArms, { width: 22 });
+          mLine.append(crest);
+        }
+        mLine.append(
           el(
-            'p',
-            'notice-chapter notice-seat',
+            'span',
+            null,
             Number(c.strength) >= 90
               ? t('notice.chapters.seat.highMaster', 'You stand as High Master of this Ascendant chapter.')
               : t('notice.chapters.seat.master', "You hold the Master's chair in this chapter."),
           ),
         );
+        card.append(mLine);
       } else if (c.playerSeat === 'officer') {
         card.append(
           el('p', 'notice-chapter notice-seat', t('notice.chapters.seat.officer', 'You hold a council chair in this chapter.')),
@@ -1280,10 +1290,13 @@ export function mountNoticeBoard(host, deps) {
         const arms = heraldryText(c.patron.heraldry);
         const pLine = el('p', 'notice-chapter notice-patron');
         pLine.setAttribute('style', 'display:flex;gap:8px;align-items:center;');
-        const crest = el('span', '');
-        crest.innerHTML = bannerSvg(c.patron.heraldry, { width: 22 });
+        if (c.playerSeat !== 'master') {
+          const crest = el('span', '');
+          crest.setAttribute('style', 'display:inline-flex;line-height:0;flex-shrink:0;');
+          crest.innerHTML = bannerSvg(c.patron.heraldry, { width: 22 });
+          pLine.append(crest);
+        }
         pLine.append(
-          crest,
           el('span', null, t('notice.chapters.patron.active', "You are this chapter's Patron this Season ({arms}).", { arms })),
         );
         card.append(pLine);
@@ -1321,7 +1334,7 @@ export function mountNoticeBoard(host, deps) {
         const doneLabel = t('notice.chapters.duty.doneToday', 'done today');
         const labelOf = (/** @type {string} */ k) =>
           k === 'raid'
-            ? t('notice.chapters.duty.raid', 'defend a raided town')
+            ? t('notice.chapters.duty.raid', 'defend a settlement')
             : k === 'starfall'
               ? t('notice.chapters.duty.starfall', 'clear a fallen star')
               : k === 'bounty'
@@ -2414,9 +2427,10 @@ export function mountNoticeBoard(host, deps) {
       if (row.shut) badges.push('Shut');
       const hWrap = el('h4', null, null);
       hWrap.setAttribute('style', 'display:flex;gap:6px;align-items:center;');
-      if (row.patron) {
+      if (row.patron || row.playerSeat === 'master') {
         const crest = el('span', '');
-        crest.innerHTML = bannerSvg(ov.heraldry, { width: 18 });
+        crest.setAttribute('style', 'display:inline-flex;line-height:0;flex-shrink:0;');
+        crest.innerHTML = bannerSvg(ov.heraldry, { width: 20 });
         hWrap.append(crest);
       }
       hWrap.append(el('span', null, `${row.guildName} (${row.regionName})`));

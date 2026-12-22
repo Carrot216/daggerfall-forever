@@ -249,7 +249,9 @@ export function layoutBookLines(bookFile) {
   for (let page = 0; page < bookFile.pageCount; page++) {
     for (const token of bookFile.getPageTokens(page) ?? []) {
       if (token.formatting !== RSC.NewLine) lineTokens++;
-      if (token.formatting === TOKEN_TEXT) {
+      if (token.image) {
+        lines.push({ text: '', center: true, font, image: token.image });
+      } else if (token.formatting === TOKEN_TEXT) {
         lines.push({ text: token.text ?? '', center: alignCenter, font });
       } else if (token.formatting === RSC.NewLine) {
         endLine();
