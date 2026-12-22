@@ -50,9 +50,13 @@ export async function modShipsPool() {
   assert.equal(await pool.preload(), true);
   return { pool, restore: () => { setShipStanding(4, true); setShipStanding(1, true); } };
 }
+/** A pool over the vendored hulls, with the stand-in renderer and pipeline, not yet preloaded; `seams` add to them. */
+export function standInPool(seams = {}) {
+  return createComeSailAwayPool({ renderer: standInRenderer(), pipeline: standInPipeline(), fetchFn: fileFetch, log: { warn() {} }, ...seams });
+}
 /** A pool of its own - one client's, in a room of several (test/navalRoom.mjs). */
 export async function freshPool() {
-  const pool = createComeSailAwayPool({ renderer: standInRenderer(), pipeline: standInPipeline(), fetchFn: fileFetch, log: { warn() {} } });
+  const pool = standInPool();
   assert.equal(await pool.preload(), true);
   return pool;
 }

@@ -32,6 +32,17 @@ import { cyrodiilTrunkSpec, CYRODIIL_ROADS } from '../world/road/cyrodiilRoads.j
 import { resetExactPieces, addExactPieces, clearExactPieces } from '../systems/travel/landPieces.js';   // EXACT-PIECES: the land's pieces, a region at a time
 import { landLayer } from '../world/land/landLayer.js';   // FOUNDATION F4: the land's rows, in the kept set's print
 
+/** How near the player's pixel a region's grid lands while the land in view is still owed, in Bay pixels: more than the
+ *  widest streamed grid's reach, so no ground the stream builds waits on a held region. */
+export const ROADS_NEAR_REACH = 16;
+
+/** Whether a region's grid (its core and REGION_APRON about it) reaches within ROADS_NEAR_REACH of the player's pixel.
+ *  @param {{ gx: number, gy: number, core: { x1: number, y1: number } }} region @param {{ x: number, y: number }} player */
+export function isRegionNearPlayer(region, player) {
+  return player.x >= region.gx - ROADS_NEAR_REACH && player.x < region.core.x1 + REGION_APRON + ROADS_NEAR_REACH &&
+    player.y >= region.gy - ROADS_NEAR_REACH && player.y < region.core.y1 + REGION_APRON + ROADS_NEAR_REACH;
+}
+
 /** VOYAGER-CYRODIIL: THE IMPERIAL CITY'S KEY in the capitals' table - its ring and its gates the plan's own. */
 export const CYRODIIL_CAPITAL = 'imperial-city';
 /**
@@ -73,12 +84,21 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
   /** @type {Array<{ key: string, x0: number, y0: number, x1: number, y1: number }>} */ let grids = [];
   /** @type {Set<string>} */ let done = new Set();
   /** @type {Array<(grid: { x0: number, y0: number, x1: number, y1: number }, build: number) => void>} */ const told = [];
+  // While the land in view is owed (scenes/landFirst.js), a region far from the player waits to be laid: laying one
+  // merges its roads on this thread and hands them to the terrain worker, which the stream's ground is waiting on
+  /** @type {Array<{ region: any, lay: () => void }>} */ let heldRegions = [];
+  /** @type {?{ x: number, y: number }} */ let playerNow = null;
+  let isLandOwedNow = false;
   const api = {
     /**
-     * Each frame, with the player's pixel: a build when what stands moved, the build re-ordered as the player goes.
-     * @param {?{ x: number, y: number }} player
+     * Each frame, with the player's pixel: a build when what stands moved, the build re-ordered as the player goes, and
+     * the held regions laid that are near the player now, and once the land in view stands one more a frame.
+     * @param {?{ x: number, y: number }} player @param {boolean} [isLandOwed] ground near the player or in view is owed
      */
-    frame(player) {
+    frame(player, isLandOwed = false) {
+      playerNow = player;
+      isLandOwedNow = isLandOwed;
+      if (heldRegions.length) layHeldRegions();
       const pixels = standing.pixels(), bay = terrainGen.roads();
       if (pixels !== forPixels || bay !== forBay) {
         if (!pixels || (!bay && terrainGen.hasRoads)) return;   // the trace still to land; TESA5: the Bay's network on its way
@@ -92,8 +112,8 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
         if (!at || r[0] !== at[0] || r[1] !== at[1]) { at = r; roadsClient?.near(player.x, player.y); }
       }
     },
-    /** How many regions are still to land. */
-    pending: () => roadsClient?.pending() ?? 0,
+    /** How many regions are still to land, the held ones with them. */
+    pending: () => (roadsClient?.pending() ?? 0) + heldRegions.length,
     /** WW7-9: the build's number - it moves as a build starts (the layer and the places reset), 0 before the first. */
     build: () => build,
     /** WW7-9: whether the land past the Bay on x0 <= x < x1, y0 <= y < y1 is this build's whole - every region with land
@@ -103,7 +123,7 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
     landedIn(x0, y0, x1, y1) {
       if (x0 >= 0 && y0 >= 0 && x1 <= BAY_W && y1 <= BAY_H) return true;   // the Bay's own: no region lays a road on it
       if (!build) return false;
-      if (asked && (roadsClient?.pending() ?? 0) === 0) return true;
+      if (asked && (roadsClient?.pending() ?? 0) === 0 && !heldRegions.length) return true;
       for (const g of grids) {
         const ax = Math.max(x0, g.x0), ay = Math.max(y0, g.y0), bx = Math.min(x1, g.x1), by = Math.min(y1, g.y1);
         if (ax >= bx || ay >= by || done.has(g.key)) continue;
@@ -117,6 +137,25 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
   };
   keepArenaRoadsHost(api);   // W14: the season's fissures past the Bay keep off these roads once they are laid (scenes/seasonHost.js)
   return api;
+
+  /** Whether a region that lands now waits: the land in view is owed and the region is far from the player. */
+  function isRegionHeld(region) {
+    return isLandOwedNow && !!playerNow && !isRegionNearPlayer(region, playerNow);
+  }
+  /** The held regions near the player now, laid at once; once the land stands, the far ones one a frame. Laying a region
+   *  takes a few milliseconds, and dozens laid together would hold one frame for a quarter of a second. */
+  function layHeldRegions() {
+    const stillHeld = [];
+    let isFarRegionLaid = false;
+    for (const held of heldRegions) {
+      if (!playerNow || isRegionNearPlayer(held.region, playerNow)) held.lay();
+      else if (!isLandOwedNow && !isFarRegionLaid) {
+        isFarRegionLaid = true;
+        held.lay();
+      } else stillHeld.push(held);
+    }
+    heldRegions = stillHeld;
+  }
 
   function start(towns, spec, capitals, held, player) {
     roadsClient ??= createTamrielRoadsClient({ log });
@@ -147,6 +186,7 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
     landed = 0;
     total = regions.length;
     build++; asked = false; done = new Set();   // WW7-9: a new build - nothing of it landed
+    heldRegions = [];   // and nothing the last build held is laid in this one
     grids = regions.map((r) => ({ key: `${r.i},${r.j}`, x0: r.gx, y0: r.gy, x1: r.core.x1 + REGION_APRON, y1: r.core.y1 + REGION_APRON }));
     resetPastBayPlaces();   // TESA15: and the map's places
     resetExactPieces(lattice, regions);   // EXACT-PIECES: the land's pieces, none landed
@@ -157,16 +197,22 @@ export function createTamrielRoadsHost({ terrainGen, woodsBytes, heightAt, joinL
     Promise.resolve(roadsClient.start({
       inputs, print: inputsPrint(inputs), regions,
       onRegion: (region, layer, stats, places, land) => {
-        addPastBayPlaces(places ?? []);   // TESA15: before the roads, so the map's repaint for them has both
-        addExactPieces(region, land ?? null);   // EXACT-PIECES: its land's pieces, joined to its landed neighbours'
-        terrainGen.addArenaRoads(layer, onLanded);
-        landed++;
-        log.log(`[roads] region (${region.i}, ${region.j}): ${layer.roads.size} road and ${layer.tracks.size} track pixels, ${places?.length ?? 0} places ${stats.cached ? 'from the cache' : `in ${stats.ms} ms`}; ${landed} of ${total}${landed === total ? `, all in ${((Date.now() - t0) / 1000).toFixed(1)} s` : ''}`);
-        const g = grids.find((q) => q.key === `${region.i},${region.j}`);   // WW7-9: its word, the layer and its places in
-        if (!g || build !== mine) return;
-        done.add(g.key);
-        for (const fn of told) fn(g, build);
+        if (isRegionHeld(region)) heldRegions.push({ region, lay: () => layRegion(region, layer, stats, places, land) });
+        else layRegion(region, layer, stats, places, land);
       },
     })).then(() => { if (build === mine) asked = true; }, () => {});
+
+    /** A region's places, land and roads laid, and its grid told. */
+    function layRegion(region, layer, stats, places, land) {
+      addPastBayPlaces(places ?? []);   // TESA15: before the roads, so the map's repaint for them has both
+      addExactPieces(region, land ?? null);   // EXACT-PIECES: its land's pieces, joined to its landed neighbours'
+      terrainGen.addArenaRoads(layer, onLanded);
+      landed++;
+      log.log(`[roads] region (${region.i}, ${region.j}): ${layer.roads.size} road and ${layer.tracks.size} track pixels, ${places?.length ?? 0} places ${stats.cached ? 'from the cache' : `in ${stats.ms} ms`}; ${landed} of ${total}${landed === total ? `, all in ${((Date.now() - t0) / 1000).toFixed(1)} s` : ''}`);
+      const g = grids.find((q) => q.key === `${region.i},${region.j}`);   // WW7-9: its word, the layer and its places in
+      if (!g || build !== mine) return;
+      done.add(g.key);
+      for (const fn of told) fn(g, build);
+    }
   }
 }
