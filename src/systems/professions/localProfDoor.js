@@ -87,6 +87,7 @@ import {
   offlineWritFilledCount,
   playerGuildFactions,
 } from '../offlineChapters.js';
+import { tamrielBiomeAt } from '../../world/tamriel/tamrielBiomes.js';
 
 /** Generate 16-hex-digit provenance ID. */
 function mintProvenance() {
@@ -330,7 +331,8 @@ export function createLocalProfDoor(playerEntity, deps) {
       for (const [x, y] of pixelsList ?? []) {
         const climate = maps ? maps.getClimateIndex(x, y) : 0;
         const region = maps ? maps.getRegionIndexAt(x, y) : 0;
-        results.push({ x, y, state: 'confirmed', climate, region });
+        const jungle = tamrielBiomeAt(x, y)?.jungle === true;
+        results.push({ x, y, state: 'confirmed', climate, region, ...(jungle ? { jungle: true } : {}) });
       }
       const dungeonResults = [];
       for (const id of dungeonsList ?? []) {

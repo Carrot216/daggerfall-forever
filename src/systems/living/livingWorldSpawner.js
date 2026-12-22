@@ -135,6 +135,7 @@ import {
   resolveNemesisConfrontation,
   getNemesisMemory,
   recordAdventurerGrudge,
+  recordNemesisResolved,
   clearNemesisGrudge,
   NEMESIS_ARCHETYPES,
   NEMESIS_RESOLUTION,
@@ -3929,7 +3930,7 @@ export function createLivingSceneHost(deps) {
       const nemPendingLine = LIVING_WORDS.eventRewardPending(LIVING_WORDS.notifyGoldGained(nemBounty));
       deps.openChoice({
         lines: [
-          `${nemesis.name} (${nemesis.factionName ? `${nemesis.factionName} — ` : ''}${nemesis.archetype || LIVING_WORDS.nemesisBountyHunter()}): "${LIVING_WORDS.nemesisMotive(nemesis.archetype)}"`,
+          `${nemesis.name} (${nemesis.factionName ? `${nemesis.factionName} — ` : ''}${LIVING_WORDS.nemesisArchetypeLabel(nemesis.archetype)}): "${LIVING_WORDS.nemesisMotive(nemesis.archetype)}"`,
           LIVING_WORDS.nemesisDemands(),
         ],
         options: [
@@ -3937,7 +3938,7 @@ export function createLivingSceneHost(deps) {
             code: 'Digit1',
             label: `1. ${LIVING_WORDS.nemesisOptionTaunt()}`,
             action: () => {
-              const res = resolveNemesisConfrontation(player, nemesis, 'taunt', rng);
+              const res = resolveNemesisConfrontation(player, nemesis, 'taunt', rng, { regionIndex: regIdx });
               deps.say(res.message, 5);
               deps.say(nemPendingLine, 5);
               if (res.resolution === NEMESIS_RESOLUTION.SOLO_DUEL_ACCEPTED) {
@@ -3958,13 +3959,14 @@ export function createLivingSceneHost(deps) {
             code: 'Digit2',
             label: `2. ${LIVING_WORDS.nemesisOptionEtiquette()}`,
             action: () => {
-              const res = resolveNemesisConfrontation(player, nemesis, 'etiquette', rng);
+              const res = resolveNemesisConfrontation(player, nemesis, 'etiquette', rng, { regionIndex: regIdx });
               if (
                 res.resolution === NEMESIS_RESOLUTION.PACIFIED ||
                 res.resolution === NEMESIS_RESOLUTION.LUCK_SAVED
               ) {
                 setSiteHostile(s, false);
                 s.nemesisDefeated = true;
+                recordNemesisResolved(nemesis, { outcome: 'pacified', nowMinutes: nowMin });
                 if (res.resolution === NEMESIS_RESOLUTION.PACIFIED && player) {
                   recordNemesisDefeated(player);
                   queueEventNotice(
@@ -3988,19 +3990,21 @@ export function createLivingSceneHost(deps) {
             code: 'Digit3',
             label: `3. ${LIVING_WORDS.nemesisOptionStreetwise()}`,
             action: () => {
-              const res = resolveNemesisConfrontation(player, nemesis, 'streetwise', rng);
+              const res = resolveNemesisConfrontation(player, nemesis, 'streetwise', rng, { regionIndex: regIdx });
               if (res.resolution === NEMESIS_RESOLUTION.BRIBED && player) {
                 deps.say(res.message, 5);
                 const bribeCost = Number(res.bribeGold || Math.max(50, (nemesis.level || 1) * 40));
                 player.goldPieces = Math.max(0, Number(player.goldPieces ?? 0) - bribeCost);
                 setSiteHostile(s, false);
                 s.nemesisDefeated = true;
+                recordNemesisResolved(nemesis, { outcome: 'pacified', nowMinutes: nowMin });
               } else if (
                 res.resolution === NEMESIS_RESOLUTION.INTIMIDATED ||
                 res.resolution === NEMESIS_RESOLUTION.LUCK_SAVED
               ) {
                 setSiteHostile(s, false);
                 s.nemesisDefeated = true;
+                recordNemesisResolved(nemesis, { outcome: 'pacified', nowMinutes: nowMin });
                 if (res.resolution === NEMESIS_RESOLUTION.INTIMIDATED && player) {
                   recordNemesisDefeated(player);
                   queueEventNotice(
@@ -4038,6 +4042,7 @@ export function createLivingSceneHost(deps) {
               const haveGold = Number(player?.goldPieces ?? 0);
               if (haveGold >= bounty && player) {
                 player.goldPieces = Math.max(0, haveGold - bounty);
+                recordNemesisResolved(nemesis, { outcome: 'yielded', nowMinutes: nowMin });
                 clearNemesisGrudge();
                 deps.playSound?.(LIVING_SOUNDS.GOLD_COINS);
                 deps.say(LIVING_WORDS.nemesisYieldPaid(nemesis.name), 6);
@@ -5043,10 +5048,6 @@ export function createLivingSceneHost(deps) {
           deps.say(t('apotheosis.skirmish.savedWatch', 'Observing the clash between {a} and {b} from the sidelines.', { a: sideAName, b: sideBName }), 4);
           return;
         }
-        if (warDesc?.playerStance === 'peace') {
-          runPacify();
-          return;
-        }
 
         const curPac = Number(warDesc?.pacifiedCount ?? 0);
         const pacifyLabel = showDivineRewards
@@ -5750,6 +5751,7 @@ export function createLivingSceneHost(deps) {
           isCrisis: regState?.crisis !== CRISIS_TYPE.PEACE,
           hasGrudge: Boolean(nemMem?.hasGrudge),
           playerGold: Number(player?.goldPieces ?? 0),
+          nowMinutes: nowMin,
         }) &&
         rng() < 0.20
       ) {
@@ -5911,6 +5913,7 @@ export function createLivingSceneHost(deps) {
         isCrisis: regState?.crisis !== CRISIS_TYPE.PEACE,
         hasGrudge: Boolean(wildNemMem?.hasGrudge),
         playerGold: Number(player?.goldPieces ?? 0),
+        nowMinutes: nowMin,
       }) &&
       rng() < 0.20
     ) {
@@ -6664,6 +6667,7 @@ export function createLivingSceneHost(deps) {
               player.goldPieces = Number(player.goldPieces ?? 0) + bounty;
               recordNemesisDefeated(player);
             }
+            recordNemesisResolved(nemesis, { outcome: 'killed', nowMinutes: nowMin });
             clearNemesisGrudge();
             deps.playSound?.(LIVING_SOUNDS.GOLD_COINS);
             queueEventNotice(
@@ -7619,7 +7623,7 @@ export function buildAdventurerMeetingChoiceSpec({
     });
   }
 
-  if (!dlg.used.etiquette) {
+  if (!wagerDone && !dlg.used.etiquette) {
     rawOptions.push({
       labelText: LIVING_WORDS.adventurerOptionEtiquette(),
       action: () => {
@@ -7645,7 +7649,7 @@ export function buildAdventurerMeetingChoiceSpec({
     });
   }
 
-  if (!dlg.used.intimidate) {
+  if (!wagerDone && !dlg.used.intimidate) {
     rawOptions.push({
       labelText: LIVING_WORDS.adventurerOptionIntimidate(),
       action: () => {
@@ -7698,7 +7702,7 @@ export function buildAdventurerMeetingChoiceSpec({
   }
 
   rawOptions.push({
-    labelText: LIVING_WORDS.adventurerOptionDecline(),
+    labelText: wagerDone ? LIVING_WORDS.adventurerOptionLeaveAfterDuel() : LIVING_WORDS.adventurerOptionDecline(),
     action: () => {
       say(LIVING_WORDS.adventurerOutcome(DUEL_OUTCOME.DECLINED, adv.name, 0), 4);
     },
@@ -7765,6 +7769,7 @@ export function buildWanderingAdventurerChoiceSpec({
   if (dlg.extorted) return null;
 
   const rawOptions = [];
+  const wagerDone = Boolean(dlg.used.wager || foeRecord?._surrenderedSpar);
 
   if (!dlg.used.intel) {
     rawOptions.push({
@@ -7870,7 +7875,7 @@ export function buildWanderingAdventurerChoiceSpec({
     },
   });
 
-  if (!dlg.used.wager && !foeRecord?._surrenderedSpar) {
+  if (!wagerDone) {
     rawOptions.push({
       labelText: LIVING_WORDS.roadAdvOptionSpar(wager),
       action: () => {
@@ -7920,7 +7925,7 @@ export function buildWanderingAdventurerChoiceSpec({
     });
   }
 
-  if (!dlg.used.extort) {
+  if (!wagerDone && !dlg.used.extort) {
     rawOptions.push({
       labelText: LIVING_WORDS.roadAdvOptionExtort(),
       action: () => {
@@ -7954,7 +7959,7 @@ export function buildWanderingAdventurerChoiceSpec({
   if (rawOptions.length === 0) return null;
 
   rawOptions.push({
-    labelText: LIVING_WORDS.adventurerOptionDecline(),
+    labelText: wagerDone ? LIVING_WORDS.adventurerOptionLeaveAfterDuel() : LIVING_WORDS.adventurerOptionDecline(),
     action: () => {
       say(LIVING_WORDS.roadAdvParted(), 4);
     },
@@ -8158,7 +8163,7 @@ export function buildDungeonAdventurerChoiceSpec({
     });
   }
 
-  if (!dlg.used.etiquette) {
+  if (!wagerDone && !dlg.used.etiquette) {
     rawOptions.push({
       labelText: LIVING_WORDS.adventurerOptionEtiquette(),
       action: () => {
@@ -8186,7 +8191,7 @@ export function buildDungeonAdventurerChoiceSpec({
     });
   }
 
-  if (!dlg.used.intimidate) {
+  if (!wagerDone && !dlg.used.intimidate) {
     rawOptions.push({
       labelText: LIVING_WORDS.adventurerOptionIntimidate(),
       action: () => {
@@ -8248,7 +8253,7 @@ export function buildDungeonAdventurerChoiceSpec({
   }
 
   rawOptions.push({
-    labelText: LIVING_WORDS.adventurerOptionDecline(),
+    labelText: wagerDone ? LIVING_WORDS.adventurerOptionLeaveAfterDuel() : LIVING_WORDS.adventurerOptionDecline(),
     action: () => {
       say(LIVING_WORDS.adventurerOutcome(DUEL_OUTCOME.DECLINED, adv.name, 0));
     },

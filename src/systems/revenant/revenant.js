@@ -54,6 +54,7 @@
 // ═══════════════════════════════════════════════════════════════════
 
 import { lootRarityOn } from '../loot/lootRarity.js';
+import { getPref } from '../uiPrefs.js';
 import { renownOpens } from '../sigil/sigil.js';   // RENOWN-GATE: the page's Renown, the door every Renown-woken power reads
 import { wildHere } from '../wild/wildZone.js';   // PVPDUNGEONS: no revenant is made in, nor returns to, the open zone
 import { registerPlayerBlowLanded } from '../sigil/sigilSetPowers.js';
@@ -245,14 +246,20 @@ export const REVENANT_EPITHETS = Object.freeze({
 // feudFields; the signature's name, the band's name and the epithets are derived from them, never stored
 
 /** RVN1: `lastDay` - the character's last day festering was counted to (RVN9's), kept with the list.
- *  @type {{ list: RevenantRecord[], mirrorId: string|null, lastDay: number|null }} */
-const _state = { list: [], mirrorId: null, lastDay: null };
+ *  @type {{ list: RevenantRecord[], mirrorId: string|null, lastDay: number|null, lastCharId: string|null }} */
+const _state = { list: [], mirrorId: null, lastDay: null, lastCharId: null };
 /** RVN1: a day read back (a save, the mirror) - a whole day, else none. */
 const sanitizeDay = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
 /** RVN1: two days as one - the later (a reload never counts a day twice). */
 const laterDay = (a, b) => (a == null ? b : b == null ? a : Math.max(a, b));
 
-export const revenantOn = () => lootRarityOn();
+export const REVENANT_MODES = Object.freeze({ PER_SAVE: 'per-save', CROSS_SAVE: 'cross-save', OFF: 'off' });
+export const revenantMode = () => {
+  const v = getPref('revenantMode');
+  return v === 'cross-save' || v === 'off' || v === 'per-save' ? v : 'per-save';
+};
+export const revenantMirrorOn = () => revenantMode() === 'cross-save';
+export const revenantOn = () => revenantMode() !== 'off' && lootRarityOn();
 /** RENOWN-GATE: are this page's revenants HELD - online under REVENANT_MIN_RENOWN, or before the page knows its Renown
  *  (sigil.js renownOpens; offline never)? Held, every door that makes, stands, spreads or marks one answers as the
  *  switch's off does - none is made or flees, none returns or keeps its lair, no rumor or hunt points at one, none
@@ -417,6 +424,8 @@ const storeKey = (id) => `${REVENANT_STORE_PREFIX}${id}`;
 /** The character's mirror merged in, once per character (a load, a new character, the first ask). */
 function ensureMirror(player) {
   const id = player ? characterIdOf(player) : null;
+  if (id) _state.lastCharId = id;
+  if (!revenantMirrorOn()) return;
   if (!id || _state.mirrorId === id) return;
   let kept = [], keptDay = null;
   try { const raw = appStorage()?.getItem(storeKey(id)); if (raw) { const m = JSON.parse(raw); kept = m?.list ?? []; keptDay = sanitizeDay(m?.lastDay); } } catch { /* a bad mirror is no mirror */ }
@@ -464,7 +473,7 @@ function ensureMirror(player) {
   _state.mirrorId = id;
 }
 function persist() {
-  if (!_state.mirrorId) return;
+  if (!revenantMirrorOn() || !_state.mirrorId) return;
   try { appStorage()?.setItem(storeKey(_state.mirrorId), JSON.stringify({ v: 1, list: _state.list, lastDay: _state.lastDay })); } catch { /* storage full or gone: the save still keeps it */ }
 }
 const touch = (r) => { r.rev = (r.rev | 0) + 1; };
@@ -1901,10 +1910,16 @@ registerModSaveData(REVENANT_SAVE, {
 export const KILL_NEAR_MINUTES = 2;
 export function killerOf(characterId, ownAt) {
   if (!characterId || !Number.isFinite(ownAt)) return null;
-  let list = [];
-  try { const raw = appStorage()?.getItem(storeKey(String(characterId))); if (raw) list = JSON.parse(raw)?.list ?? []; } catch { return null; }
+  const cid = String(characterId);
+  const inMem = cid === _state.lastCharId ? _state.list : [];
+  let kept = [];
+  if (revenantMirrorOn()) {
+    try { const raw = appStorage()?.getItem(storeKey(cid)); if (raw) kept = JSON.parse(raw)?.list ?? []; } catch { return null; }
+  }
+  const list = mergeRevenants(inMem, kept);
+  if (!list.length) return null;
   let best = null, bestAt = -Infinity;
-  for (const raw of mergeRevenants(list, [])) {
+  for (const raw of list) {
     if (raw.gone || raw.defeated || raw.sworn) continue;
     for (const d of raw.history) if (d.deed === 'slew' && Math.abs(d.at - ownAt) <= KILL_NEAR_MINUTES && d.at > bestAt) { best = raw; bestAt = d.at; }
   }
@@ -1922,6 +1937,12 @@ export function inheritRevenant(player, rec, { now = nowMinutes(), rolls = Math.
   if (!r || r.gone || r.defeated || r.sworn || !id) return false;
   Object.assign(r, { out: false, outAt: 0, took: [], companion: null, notice: null, dueAt: dueFrom(now, rolls, r),
     trail: 0, omen: 0, woundDay: r.wounds.length ? Math.floor(now / MINUTES_PER_DAY) : -1 });
+  if (!revenantMirrorOn()) {
+    if (_state.list.some((x) => x?.id === r.id)) return false;
+    _state.list.push(r);
+    _state.lastCharId = id;
+    return true;
+  }
   let kept = [], keptDay = null;
   try { const raw = appStorage()?.getItem(storeKey(id)); if (raw) { const m = JSON.parse(raw); kept = m?.list ?? []; keptDay = sanitizeDay(m?.lastDay); } } catch { /* a bad mirror is no mirror */ }
   if (kept.some((x) => x?.id === r.id) || (_state.mirrorId === id && _state.list.some((x) => x.id === r.id))) return false;
@@ -1931,4 +1952,4 @@ export function inheritRevenant(player, rec, { now = nowMinutes(), rolls = Math.
 }
 
 /** Tests only: forget everything. */
-export function _resetRevenantForTests() { _state.list = []; _state.mirrorId = null; _state.lastDay = null; forgetBodies(); _lairsAsked = new WeakMap(); }
+export function _resetRevenantForTests() { _state.list = []; _state.mirrorId = null; _state.lastDay = null; _state.lastCharId = null; forgetBodies(); _lairsAsked = new WeakMap(); }

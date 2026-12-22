@@ -105,7 +105,7 @@ export const UNDERGROUND_TEXTURE_SETS = Object.freeze({
 
 const KIT_SET_ARCHIVES_SET = new Set(KIT_SET_ARCHIVES);
 const INTERIOR_REMAP_SKIP_SETS = new Set([74, 75, 76, 77, 79, 80, 82, 83]);
-export const BANNED_EXTERIOR_MODELS = Object.freeze(new Set([42560]));
+export const BANNED_EXTERIOR_MODELS = Object.freeze(new Set([42560, 74083]));
 export const OVERSIZED_INTERIOR_ROCKS = Object.freeze(new Set([41713, 41714, 41715, 41716, 41717, 41719]));
 
 /**
@@ -206,7 +206,7 @@ export function validateMiniDungeonBlueprint(bp) {
         if (!Number.isFinite(Number(m?.modelId)) || !Number.isFinite(Number(m?.dx)) || !Number.isFinite(Number(m?.dz))) {
           errors.push(`exterior.models[${i}] requires finite modelId, dx, dz.`);
         } else if (BANNED_EXTERIOR_MODELS.has(Number(m.modelId))) {
-          errors.push(`exterior.models[${i}] uses banned wall-tapestry model ${m.modelId}.`);
+          errors.push(`exterior.models[${i}] uses banned interior/wall-tapestry model ${m.modelId}.`);
         }
       }
     }
@@ -958,13 +958,13 @@ export const MINI_DUNGEON_SAMPLE_BLUEPRINTS = Object.freeze([
     weight: 12,
     climates: ['Desert'],
     placement: { mode: 'flat', radius: 10, maxSlope: 1.6 },
-    overworldIcon: { modelId: 74083, heightM: 15 },
+    overworldIcon: { modelId: 43508, heightM: 15 },
     exterior: {
       models: [
-        { modelId: 74083, dx: -2.8, dy: 0, dz: -2.6, yawDeg: 15, sinkM: 0.15 },
+        { modelId: 43508, dx: -3.6, dy: 0, dz: -3.6, yawDeg: 15, sinkM: 0.2 },
         { modelId: 43206, dx: 4.6, dy: 0, dz: -4.0, yawDeg: -25, sinkM: 0.15 },
         { modelId: 41241, dx: 5.2, dy: 0, dz: 1.8, yawDeg: -75, sinkM: 0.05 },
-        { modelId: 41610, dx: -4.8, dy: 0, dz: 2.8, yawDeg: 35, sinkM: 0.1 },
+        { modelId: 41606, dx: -4.8, dy: 0, dz: 3.0, yawDeg: 35, sinkM: 0.12 },
         { modelId: 74086, dx: 0.5, dy: 0, dz: 4.8, yawDeg: 0, sinkM: 0.1 },
         { modelId: 41832, dx: 3.5, dy: 0, dz: -1.4, yawDeg: 35, sinkM: 0.02 },
       ],

@@ -4771,7 +4771,13 @@ async function handleSpawnRevenantCommand(args = []) {
   }
   const typeName = basics.enemyDisplayName(minted.revenant.mobileType) || 'Revenant';
   const notes = [];
-  if (!rev.revenantOn()) notes.push('(WARNING: Loot Rarity is OFF - revenant will die instead of kneeling!)');
+  if (!rev.revenantOn()) {
+    notes.push(
+      rev.revenantMode?.() === 'off'
+        ? '(WARNING: Revenants are OFF in settings - revenant will die instead of kneeling!)'
+        : '(WARNING: Loot Rarity is OFF - revenant will die instead of kneeling!)',
+    );
+  }
   if (rank >= 3) notes.push('(Note: Rank 3+ may trigger Last Stand or Tear Away before kneeling; use rank 1 for immediate kneel.)');
   notes.push('(Persisted in active save revenant roster.)');
   return `Spawned hostile revenant "${minted.revenant.name}" (Rank ${minted.revenant.rank} ${typeName}, HP: ${foe.entity?.health ?? '?'}/${foe.entity?.maxHealth ?? '?'}). ${notes.join(' ')}`;

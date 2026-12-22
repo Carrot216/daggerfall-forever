@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Dove trovare i materiali mancanti:"
 "notice.chapters.masterFocus","Priorità settimanale del maestro:"
 "prof.craftWrit.heldOffline","{pack, number} nel tuo zaino"
 notice.chapters.duty.raid,difendere un insediamento
+features.revenantMode.crossSave,Tra salvataggi
+features.revenantMode.note,"Scegli se élite e campioni che ti uccidono o fuggono restano legati al singolo salvataggio, si riflettono tra i salvataggi del personaggio o sono disattivati."
+features.revenantMode.off,Disatt.
+features.revenantMode.perSave,Per salvataggio
+features.revenantMode.title,Revenant
+living.adventurer.optLeaveAfterDuel,Separarsi in pace (Esci)
+living.nemesis.archetype.arcane,Rivale arcano
+living.nemesis.archetype.assassin,Assassino delle ombre
+living.nemesis.archetype.bounty,Cacciatore di taglie
+living.nemesis.archetype.glory,Sfidante della gloria
+living.nemesis.archetype.grudge,Vendicatore astioso
+living.nemesis.archetype.marauder,Predone caotico
+rvn.page.off,I revenant sono disattivati nelle impostazioni.

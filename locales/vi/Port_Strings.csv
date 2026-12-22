@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Nơi tìm nguyên liệu còn thiếu:"
 "notice.chapters.masterFocus","Trọng tâm tuần của chưởng môn:"
 "prof.craftWrit.heldOffline","{pack, number} trong túi"
 notice.chapters.duty.raid,bảo vệ một khu định cư
+features.revenantMode.crossSave,Xuyên suốt bản lưu
+features.revenantMode.note,"Chọn xem tinh nhuệ và quán quân giết hoặc trốn thoát bạn sẽ được lưu theo từng bản lưu, đồng bộ giữa các bản lưu của nhân vật hay tắt."
+features.revenantMode.off,Tắt
+features.revenantMode.perSave,Theo bản lưu
+features.revenantMode.title,Oan hồn báo thù
+living.adventurer.optLeaveAfterDuel,Chia tay trong hòa bình (Rời đi)
+living.nemesis.archetype.arcane,Đối thủ Bí thuật
+living.nemesis.archetype.assassin,Sát thủ Bóng tối
+living.nemesis.archetype.bounty,Thợ săn tiền thưởng
+living.nemesis.archetype.glory,Kẻ thách thức Vinh quang
+living.nemesis.archetype.grudge,Kẻ báo thù
+living.nemesis.archetype.marauder,Kẻ cướp hỗn loạn
+rvn.page.off,Oan hồn báo thù đã bị tắt trong cài đặt.

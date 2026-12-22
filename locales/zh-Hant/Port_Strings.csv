@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"缺少材料獲取途徑："
 "notice.chapters.masterFocus","大師本週焦點："
 "prof.craftWrit.heldOffline","背包中：{pack, number}"
 notice.chapters.duty.raid,保衛定居點
+features.revenantMode.crossSave,跨存檔共享
+features.revenantMode.note,選擇擊殺你或逃跑的菁英與冠軍是按單個存檔保存、在該角色的所有存檔間同步，還是關閉。
+features.revenantMode.off,關
+features.revenantMode.perSave,按存檔
+features.revenantMode.title,復仇怨靈
+living.adventurer.optLeaveAfterDuel,和平告別（離開）
+living.nemesis.archetype.arcane,奧術宿敵
+living.nemesis.archetype.assassin,暗影刺客
+living.nemesis.archetype.bounty,賞金獵人
+living.nemesis.archetype.glory,榮耀挑戰者
+living.nemesis.archetype.grudge,怨恨復仇者
+living.nemesis.archetype.marauder,混沌劫掠者
+rvn.page.off,復仇怨靈已在設定中關閉。

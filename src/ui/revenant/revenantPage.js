@@ -12,6 +12,7 @@
 import {
   revenantsFor,
   revenantOn,
+  revenantMode,
   revenantHeld,
   revenantPortrait,
   revenantRankNumeral,
@@ -608,7 +609,9 @@ export function drawRevenantsPage(
         'px-note',
         revenantOn()
           ? `${lead} ${how}` // AUDIT (2026-10-02): the sworn and the fallen below are revenants too; RENOWN-GATE: and when they begin
-          : 'Revenants need Loot rarity, which is off.',
+          : revenantMode() === 'off'
+            ? t('rvn.page.off', 'Revenants are turned off in settings.')
+            : 'Revenants need Loot rarity, which is off.',
       ),
     );
   } else {

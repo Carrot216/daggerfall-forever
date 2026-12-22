@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Hol találhatók a hiányzó anyagok:"
 "notice.chapters.masterFocus","Mester heti fókusza:"
 "prof.craftWrit.heldOffline","{pack, number} a táskádban"
 notice.chapters.duty.raid,megvédeni egy települést
+features.revenantMode.crossSave,Mentések között
+features.revenantMode.note,"Válaszd ki, hogy az elitet és bajnokot, aki megöl vagy elmenekül, mentésenként őrizze meg, tükrözze a karakter mentései között, vagy kapcsolja ki."
+features.revenantMode.off,Ki
+features.revenantMode.perSave,Mentésenként
+features.revenantMode.title,Kísértetek
+living.adventurer.optLeaveAfterDuel,Békében elválni (Kilépés)
+living.nemesis.archetype.arcane,Arkán rivális
+living.nemesis.archetype.assassin,Árnyorgyilkos
+living.nemesis.archetype.bounty,Fejvadász
+living.nemesis.archetype.glory,Dicsőség kihívója
+living.nemesis.archetype.grudge,Bosszúálló
+living.nemesis.archetype.marauder,Kaotikus martalóc
+rvn.page.off,A kísértetek ki vannak kapcsolva a beállításokban.

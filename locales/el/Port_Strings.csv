@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Πού θα βρείτε τα υλικά που λεί�
 "notice.chapters.masterFocus","Εβδομαδιαία εστίαση δασκάλου:"
 "prof.craftWrit.heldOffline","{pack, number} στην τσάντα"
 notice.chapters.duty.raid,υπερασπιστείτε έναν οικισμό
+features.revenantMode.crossSave,Σε όλες τις αποθηκεύσεις
+features.revenantMode.note,"Επιλέξτε αν οι επίλεκτοι και πρωταθλητές που σας σκοτώνουν ή ξεφεύγουν διατηρούνται ανά αποθήκευση, σε όλες τις αποθηκεύσεις του χαρακτήρα ή απενεργοποιούνται."
+features.revenantMode.off,Απεν.
+features.revenantMode.perSave,Ανά αποθήκευση
+features.revenantMode.title,Εκδικητές
+living.adventurer.optLeaveAfterDuel,Χωρίστε ειρηνικά (Έξοδος)
+living.nemesis.archetype.arcane,Μυστικιστής αντίπαλος
+living.nemesis.archetype.assassin,Σκιώδης εκτελεστής
+living.nemesis.archetype.bounty,Κυνηγός επικηρυγμένων
+living.nemesis.archetype.glory,Διεκδικητής δόξας
+living.nemesis.archetype.grudge,Εκδικητής μνησικακίας
+living.nemesis.archetype.marauder,Χαοτικός επιδρομέας
+rvn.page.off,Οι εκδικητές είναι απενεργοποιημένοι στις ρυθμίσεις.

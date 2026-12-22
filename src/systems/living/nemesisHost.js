@@ -45,14 +45,65 @@ export const NEMESIS_RESOLUTION = Object.freeze({
   LUCK_SAVED: 'LUCK_SAVED',             // Narrow failure averted by blind Luck
 });
 
-const ARCHETYPE_NAMES = Object.freeze({
-  [NEMESIS_ARCHETYPES.BOUNTY_HUNTER]: ['Valen the Relentless', 'Gideon Ironbound', 'Draven the Tracker'],
-  [NEMESIS_ARCHETYPES.SHADOW_ASSASSIN]: ['Whisper in the Dark', 'Nocturna the Silent', 'Malakor Nightfang'],
-  [NEMESIS_ARCHETYPES.GLORY_CHALLENGER]: ['Sir Gareth the Valiant', 'Brond the Unbeaten', 'Morwenna the Challenger'],
-  [NEMESIS_ARCHETYPES.GRUDGE_AVENGER]: ['Eldon the Bitter', 'Korgan Sore-Loser', 'Lyra Blood-Debt'],
-  [NEMESIS_ARCHETYPES.ARCANE_RIVAL]: ['Arch-Pyromancer Vaelen', 'Kaelith the Envious', 'Solon Spell-Thief'],
-  [NEMESIS_ARCHETYPES.CHAOTIC_MARAUDER]: ['Ghorbash Flesh-Ripper', 'Vorg the Reaver', 'Scarlett the Ruthless'],
-});
+export const NEMESIS_COOLDOWN_MINUTES = 1440; // 24 in-game hours
+const NEMESIS_RETIRED_MAX = 50;
+
+export const NEMESIS_FIRST_NAMES = Object.freeze([
+  'Ghorbash', 'Valen', 'Gideon', 'Draven', 'Malakor', 'Gareth', 'Brond', 'Morwenna', 'Eldon', 'Korgan',
+  'Lyra', 'Vaelen', 'Kaelith', 'Solon', 'Vorg', 'Scarlett', 'Thorne', 'Aric', 'Kael', 'Roderick',
+  'Aldric', 'Bram', 'Caelum', 'Darian', 'Eamon', 'Fendrel', 'Garrick', 'Halvar', 'Ivor', 'Jorik',
+  'Keldor', 'Loric', 'Marek', 'Nereus', 'Orik', 'Perrin', 'Quentin', 'Ragnok', 'Soren', 'Tarek',
+  'Uldor', 'Vance', 'Wulfric', 'Xander', 'Yorik', 'Zarik', 'Astrid', 'Brenna', 'Celia', 'Daria',
+  'Elara', 'Freya', 'Greta', 'Helga', 'Ingrid', 'Jora', 'Klara', 'Lina', 'Maren', 'Nadia',
+  'Orla', 'Petra', 'Rhea', 'Sigrid', 'Talia', 'Una', 'Vesper', 'Willa', 'Yrsa', 'Zora',
+  'Balgruuf', 'Durneh', 'Gorm', 'Haknir', 'Krak', 'Luruk', 'Maug', 'Norg', 'Ogol', 'Rulf',
+  'Shagrol', 'Throgg', 'Uzguk', 'Yamarz', 'Caelor', 'Drevos', 'Faelar', 'Ilian', 'Lathar', 'Maelis',
+  'Nymor', 'Orin', 'Rael', 'Sylvar', 'Theren', 'Varis', 'Alina', 'Bess', 'Cora', 'Dina',
+  'Edda', 'Fiora', 'Gwen', 'Hilda', 'Iona', 'Juno', 'Kira', 'Mina', 'Nova', 'Sera',
+]);
+
+export const NEMESIS_EPITHETS = Object.freeze([
+  'Flesh-Ripper', 'the Reaver', 'the Ruthless', 'the Relentless', 'Ironbound', 'the Tracker',
+  'Nightfang', 'the Silent', 'the Valiant', 'the Unbeaten', 'the Bitter', 'Blood-Debt',
+  'Spell-Thief', 'the Envious', 'Red-Hand', 'Bonebreaker', 'Ash-Blade', 'Frost-Fang',
+  'Black-Heart', 'Oathbreaker', 'Stormcaller', 'the Butcher', 'the Grim', 'the Merciless',
+  'the Executioner', 'Skull-Cleaver', 'Iron-Jaw', 'Grim-Eye', 'the Vicious', 'the Dread',
+  'Blood-Tide', 'Soul-Render', 'the Unyielding', 'the Cold', 'Steel-Bane', 'Stone-Fist',
+  'the Hound', 'the Jackal', 'the Vulture', 'the Wolf', 'the Serpent', 'the Crow',
+  'Dusk-Walker', 'Shadow-Step', 'Grave-Digger', 'Tomb-Robber', 'Coin-Seeker', 'Gold-Hungry',
+  'the Sellsword', 'the Outcast', 'the Exiled', 'the Scarred', 'the Cunning', 'the Cruel',
+  'the Bold', 'the Proud', 'the Vain', 'the Wrathful', 'the Vengeful', 'the Twisted',
+  'Flame-Tongue', 'Frost-Burn', 'Storm-Born', 'Thunder-Strike', 'Void-Touched', 'Star-Cursed',
+  'Hex-Weaver', 'Rune-Breaker', 'Blade-Dancer', 'Shield-Splitter', 'Spear-Point', 'Bow-Master',
+  'Death-Dealer', 'Widowmaker', 'Kin-Slayer', 'King-Slayer', 'Mage-Bane', 'Knight-Breaker',
+  'Orc-Bane', 'Giant-Feller', 'Troll-Slayer', 'Dragon-Blood', 'the Pale', 'the Ashen',
+  'the Crimson', 'the Obsidian', 'the Silver', 'the Gilded', 'the Rusted', 'the Broken',
+  'Half-Dead', 'Twice-Burned', 'Never-Yields', 'Long-Blade', 'Quick-Draw', 'Sure-Shot',
+  'Heavy-Hand', 'Dark-Hood', 'Iron-Helm', 'Blood-Cloak', 'Thorn-Crown', 'Shatter-Shield',
+]);
+
+/**
+ * Generates a composite English rival name from 110 first names x 102 epithets (11,220 combinations),
+ * avoiding any names present in `excludeSet`.
+ *
+ * @param {string} [_archetype]
+ * @param {() => number} [rng=Math.random]
+ * @param {Set<string>|string[]|null} [excludeSet=null]
+ * @returns {string}
+ */
+export function generateNemesisName(_archetype = NEMESIS_ARCHETYPES.BOUNTY_HUNTER, rng = Math.random, excludeSet = null) {
+  const excluded = excludeSet instanceof Set
+    ? excludeSet
+    : Array.isArray(excludeSet)
+      ? new Set(excludeSet)
+      : null;
+  const pick = (arr) => arr[Math.floor(Math.max(0, Math.min(0.9999999, rng())) * arr.length)];
+  for (let i = 0; i < 16; i++) {
+    const candidate = `${pick(NEMESIS_FIRST_NAMES)} ${pick(NEMESIS_EPITHETS)}`;
+    if (!excluded || !excluded.has(candidate)) return candidate;
+  }
+  return `${pick(NEMESIS_FIRST_NAMES)} ${pick(NEMESIS_EPITHETS)}`;
+}
 
 const ARCHETYPE_CLASSES = Object.freeze({
   [NEMESIS_ARCHETYPES.BOUNTY_HUNTER]: 'Knight',
@@ -91,6 +142,7 @@ export function shouldDispatchNemesis(player, repOrOptions = 0, playerLevel = 1)
   let isCrisis = false;
   let hasGrudge = false;
   let playerGold = 0;
+  let nowMinutes = null;
 
   if (typeof repOrOptions === 'number') {
     legalReputation = repOrOptions;
@@ -100,6 +152,12 @@ export function shouldDispatchNemesis(player, repOrOptions = 0, playerLevel = 1)
     if (typeof repOrOptions.isCrisis === 'boolean') isCrisis = repOrOptions.isCrisis;
     if (typeof repOrOptions.hasGrudge === 'boolean') hasGrudge = repOrOptions.hasGrudge;
     if (typeof repOrOptions.playerGold === 'number') playerGold = repOrOptions.playerGold;
+    if (typeof repOrOptions.nowMinutes === 'number') nowMinutes = repOrOptions.nowMinutes;
+  }
+
+  if (typeof nowMinutes === 'number') {
+    const cdUntil = Number(ensureNemesisMem().cooldownUntilMinutes ?? -999999);
+    if (nowMinutes < cdUntil) return false;
   }
 
   // 1. Classic Bounty Hunter condition: Infamy <= -20 and level >= 3
@@ -214,14 +272,18 @@ export function determineNemesisArchetype(player, {
 export function selectNemesisAssignment(player, context = {}) {
   const pool = evaluateFactionNemesisPool(player);
   const mem = ensureNemesisMem();
+  const retired = new Set(mem.retiredNames || []);
   if (pool.length > 0) {
     const nextIdx = (mem.lastFactionIndex + 1) % pool.length;
     mem.lastFactionIndex = nextIdx;
     const chosen = pool[nextIdx];
     const tracked = mem.factionHunters?.[chosen.factionKey];
-    const customName =
-      tracked?.name ||
-      (chosen.archetype === 'GRUDGE_AVENGER' && mem.hasGrudge && mem.lastNemesisName ? mem.lastNemesisName : undefined);
+    const trackedName = tracked?.name && !retired.has(tracked.name) ? tracked.name : undefined;
+    const grudgeName =
+      chosen.archetype === 'GRUDGE_AVENGER' && mem.hasGrudge && mem.lastNemesisName && !retired.has(mem.lastNemesisName)
+        ? mem.lastNemesisName
+        : undefined;
+    const customName = trackedName || grudgeName;
     return {
       archetype: NEMESIS_ARCHETYPES[chosen.archetype] || NEMESIS_ARCHETYPES.BOUNTY_HUNTER,
       factionKey: chosen.factionKey,
@@ -232,7 +294,7 @@ export function selectNemesisAssignment(player, context = {}) {
   }
   const archetype = determineNemesisArchetype(player, context);
   const customName =
-    archetype === NEMESIS_ARCHETYPES.GRUDGE_AVENGER && mem.hasGrudge && mem.lastNemesisName
+    archetype === NEMESIS_ARCHETYPES.GRUDGE_AVENGER && mem.hasGrudge && mem.lastNemesisName && !retired.has(mem.lastNemesisName)
       ? mem.lastNemesisName
       : undefined;
   return {
@@ -283,8 +345,11 @@ export function createNemesisHunter(playerLevel, nameOrOptions) {
   }
 
   const archetype = customArchetype || NEMESIS_ARCHETYPES.BOUNTY_HUNTER;
-  const namePool = ARCHETYPE_NAMES[archetype] || ARCHETYPE_NAMES[NEMESIS_ARCHETYPES.BOUNTY_HUNTER];
-  const name = customName || namePool[Math.floor(rng() * namePool.length)];
+  const excludeNames =
+    typeof nameOrOptions === 'object' && nameOrOptions !== null && nameOrOptions.excludeNames
+      ? nameOrOptions.excludeNames
+      : (getNemesisMemory().retiredNames || []);
+  const name = customName || generateNemesisName(archetype, rng, excludeNames);
   const className = ARCHETYPE_CLASSES[archetype] || 'Assassin';
 
   const nemesisLevel = Math.min(LEVEL_CAP, Math.max(3, playerLevel + 2));
@@ -370,6 +435,7 @@ export function resolveNemesisConfrontation(
   nemesis,
   approach,
   rng = Math.random,
+  options = {},
 ) {
   if (approach === 'duel') {
     recordNemesisMemory(nemesis, NEMESIS_RESOLUTION.DUEL);
@@ -379,7 +445,15 @@ export function resolveNemesisConfrontation(
     };
   }
 
-  const difficulty = 40 + (nemesis.level * 3);
+  const difficulty = 44 + Math.min(36, Math.round((nemesis.level || 1) * 1.8));
+  const regionIndex = options?.regionIndex ?? null;
+  const rollTag = (r) =>
+    r
+      ? r.luckSaved
+        ? ` [Luck Save ${r.totalScore}/${r.targetScore}]`
+        : ` [${r.degree} ${r.totalScore}/${r.targetScore}]`
+      : '';
+  let lastRollRes = null;
 
   // 1. Etiquette: Appeal to honor, heraldry, or chivalry
   if (approach === 'etiquette') {
@@ -393,8 +467,10 @@ export function resolveNemesisConfrontation(
       difficulty,
       contextBonus: bonus,
       targetLevel: nemesis.level,
+      regionIndex,
       rng,
     });
+    lastRollRes = rollRes;
 
     if (rollRes.cleanSuccess) {
       recordNemesisMemory(nemesis, NEMESIS_RESOLUTION.PACIFIED);
@@ -402,7 +478,7 @@ export function resolveNemesisConfrontation(
         resolution: NEMESIS_RESOLUTION.PACIFIED,
         degree: rollRes.degree,
         rollResult: rollRes,
-        message: `${nemesis.name} lowers their weapon. "A person of honour. This contract is dishonourable — I shall take my leave."`,
+        message: `${nemesis.name} lowers their weapon. "A person of honour. This contract is dishonourable — I shall take my leave."${rollTag(rollRes)}`,
       };
     }
 
@@ -412,7 +488,7 @@ export function resolveNemesisConfrontation(
         resolution: NEMESIS_RESOLUTION.LUCK_SAVED,
         degree: rollRes.degree,
         rollResult: rollRes,
-        message: `By blind fortune, a distraction turns ${nemesis.name}'s attention away, breaking their resolve to strike!`,
+        message: `By blind fortune, a distraction turns ${nemesis.name}'s attention away, breaking their resolve to strike!${rollTag(rollRes)}`,
       };
     }
   }
@@ -433,8 +509,10 @@ export function resolveNemesisConfrontation(
       difficulty,
       contextBonus: bonus,
       targetLevel: nemesis.level,
+      regionIndex,
       rng,
     });
+    lastRollRes = rollRes;
 
     if (rollRes.cleanSuccess) {
       if (nemesis.archetype === NEMESIS_ARCHETYPES.CHAOTIC_MARAUDER || rollRes.isTriumph && nemesis.archetype === NEMESIS_ARCHETYPES.GRUDGE_AVENGER) {
@@ -444,7 +522,7 @@ export function resolveNemesisConfrontation(
           degree: rollRes.degree,
           rollResult: rollRes,
           bribeGold: 0,
-          message: `${nemesis.name} blanches at your cold stare and backs away into the shadows.`,
+          message: `${nemesis.name} blanches at your cold stare and backs away into the shadows.${rollTag(rollRes)}`,
         };
       }
       const baseBribe = Math.max(50, (nemesis.level || 1) * 40);
@@ -459,7 +537,7 @@ export function resolveNemesisConfrontation(
           degree: rollRes.degree,
           rollResult: rollRes,
           bribeGold,
-          message: `${nemesis.name} scoffs at your empty purse ("${bribeGold} gold, or steel!").`,
+          message: `${nemesis.name} scoffs at your empty purse ("${bribeGold} gold, or steel!").${rollTag(rollRes)}`,
         };
       }
       recordNemesisMemory(nemesis, NEMESIS_RESOLUTION.BRIBED);
@@ -468,7 +546,7 @@ export function resolveNemesisConfrontation(
         degree: rollRes.degree,
         rollResult: rollRes,
         bribeGold,
-        message: `${nemesis.name} smirks and accepts your pouch. "Good business doing business with you. I'll tell the employer you perished in the bay."`,
+        message: `${nemesis.name} smirks and accepts your pouch. "Good business doing business with you. I'll tell the employer you perished in the bay."${rollTag(rollRes)}`,
       };
     }
 
@@ -478,7 +556,7 @@ export function resolveNemesisConfrontation(
         resolution: NEMESIS_RESOLUTION.LUCK_SAVED,
         degree: rollRes.degree,
         rollResult: rollRes,
-        message: `By blind fortune, a distraction turns ${nemesis.name}'s attention away, breaking their resolve to strike!`,
+        message: `By blind fortune, a distraction turns ${nemesis.name}'s attention away, breaking their resolve to strike!${rollTag(rollRes)}`,
       };
     }
   }
@@ -492,8 +570,10 @@ export function resolveNemesisConfrontation(
       statName: 'personality',
       difficulty: difficulty - 10,
       targetLevel: nemesis.level,
+      regionIndex,
       rng,
     });
+    lastRollRes = rollRes;
     const chance = Math.max(15, Math.min(95, rollRes.playerScore - difficulty + 50));
 
     if (rollRes.cleanSuccess || rollRes.roll < chance) {
@@ -504,7 +584,7 @@ export function resolveNemesisConfrontation(
         resolution: NEMESIS_RESOLUTION.SOLO_DUEL_ACCEPTED,
         degree: rollRes.degree,
         rollResult: rollRes,
-        message: `${nemesis.name} sneers and gestures for their retinue to step back. "Stay out of this, fools! This cur is mine alone!"`,
+        message: `${nemesis.name} sneers and gestures for their retinue to step back. "Stay out of this, fools! This cur is mine alone!"${rollTag(rollRes)}`,
       };
     }
 
@@ -515,7 +595,7 @@ export function resolveNemesisConfrontation(
         resolution: NEMESIS_RESOLUTION.SOLO_DUEL_ACCEPTED,
         degree: rollRes.degree,
         rollResult: rollRes,
-        message: `${nemesis.name} waves their minions away in frustration. "One on one, coward!"`,
+        message: `${nemesis.name} waves their minions away in frustration. "One on one, coward!"${rollTag(rollRes)}`,
       };
     }
   }
@@ -524,8 +604,10 @@ export function resolveNemesisConfrontation(
   recordNemesisMemory(nemesis, NEMESIS_RESOLUTION.DUEL);
   return {
     resolution: NEMESIS_RESOLUTION.DUEL,
+    degree: lastRollRes?.degree,
+    rollResult: lastRollRes,
     bribeGold: 0,
-    message: `${nemesis.name} draws steel with a cold grin. "Nice try, but your head is worth too much in gold. En garde!"`,
+    message: `${nemesis.name} draws steel with a cold grin. "Nice try, but your head is worth too much in gold. En garde!"${rollTag(lastRollRes)}`,
   };
 }
 
@@ -540,11 +622,15 @@ function ensureNemesisMem() {
       hasGrudge: false,
       lastFactionIndex: -1,
       factionHunters: {},
+      cooldownUntilMinutes: -999999,
+      retiredNames: [],
     };
   }
   const mem = root.subsystems.nemesis;
   if (typeof mem.lastFactionIndex !== 'number') mem.lastFactionIndex = -1;
   if (!mem.factionHunters || typeof mem.factionHunters !== 'object') mem.factionHunters = {};
+  if (typeof mem.cooldownUntilMinutes !== 'number') mem.cooldownUntilMinutes = -999999;
+  if (!Array.isArray(mem.retiredNames)) mem.retiredNames = [];
   return mem;
 }
 
@@ -607,6 +693,35 @@ export function recordAdventurerGrudge(advName) {
 }
 
 /**
+ * Records a resolved Nemesis encounter (killed, pacified, or bought off), setting a 24h cooldown,
+ * retiring the rival's name, and clearing defeated faction hunters so the next one is fresh.
+ *
+ * @param {any} nemesis
+ * @param {{ outcome?: 'killed'|'pacified'|'yielded', nowMinutes?: number|null }} [opts]
+ */
+export function recordNemesisResolved(nemesis, { outcome = 'killed', nowMinutes = null } = {}) {
+  const mem = ensureNemesisMem();
+  if (typeof nowMinutes === 'number' && Number.isFinite(nowMinutes)) {
+    mem.cooldownUntilMinutes = Math.max(Number(mem.cooldownUntilMinutes ?? -999999), nowMinutes + NEMESIS_COOLDOWN_MINUTES);
+  }
+  if (nemesis?.name) {
+    if (!mem.retiredNames.includes(nemesis.name)) {
+      mem.retiredNames.push(nemesis.name);
+      if (mem.retiredNames.length > NEMESIS_RETIRED_MAX) {
+        mem.retiredNames = mem.retiredNames.slice(-NEMESIS_RETIRED_MAX);
+      }
+    }
+  }
+  mem.hasGrudge = false;
+  if (nemesis?.name && mem.lastNemesisName === nemesis.name) {
+    mem.lastNemesisName = null;
+  }
+  if ((outcome === 'killed' || outcome === 'yielded') && nemesis?.factionKey && mem.factionHunters?.[nemesis.factionKey]) {
+    delete mem.factionHunters[nemesis.factionKey];
+  }
+}
+
+/**
  * Clears an active Nemesis grudge once the Nemesis hunter is slain.
  */
 export function clearNemesisGrudge() {
@@ -629,5 +744,7 @@ export function getNemesisMemory() {
     hasGrudge: false,
     lastFactionIndex: -1,
     factionHunters: {},
+    cooldownUntilMinutes: -999999,
+    retiredNames: [],
   };
 }

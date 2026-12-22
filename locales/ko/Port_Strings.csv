@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"부족한 자재 구하는 곳:"
 "notice.chapters.masterFocus","마스터의 주간 중점:"
 "prof.craftWrit.heldOffline","가방에 {pack, number}개"
 notice.chapters.duty.raid,정착지를 방어하세요
+features.revenantMode.crossSave,저장 간 공유
+features.revenantMode.note,"당신을 죽이거나 도망친 정예와 챔피언을 저장별로 유지할지, 같은 캐릭터의 모든 저장에 반영할지, 끌지 선택합니다."
+features.revenantMode.off,끄기
+features.revenantMode.perSave,저장별
+features.revenantMode.title,레버넌트
+living.adventurer.optLeaveAfterDuel,평화롭게 헤어지기 (떠나기)
+living.nemesis.archetype.arcane,비전 경쟁자
+living.nemesis.archetype.assassin,그림자 암살자
+living.nemesis.archetype.bounty,현상금 사냥꾼
+living.nemesis.archetype.glory,영광의 도전자
+living.nemesis.archetype.grudge,원한의 복수자
+living.nemesis.archetype.marauder,혼돈의 약탈자
+rvn.page.off,설정에서 레버넌트가 꺼져 있습니다.

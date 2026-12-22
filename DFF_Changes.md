@@ -26,7 +26,7 @@
   - **Unified Empire Bank:** Optional, reversible mid-game toggle unifying regional bank accounts across all 71 regions.
   - **24/7 City Infrastructure:** Optional toggle keeping city gates, shops, guilds, banks, and libraries open 24/7.
   - **Offline Online-Style Respawn:** Optional alternative to classic reload/permadeath: wake at nearest temple/city/graveyard/dungeon door at `50%` HP, `-10%` carried gold, `+4–24` in-game hours.
-  - **Revenants & Dragon Mount Offline:** Revenant missions tied to in-game time (classic raiding parties are disabled/hidden offline via `FORK_FLAGS.ENABLE_DFO_RAIDING_PARTIES = false` and replaced by Living Tamriel settlement-defense events — see Section 32), plus Dwarven Dragon mount & shoulder shock cannons unlocked offline.
+  - **Revenants & Dragon Mount Offline:** Revenant missions tied to in-game time with 3-mode `feat:revenant-mode` persistence setting under `Gameplay › Character & survival` (`Per save` [default] / `Across saves` / `Off`, `src/systems/revenant/revenant.js`); classic raiding parties are disabled/hidden offline via `FORK_FLAGS.ENABLE_DFO_RAIDING_PARTIES = false` and replaced by Living Tamriel settlement-defense events (see Section 32), plus Dwarven Dragon mount & shoulder shock cannons unlocked offline.
 - **Key Modules:** `src/systems/offlineHomes.js`, `src/systems/offlineFirmament.js`, `src/systems/offlineProfessions.js`, `src/systems/offlineStarfall.js`, `src/systems/offlineStarfallLoot.js`, `src/systems/offlineRelicLoot.js`, `src/systems/sigil/offlineBroker.js`, `src/systems/banking.js`, `src/systems/buildingLocks.js`, `src/systems/deathRespawn.js`, `src/systems/dragon/staffDragon.js`.
 
 ---

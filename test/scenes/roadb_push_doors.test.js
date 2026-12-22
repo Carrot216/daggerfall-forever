@@ -112,7 +112,7 @@ test('B5/ENH-NOTICE3: the INFECTION popup pushes, and the four hosts no longer e
   // A PUSH, still: the seam's `push` defaults true (notify.js) and
   // this call passes no option, so DaggerfallUI.MessageBox's
   // PushWindow is what every host performs.
-  assert.match(src('src/systems/notify.js'), /export function messageBox\(text, \{ highlightColor = undefined, previousWindow = true, push = true \} = \{\}\)/);
+  assert.match(src('src/systems/notify.js'), /export function messageBox\(text, \{ highlightColor = undefined, previousWindow = true, push = true, minDisplayMs = 0 \} = \{\}\)/);
   assert.equal(/if \(lines\?\.length\) messageBox\(lines, \{ push: false/.test(sh), false, 'never a replace');
   // and NO host wires a window for it any more - not the two modal
   // hosts B5 converted, not the two streaming hosts ROAD review-p did.

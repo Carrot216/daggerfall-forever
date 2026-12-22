@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Her finner du manglende materialer:"
 "notice.chapters.masterFocus","Mesterens ukentlige fokus:"
 "prof.craftWrit.heldOffline","{pack, number} i sekken"
 notice.chapters.duty.raid,forsvare en bosetning
+features.revenantMode.crossSave,På tvers av lagringer
+features.revenantMode.note,"Velg om eliter og mestre som dreper eller slipper unna deg lagres per lagring, speiles på tvers av karakterens lagringer eller er slått av."
+features.revenantMode.off,Av
+features.revenantMode.perSave,Per lagring
+features.revenantMode.title,Gjengangere
+living.adventurer.optLeaveAfterDuel,Skilles i fred (Forlat)
+living.nemesis.archetype.arcane,Arkan rival
+living.nemesis.archetype.assassin,Skyggesnikmorder
+living.nemesis.archetype.bounty,Dusørjeger
+living.nemesis.archetype.glory,Æresutfordrer
+living.nemesis.archetype.grudge,Bitter hevner
+living.nemesis.archetype.marauder,Kaotisk marodør
+rvn.page.off,Gjengangere er slått av i innstillingene.

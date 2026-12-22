@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Tempat menemukan bahan yang kurang:"
 "notice.chapters.masterFocus","Fokus Mingguan Master:"
 "prof.craftWrit.heldOffline","{pack, number} di tasmu"
 notice.chapters.duty.raid,pertahankan permukiman
+features.revenantMode.crossSave,Lintas simpanan
+features.revenantMode.note,"Pilih apakah elite dan juara yang membunuh atau kabur disimpan per berkas simpanan, disalin lintas simpanan karakter tersebut, atau dimatikan."
+features.revenantMode.off,Mati
+features.revenantMode.perSave,Per simpanan
+features.revenantMode.title,Revenant
+living.adventurer.optLeaveAfterDuel,Berpisah dengan damai (Pergi)
+living.nemesis.archetype.arcane,Saingan Arkana
+living.nemesis.archetype.assassin,Pembunuh Bayangan
+living.nemesis.archetype.bounty,Pemburu Hadiah
+living.nemesis.archetype.glory,Penantang Kejayaan
+living.nemesis.archetype.grudge,Pendendam
+living.nemesis.archetype.marauder,Perampok Kacau
+rvn.page.off,Revenant dimatikan di pengaturan.

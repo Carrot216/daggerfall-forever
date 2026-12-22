@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Unde găsești materialele lipsă:"
 "notice.chapters.masterFocus","Prioritatea săptămânală a maestrului:"
 "prof.craftWrit.heldOffline","{pack, number} în rucsac"
 notice.chapters.duty.raid,apără o așezare
+features.revenantMode.crossSave,Între salvări
+features.revenantMode.note,"Alege dacă elitele și campionii care te ucid sau scapă sunt păstrați pe salvare, oglindiți între salvările personajului sau dezactivați."
+features.revenantMode.off,Oprit
+features.revenantMode.perSave,Pe salvare
+features.revenantMode.title,Revenanți
+living.adventurer.optLeaveAfterDuel,Despărțiți-vă în pace (Pleacă)
+living.nemesis.archetype.arcane,Rival arcan
+living.nemesis.archetype.assassin,Asasin al umbrelor
+living.nemesis.archetype.bounty,Vânător de recompense
+living.nemesis.archetype.glory,Provocator al gloriei
+living.nemesis.archetype.grudge,Răzbunător înverșunat
+living.nemesis.archetype.marauder,Prădător haotic
+rvn.page.off,Revenanții sunt dezactivați în setări.

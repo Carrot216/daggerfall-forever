@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Où trouver les matériaux manquants :"
 "notice.chapters.masterFocus","Priorité hebdomadaire du maître :"
 "prof.craftWrit.heldOffline","{pack, number} dans votre sac"
 notice.chapters.duty.raid,défendre une colonie
+features.revenantMode.crossSave,Entre sauvegardes
+features.revenantMode.note,"Choisissez si les élites et champions qui vous tuent ou s’échappent sont conservés par sauvegarde, partagés entre les sauvegardes du personnage ou désactivés."
+features.revenantMode.off,Désact.
+features.revenantMode.perSave,Par sauvegarde
+features.revenantMode.title,Revenants
+living.adventurer.optLeaveAfterDuel,Se séparer en paix (Quitter)
+living.nemesis.archetype.arcane,Rival arcanique
+living.nemesis.archetype.assassin,Assassin des ombres
+living.nemesis.archetype.bounty,Chasseur de primes
+living.nemesis.archetype.glory,Prétendant à la gloire
+living.nemesis.archetype.grudge,Vengeur rancunier
+living.nemesis.archetype.marauder,Maraudeur chaotique
+rvn.page.off,Les revenants sont désactivés dans les paramètres.

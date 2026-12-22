@@ -2673,6 +2673,24 @@ export const FEATURES = Object.freeze([
     kinds: Object.freeze(['enhanced']),
     control: Object.freeze({ store: 'prefs', key: 'offlineRespawn', initial: true, online: 'player' }),
   }),
+  Object.freeze({
+    id: 'revenant-mode',
+    group: 'character',
+    get title() { return t('features.revenantMode.title', 'Revenants'); },
+    get note() { return t('features.revenantMode.note', 'Choose whether fallen elites and champions that slay or escape you are kept per save, mirrored across saves for that character, or turned off.'); },
+    kinds: Object.freeze(['enhanced']),
+    control: Object.freeze({
+      store: 'prefs',
+      key: 'revenantMode',
+      initial: 'per-save',
+      online: 'player',
+      tiers: Object.freeze([
+        tier('per-save', () => t('features.revenantMode.perSave', 'Per save')),
+        tier('cross-save', () => t('features.revenantMode.crossSave', 'Across saves')),
+        tier('off', () => t('features.revenantMode.off', 'Off')),
+      ]),
+    }),
+  }),
   // LIVING TAMRIEL (LT-07): Modular Living Tamriel world presence features
   Object.freeze({
     id: 'living-political',

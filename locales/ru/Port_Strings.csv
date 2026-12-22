@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Где найти недостающие материа
 "notice.chapters.masterFocus","Фокус мастера на неделю:"
 "prof.craftWrit.heldOffline","{pack, number} в сумке"
 notice.chapters.duty.raid,защитить поселение
+features.revenantMode.crossSave,Сквозь сейвы
+features.revenantMode.note,"Выберите, хранятся ли элитные враги и чемпионы, убившие вас или сбежавшие, внутри каждого сейва отдельно, переносятся ли между сейвами персонажа или выключены."
+features.revenantMode.off,Выкл.
+features.revenantMode.perSave,По сейву
+features.revenantMode.title,Ревенанты
+living.adventurer.optLeaveAfterDuel,Разойтись миром (Уйти)
+living.nemesis.archetype.arcane,Тайный соперник
+living.nemesis.archetype.assassin,Теневой убийца
+living.nemesis.archetype.bounty,Охотник за головами
+living.nemesis.archetype.glory,Искатель славы
+living.nemesis.archetype.grudge,Мститель
+living.nemesis.archetype.marauder,Хаотичный мародёр
+rvn.page.off,Ревенанты отключены в настройках.

@@ -12925,3 +12925,16 @@ naval.refit.whereToFind,"Де знайти відсутні матеріали:"
 "notice.chapters.masterFocus","Фокус майстра на тиждень:"
 "prof.craftWrit.heldOffline","{pack, number} у торбі"
 notice.chapters.duty.raid,захистити поселення
+features.revenantMode.crossSave,Крізь сейви
+features.revenantMode.note,"Виберіть, чи зберігаються елітні вороги та чемпіони, які вас убили або втекли, окремо в кожному сейві, переносяться між сейвами персонажа чи вимкнені."
+features.revenantMode.off,Вимк.
+features.revenantMode.perSave,На сейв
+features.revenantMode.title,Ревенанти
+living.adventurer.optLeaveAfterDuel,Розійтися миром (Піти)
+living.nemesis.archetype.arcane,Таємний суперник
+living.nemesis.archetype.assassin,Тіньовий убивця
+living.nemesis.archetype.bounty,Мисливець за головами
+living.nemesis.archetype.glory,Шукач слави
+living.nemesis.archetype.grudge,Месник
+living.nemesis.archetype.marauder,Хаотичний мародер
+rvn.page.off,Ревенанти вимкнені в налаштуваннях.
