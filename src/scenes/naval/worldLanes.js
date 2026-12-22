@@ -42,8 +42,8 @@ import {
   BAY_W,
   BAY_H,
 } from '../../world/tamriel/tamrielFrame.js';
-import { tamrielTrace, landLaw, landLabelAt } from '../../world/tamriel/tamrielLand.js'; // SMOOTH-LAND: the land's one law
-import { pictureLakes } from '../../world/arenaPlaces.js'; // AUDIT TESA II P7/P12: the picture's open sea - its lakes left out
+import { tamrielTrace, landLaw, landLabelAt, pictureLakes } from '../../world/tamriel/tamrielLand.js'; // SMOOTH-LAND: the land's one law
+import { undilatedClimateIndex } from '../../world/terrain/terrainHelper.js';
 import { inWorldGrid } from '../../world/worldWide/worldGrid.js';
 import { inEther, onBayOrEther } from '../../world/ethericSea.js';
 import { NATIVE_PIXEL } from '../../systems/seaRaiders.js';
@@ -108,6 +108,24 @@ export function worldLaneWater({ bayOpen, water, climateAt, beyond }) {
 export function bayLaneWater(water, ocean) {
   const sea = (/** @type {number} */ px, /** @type {number} */ py) => water(px, py) && ocean(px, py);
   return (/** @type {number} */ px, /** @type {number} */ py) => inBay(px, py) && squareCornersAll(sea, px, py);
+}
+
+/**
+ * The Bay's lane water as the world host reads it: bayLaneWater over the travel map's water (`water`), the Ocean read
+ * from CLIMATE.PAK's own climate on the Bay (before the boot's coastal dilation) and the world's composed climate past
+ * it; and its native twin, a native point's pixel floored. The host and the lanes' worker each make theirs here.
+ * @param {(x: number, y: number) => boolean} water
+ * @param {{ climatePak: any, getClimateIndex: (x: number, y: number) => number }} maps the world's composed maps
+ * @returns {{ open: (x: number, y: number) => boolean, openNative: (x: number, z: number) => boolean }}
+ */
+export function bayLaneWaters(water, maps) {
+  const isOcean = (/** @type {number} */ px, /** @type {number} */ py) =>
+    (inBay(px, py) ? undilatedClimateIndex(maps, px, py) : maps.getClimateIndex(px, py)) === CLIMATES.Ocean;
+  const open = bayLaneWater(water, isOcean);
+  return {
+    open,
+    openNative: (x, z) => open(Math.floor(x / NATIVE_PIXEL), 499 - Math.floor(z / NATIVE_PIXEL)),
+  };
 }
 
 /** THE SEA'S GROUND - where the world's seeded things of the sea (the Warm Ashes raiders) are born and sail: the Bay's
@@ -612,9 +630,10 @@ export function crossLaneWay(lane, { bayOpen, openNative, mouths, kernel = null 
  * the Bay's ports), the world's
  * ports past the Bay, the Bay's lane water (`bayOpen` and its native twin) and its composed readers (`water` the
  * planner's sea, `maps.getClimateIndex`, `beyond()` the land past the Bay standing) - worldLaneWater's.
+ * `bayPortsOf` the Bay's ports where no directory is at hand (the lanes' worker is handed the page's), bayLanePorts' else.
  * @param {{ mapDict: () => Map<number, any>|null|undefined, maps: { getRegion: (r: number) => any, getClimateIndex: (x: number, y: number) => number }, portIds: readonly number[],
  *   ports: import('../../world/worldWide/worldPorts.js').WorldPorts, bayOpen: (x: number, y: number) => boolean,
- *   bayOpenNative: (x: number, z: number) => boolean, water: (x: number, y: number) => boolean, beyond: () => boolean, kernel?: ((x: number, z: number) => boolean)|null }} o
+ *   bayOpenNative: (x: number, z: number) => boolean, water: (x: number, y: number) => boolean, beyond: () => boolean, kernel?: ((x: number, z: number) => boolean)|null, bayPortsOf?: () => any[]|null }} o
  */
 export function createWorldLanes({
   mapDict,
@@ -626,6 +645,7 @@ export function createWorldLanes({
   water,
   beyond,
   kernel = null,
+  bayPortsOf = () => bayLanePorts(mapDict(), maps, portIds),
 }) {
   const { open: worldOpen, openNative: worldOpenNative } = worldLaneWater({
     bayOpen,
@@ -634,7 +654,7 @@ export function createWorldLanes({
     beyond,
   });
   /** @type {any[]|null} */ let bayList = null;
-  const bayPorts = () => (bayList ??= bayLanePorts(mapDict(), maps, portIds));
+  const bayPorts = () => (bayList ??= bayPortsOf());
   /** @type {any[]|null} */ let bay = null;
   /** @type {any[]} */ let beyondList = [];
   let beyondOf = null,
@@ -648,7 +668,9 @@ export function createWorldLanes({
   /** @type {any[]} */ let crossList = [];
   /** @type {{ trace: any, mouths: ReturnType<typeof bayMouths>, seaward: Uint8Array }|null} */ let sea = null;
   /** @type {string|null} */ let crossOf = null;
-  /** @type {any} */ let crossSea = null;
+  /** @type {any} */ let crossTrace = null;
+  /** The picture the crossing lanes stand on: the one that stands, once the Bay's directory and a fit do; else none. */
+  const crossPicture = () => (bayPorts() && tamrielFit() ? tamrielTrace() : null);
   /** WW7-10: the Bay's mouths and its seaward water on the picture that stands (none without one). */
   const seaOf = () => {
     const trace = tamrielTrace();
@@ -740,11 +762,10 @@ export function createWorldLanes({
   /** WW7-10: the lanes across the Bay's edge - made again when the world's ports or the picture move, none before the
    *  Bay's directory stands or without a picture (no mouth is known). */
   const crossNet = () => {
-    const b = bayPorts(),
-      s = b ? seaOf() : null;
-    if (!s) {
-      if (crossSea) {
-        crossSea = null;
+    const trace = crossPicture();
+    if (!trace) {
+      if (crossTrace) {
+        crossTrace = null;
         crossOf = null;
         crossList = [];
         crossWays.clear();
@@ -752,14 +773,56 @@ export function createWorldLanes({
       return crossList;
     }
     const v = ports.version();
-    if (v !== crossOf || s !== crossSea) {
+    if (v !== crossOf || trace !== crossTrace) {
       crossOf = v;
-      crossSea = s;
-      crossList = crossLanes(ports.list(), /** @type {any[]} */ (b), worldOpen, bayOpen, s.seaward);
+      crossTrace = trace;
+      const seaward = /** @type {NonNullable<typeof sea>} */ (seaOf()).seaward;
+      crossList = crossLanes(ports.list(), /** @type {any[]} */ (bayPorts()), worldOpen, bayOpen, seaward);
       crossWays.clear();
     }
     return crossList;
   };
+  /** A lane's way, kept once; null where the water joins its ports not. */
+  const way = (lane) => {
+    if (/** @type {any} */ (lane).cross) {
+      let crossWay = crossWays.get(lane.key);
+      if (crossWay === undefined) {
+        const s = seaOf();
+        crossWay = s ? crossLaneWay(lane, { bayOpen, openNative: worldOpenNative, mouths: s.mouths, kernel }) : null;
+        crossWays.set(lane.key, crossWay);
+      }
+      return crossWay;
+    }
+    if (!inBay(lane.a.px, lane.a.py)) return beyondWay(lane);
+    let bayWay = bayWays.get(lane.key);
+    if (bayWay === undefined) {
+      bayWay = laneWay(lane, bayOpen, bayOpenNative, kernel);
+      bayWays.set(lane.key, bayWay);
+    }
+    return bayWay;
+  };
+  /** SEA-LANES: whether a player at map pixel `here` may have a packet of `lane` in reach. */
+  const near = (lane, here, pad = LANE_NEAR_PX) => {
+    const da = Math.hypot(lane.a.road.x - here.x, lane.a.road.y - here.y),
+      db = Math.hypot(lane.b.road.x - here.x, lane.b.road.y - here.y);
+    if (lane.cross) return da + db <= CROSS_LANE_PATH_PX + 2 * pad;
+    if (inBay(lane.a.px, lane.a.py)) return Math.min(da, db) <= LANE_PATH_PX / 2 + pad;
+    if (/** @type {any} */ (lane).long) {
+      const longWay = beyondWay(lane);
+      return !!longWay && nearWay(longWay.pts, here, pad);
+    }
+    return da + db <= beyondPathPx(lane) + 2 * pad;
+  };
+  const pastBayStands = () => {
+    const trace = tamrielTrace(),
+      version = ports.version(),
+      crossOn = crossPicture();
+    return (
+      version === beyondOf && trace === beyondTrace && (!crossOn || (version === crossOf && crossOn === crossTrace))
+    );
+  };
+  const madeWays = (lanes, ways) =>
+    lanes.filter((lane) => ways.has(lane.key)).map((lane) => [lane.key, ways.get(lane.key)]);
   return {
     /** The Bay's ports as the lanes read them (bayLanePorts), or null before the map's directory stands. */
     bayPorts,
@@ -788,44 +851,46 @@ export function createWorldLanes({
         all = { b, w, c, list: w.length || c.length ? [...b, ...w, ...c] : b };
       return all.list;
     },
-    /** A lane's way (systems/naval/seaLanes.js laneWay - its own water's; past the Bay beyondLaneWay's, on the picture),
-     *  kept once; null where the water joins its ports not.
-     *  @param {{ key: string, a: { px: number, py: number, road: { x: number, y: number } }, b: { road: { x: number, y: number } } }} lane */
-    way(lane) {
-      if (/** @type {any} */ (lane).cross) {
-        // WW7-10: across the Bay's edge - the Bay's water to a mouth, the picture's sea on
-        let way = crossWays.get(lane.key);
-        if (way === undefined) {
-          const s = seaOf();
-          way = s ? crossLaneWay(lane, { bayOpen, openNative: worldOpenNative, mouths: s.mouths, kernel }) : null;
-          crossWays.set(lane.key, way);
-        }
-        return way;
-      }
-      if (!inBay(lane.a.px, lane.a.py)) return beyondWay(lane);
-      let way = bayWays.get(lane.key);
-      if (way === undefined) {
-        way = laneWay(lane, bayOpen, bayOpenNative, kernel);
-        bayWays.set(lane.key, way);
-      } // the Bay's own water; past it beyondWay's (AUDIT TESA II P7: the picture's scale)
-      return way;
+    way,
+    near,
+    pastBayUnmade(here) {
+      if (!pastBayStands()) return true;
+      const unmade = (/** @type {any} */ lane, /** @type {Map<string, any>} */ ways) =>
+        !ways.has(lane.key) && (lane.long || near(lane, here));
+      return (
+        beyondList.some((lane) => unmade(lane, beyondWays)) ||
+        (!!crossPicture() && crossList.some((lane) => unmade(lane, crossWays)))
+      );
     },
-    /** SEA-LANES: whether a player at map pixel `here` may have a packet of `lane` in reach - asked before its way is:
-     *  on the Bay every point of a way lies within half its longest (LANE_PATH_PX) of one of its ports; AUDIT TESA II P7:
-     *  past it within the ellipse its two roadsteads bound for a way no longer than BEYOND_LANE_PATH_PX (NIBEN-SEA:
-     *  beyondPathPx); WW7-10: across the Bay's edge, the ellipse for one no longer than CROSS_LANE_PATH_PX. SEA-ROWS: `pad`
-     *  the reach past its water (the crossing's, etherCrossing.js createCrossSea).
-     *  @param {{ a: any, b: any, cross?: boolean }} lane @param {{ x: number, y: number }} here */
-    near(lane, here, pad = LANE_NEAR_PX) {
-      const da = Math.hypot(lane.a.road.x - here.x, lane.a.road.y - here.y),
-        db = Math.hypot(lane.b.road.x - here.x, lane.b.road.y - here.y);
-      if (lane.cross) return da + db <= CROSS_LANE_PATH_PX + 2 * pad;
-      if (inBay(lane.a.px, lane.a.py)) return Math.min(da, db) <= LANE_PATH_PX / 2 + pad;
-      if (/** @type {any} */ (lane).long) {
-        const way = beyondWay(lane);
-        return !!way && nearWay(way.pts, here, pad);
-      } // its ellipse the land's whole
-      return da + db <= beyondPathPx(lane) + 2 * pad; // NIBEN-SEA: a canal harbour's lane its own
+    makePastBay(here) {
+      const beyondLanes = beyondNet(),
+        crossingLanes = crossNet();
+      for (const lane of [...beyondLanes, ...crossingLanes]) if (near(lane, here)) way(lane);
+      return {
+        beyond: beyondLanes,
+        cross: crossingLanes,
+        beyondWays: madeWays(beyondLanes, beyondWays),
+        crossWays: madeWays(crossingLanes, crossWays),
+      };
+    },
+    keepPastBay(made, madeFor) {
+      if (madeFor.trace !== tamrielTrace() || madeFor.version !== ports.version()) return false;
+      if (madeFor.version !== beyondOf || madeFor.trace !== beyondTrace) {
+        beyondOf = madeFor.version;
+        beyondTrace = madeFor.trace;
+        beyondList = made.beyond;
+        beyondWays.clear();
+      }
+      const crossOn = crossPicture();
+      if (crossOn && (madeFor.version !== crossOf || crossOn !== crossTrace)) {
+        crossOf = madeFor.version;
+        crossTrace = crossOn;
+        crossList = made.cross;
+        crossWays.clear();
+      }
+      for (const [key, madeWay] of made.beyondWays) if (!beyondWays.has(key)) beyondWays.set(key, madeWay);
+      if (crossOn) for (const [key, madeWay] of made.crossWays) if (!crossWays.has(key)) crossWays.set(key, madeWay);
+      return true;
     },
   };
 }

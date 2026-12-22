@@ -55,7 +55,7 @@ import { attachTouch } from '../ui/touch/touch.js';
 import { attachGamepad, GLASS_PAD_ZOOM } from '../ui/gamepadInput.js';   // GP1: the pad speaks the same hooks - AUDIT CAPTAIN'S SEA S3: the glass's magnifying click
 import { BlocksFile } from '../formats/blocksFile.js';
 import { worldDataBlocksServing } from '../formats/worldData/worldDataReplacement.js';   // RR3b
-import { readWorldFiles, readWorldFilesBesideJoin } from './worldFilesHost.js';   // HOST-SPLIT: the world's first files, read and parsed
+import { readWorldFiles, readWorldFilesBesideJoin, dilateWorldClimate } from './worldFilesHost.js';   // HOST-SPLIT: the world's first files, read and parsed
 import { customModelFor, hasCustomModel, customModelNeeds, classicModelIdOf } from '../world/customModels.js';   // ARENA1: RuntimeMaterials' ApplyClimate 0 - the colosseum wears its own pictures; AUDIT MERCHANT-YARDS G1: the yards measure the registered models
 import { isUndercroftDoor, undercroftLocation, isArenaUndercroft, standsArena, inArenaCell, ARENA_REGION, ARENA_LOCATION, ARENA_BLOCK, ARENA_GATE_PEOPLE } from '../world/arena/arenaCity.js';   // ARENA1: the undercroft's stair and its record, the city's cell; ARENA2: the colosseum's block in a built pixel, the Herald's place; ARENA-MAP: its name on the town map
 import { isFurnishing } from '../systems/decor/decorFurnish.js';   // ARENA2: a moved house's furniture back among the furnishings
@@ -165,8 +165,10 @@ import { createTownTable } from '../world/worldWide/townTable.js';   // WW7: a t
 import { createLivingTrips } from './livingWorld/livingTrips.js';   // WW1: the living world's towns and dungeons, off the registry; WW7-7: its trips' world, everywhere
 import { createWorldPorts, portIdOf, portIdOfLocation, COMPASS_WAYS } from '../world/worldWide/worldPorts.js';   // WW3: the world's ports past the Bay, off the registry
 import { rumareSeaPixel } from '../world/rumareWaters.js';   // RUMARE-WATER: the Imperial City's lake the sea's - its ports' shore, its voyages' water
-import { createWorldLanes, onWorldSea, bayLaneWater } from './naval/worldLanes.js';   // The Bay's packet lanes and the sea's past it, one book
+import { createWorldLanes, onWorldSea, bayLaneWaters } from './naval/worldLanes.js';   // The Bay's packet lanes and the sea's past it, one book
+import { createWorldLanesAhead } from './naval/worldLanesClient.js';   // the lanes past the Bay made on their own worker
 import { createKernelSea } from '../world/water/kernelSea.js';   // the lanes' and raiders' sea the ground the game builds
+import { travelWaterOf } from '../world/water/travelWater.js';
 import { stockShopShelf, shopBuysItem } from '../systems/shopStock.js';   // LW11: a caravan's counter, the shops' own roll
 import { townTrips as tripsOfTown, partyAt as livingPartyAt } from '../systems/livingWorld/trips.js';   // LW11: a merchant's trip, and where a party is
 import { createRoadFights, LIVE_M } from './roadFights.js';   // LW4b: a beset party's fight, stood live
@@ -335,6 +337,7 @@ import { createJungleHost } from './jungleHost.js';   // BANTHA1: Bantha's jungl
 import { canopyLight, canopyKey, canopyMoon } from '../world/jungle/jungleCanopy.js';   // VALENWOOD-CANOPY: the light under a closed canopy
 import { createJungleFloorHost, floorPictures } from './jungleFloorHost.js';   // BANTHA2: the jungle's floor - a second field of the grass
 import { createSnowCoverHost } from './snowCoverHost.js';
+import { createGrassGroundHost } from './grassGroundHost.js';   // the ground the grass asks, a frame at a time, and its worker's jobs
 import { createGroundSets } from './groundSets.js';   // OW-HITCH: a ground set made and uploaded a breath at a time (HOST-SPLIT)   // PRECIP4: the snow the ground keeps, about the player
 import { realForestsOn, roadVergesOn, climateBlendOn, jungleOn, jungleHazeOn } from './shared.js';   // FOREST1: the Real forests switch, and the places the woods hide; VERGE1: the clear roadsides' switch; ECOTONE1: the blended climates'
 import { landformsOn, tamrielLandOn, tamrielTraceOn, etherSeaOn, etherCrossOutOn, arenaPlacesOn } from './shared.js';   // LANDFORM1-3: the Landforms switch; TAMRIEL2: the land beyond the Bay's; TAMRIEL3: the trace's door; ETHER-SEA: the Eltheric Ocean's
@@ -1721,7 +1724,7 @@ export async function bootWorld(canvas, renderer, params, status) {
   // dilation hides the raised square coastline by pushing land climate
   // into the ocean pixels beside it, the smoothing flattens a steep
   // location's 3x3 neighbourhood. Classic-lane law, no gate.
-  const dilated = dilateCoastalClimate(maps, 2);
+  const dilated = dilateWorldClimate(maps);   // the front door's, when it dilated this same map (scenes/worldFilesHost.js)
   const smoothedLocations = smoothLocationNeighbourhood(mapDict, woods);
   // ...and the worker builds its OWN reader from the raw bytes, so the
   // smoothed heights go back into them BEFORE the client copies them.
@@ -3193,7 +3196,7 @@ export async function bootWorld(canvas, renderer, params, status) {
     zoneAt: tamrielLand ? tamrielBiomeAt : null, version: tamrielLand ? biomeStamp : null }) : null;   // TESA-BIOME: Cyrodiil's jungle past the Bay (world/tamriel/tamrielBiomes.js); VALENWOOD-CANOPY: and Valenwood's, its canopy closed
   const jungleFloor = jungle && labGrass ? createJungleFloorHost({ gl: renderer.gl, jungle, pictures: floorPictures({ getTexture, palette }), density: grassDensity / LAB_GRASS.density, provoke: pageParam('provoke') !== 'last', onArrive: () => { labGrassField = null; } }) : null;   // BANTHA2: the jungle's floor, a second field of the grass (scenes/jungleFloorHost.js) - made when the jungle comes near; the meadow's field placed again beside it
   let _snowArrival = null;   // AUDIT PRECIP HOST-2: a trip's arrival minute (the event clock's) while its time has yet to run - declared before the host that reads it
-  const snowCover = createSnowCoverHost({ renderer, climateAt, mapHeight: MAP_H, stateOf: () => state, builtOf: () => built, owns: precipLawOn, markReskin: (key) => _reskin.skin(key), markRebuild: (key) => _reskin.mark(key), now: () => (_snowArrival !== null && worldMinutes() < _snowArrival ? _snowArrival : ((_snowArrival = null), worldMinutes())), place: () => ({ px: state.current.x, py: state.current.y }), arriving: () => !playerSpawned });   // AUDIT PRECIP HOST-2: ONE clock - a trip's arrival minute until its own time has run   // PRECIP4 (scenes/snowCoverHost.js): the ground's snow on the enhanced lane - its draws, its builds' seasons, the sweep
+  const snowCover = createSnowCoverHost({ renderer, climateAt, mapHeight: MAP_H, stateOf: () => state, builtOf: () => built, owns: precipLawOn, markReskin: (key) => _reskin.skin(key), markRebuild: (key) => _reskin.mark(key), now: () => (_snowArrival !== null && worldMinutes() < _snowArrival ? _snowArrival : ((_snowArrival = null), worldMinutes())), place: () => ({ px: state.current.x, py: state.current.y }), arriving: () => !playerSpawned, climateMap: { pak: maps.climatePak, tamrielLand, ether: etherSea } });   // AUDIT PRECIP HOST-2: ONE clock - a trip's arrival minute until its own time has run   // PRECIP4 (scenes/snowCoverHost.js): the ground's snow on the enhanced lane - its draws, its builds' seasons, the sweep
   const trees = createTreesHost({ renderer, getTexture, seasons, seasonsActive: () => seasonsActive, lowPolyTreesOn: modSetting('low-poly-trees', 'Enabled') && params.get('trees') !== 'off', jungle, breathe: () => breather.breathe(), yards: () => yards });
   const { lowPolyTrees, lptSway: _lptSway, lptWindfall: _lptWindfall } = trees;   // LPT1: the door, and the flats' shares of the wind by prototype (the build writes them)
   mwViewAttachHorse(renderer);   // COATS3D: the 3D horse under the Morrowind body
@@ -6282,6 +6285,12 @@ export async function bootWorld(canvas, renderer, params, status) {
     speed: player?.speed ?? 0, dt, scale, maxFrameDt: MAX_FRAME_DT,
     floor: TRAVEL_LOOKAHEAD, margin: TRAVEL_LOOKAHEAD_MARGIN,
   });
+  // The grass's ground: the near ring a frame at a time, the ground law over it, and the cells placed on the grass worker.
+  const grassGround = labGrass ? createGrassGroundHost({
+    built, translationOf: (p) => state.pixelTranslation(p.px, p.py, [0, 0, 0]), size: TERRAIN_SIZE, winter: SEASON.Winter,
+    sea: SCALED_OCEAN_ELEVATION * STREAMING_TERRAIN_SCALE + 0.5, tables: { grassRecords, floorRecords, groundPuddles, groundMeanColour },
+    snowCover, jungleFloor, clearing: () => riteHost?.clearing() ?? starfall?.clearing() ?? passSeason?.clearing() ?? null,
+  }) : null;
   /** R9: A GROUND ARCHIVE'S TILE SET, ready for a pixel's draw and its grass - held by the pixel's place (`hold`, its
    *  PLACE-LRU door), uploaded once (a texture mod's set first), the ground-sharpness tier on every cached set, and the
    *  grass's three tables learned. The pixel's own archive, and ECOTONE1's neighbours' at a climate border (the sets
@@ -33444,7 +33453,7 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
   };
   // TV-BEYOND: off the map is the sea where the world streams nothing there (DFU's empty edge), and the ground's own
   // bytes where TAMRIEL2 streams the land beyond the Bay - `woods` is its composed reader then, the sea past the frame
-  const tvWater = (px, py) => (!woods.isTamrielGround && !woods.etherLaw?.(px, py) && (px < 0 || py < 0 || px >= 1000 || py >= 500)) || woods.getHeightMapValue(px, py) <= WATER_BYTE;   // AUDIT CAPTAIN'S SEA G5: the Eltheric Ocean's isles land, whatever the continent's switch says
+  const tvWater = travelWaterOf(woods);   // the travel map's water, the Eltheric Ocean's isles land whatever the continent's switch says
   const kernelSea = createKernelSea(() => woods);   // the kernel's sea at a native point (world/water/kernelSea.js) - the lanes' and the raiders'
   setSeaLegKernel(kernelSea, tvWater);   // a journey's sailed legs mended round the kernel's land (systems/travel/seaLegsMend.js)
   /** The trip is over when Travel Options no longer walks it - arrived, stopped, or replaced by a journey of its own. */
@@ -34942,13 +34951,13 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
    *  climate, so the towns on a lake run their packets on it - the lake harbours' own traffic, which stays (Mac,
    *  2026-10-15: the lake harbours are kept). The serpent's site asks a 3 x 3 of it, which no lake of the real map holds
    *  (none in 3,650 days); a reader that means the open sea asks `openSea`. */
-  const laneOpen = bayLaneWater(tvWater, (px, py) => (inBay(px, py) ? undilatedClimateIndex(maps, px, py) : maps.getClimateIndex(px, py)) === CLIMATES.Ocean);   // its square's four corners, CLIMATE.PAK's own climate (scenes/naval/worldLanes.js)
-  const laneOpenNative = (x, z) => { if (!(x >= 0 && z >= 0 && x < 1000 * RAID_NATIVE_PIXEL && z < 500 * RAID_NATIVE_PIXEL)) return false; const p = pixelOfNative(x, z); return laneOpen(p.x, p.y); };
+  const { open: laneOpen, openNative: laneOpenNative } = bayLaneWaters(tvWater, maps);   // its square's four corners, CLIMATE.PAK's own climate (scenes/naval/worldLanes.js)
   // WW3 (bible/03-World/World-Wide.md WW3): THE WORLD'S LANES (scenes/naval/worldLanes.js) - the Bay's, between its ports
   // over its water, as they always were; and the sea's past it, between the world's ports (world/worldWide/worldPorts.js)
   // over the continent's sea where its land stands - one book of both, each lane's way kept once
   const worldLanes = createWorldLanes({ mapDict: () => mapDict, maps, portIds: PORT_LOCATION_IDS, ports: worldPorts, bayOpen: laneOpen, bayOpenNative: laneOpenNative, water: tvWater, beyond: () => tamrielLand, kernel: kernelSea });   // the kernel's sea
-  const laneFeed = createLaneShips({ lanes: worldLanes, here: () => playerTravelPixel(), clock: () => raidNowMs(), naval: () => naval, ready: () => !!mapDict, state });
+  const laneFeed = createLaneShips({ lanes: worldLanes, here: () => playerTravelPixel(), clock: () => raidNowMs(), naval: () => naval, ready: () => !!mapDict, state,
+    ahead: createWorldLanesAhead({ lanes: worldLanes, ports: worldPorts, world: () => ({ woodsBytes, climatePak: maps.climatePak, tamriel: tamrielLand, ether: etherSea }) }) });   // the lanes past the Bay off the page's thread
   _lanesReady = true;   // BOOT-TDZ II: every binding the lanes read stands from here (raidNowMs above it)
   /** The lanes of the whole world - every client's the same: the Bay's, then the ones past it. */
   function laneNet() { return worldLanes.all(); }
@@ -38300,127 +38309,14 @@ const _pixelOrder = [];   // NEAR-FIRST: the frame's pixel walk, nearest first -
     const frameGrass = () => {   // PERF-V8
     if (labGrass && !tvf) {   // TV1: from 150 m up a blade is under a pixel - the field waits for the traveller's eye
       const ex = cam.pos[0]; const ez = cam.pos[2];
-      // GR5: THE FIELD IS ANCHORED TO THE WORLD. GR2's walk placed every
-      // blade relative to the eye and swapped the whole field when the
-      // eye moved 60m - the switch, and the hitch of one 60MB upload.
-      // Now each world cell keeps its own blades whoever is looking;
-      // walking fills cells at the leading edge and frees them at the
-      // trailing one, a couple a frame, inside the range fade. The
-      // keep()/ground() closures below only capture the near pieces and
-      // cost nothing to rebuild; the cells they answer for are the ones
-      // being filled this frame.
-      const sea = SCALED_OCEAN_ELEVATION * STREAMING_TERRAIN_SCALE + 0.5;
-      // PERF10 (2026-09-19, Mac: "further out in the wilderniss it loaded
-      // many chunks and grass the performance still degrades"): THE
-      // INDEX IS BUILT ONLY WHEN A CELL IS ACTUALLY FILLED. `near` spread
-      // every streamed pixel into an array, mapped it into a second one
-      // (a fresh translation triple apiece) and built a Map over it -
-      // EVERY FRAME, whether or not the field had a cell to place. The
-      // further out you walk the more pixels are streamed and the longer
-      // that costs, and on a standing field it is spent for nothing at
-      // all: `keep`/`ground` are called only from placeLabGrassCell.
-      // One lazy memo per frame, so a frame that fills nothing allocates
-      // nothing and a frame that fills two cells pays exactly what it
-      // paid before.
-      let _pieceAt = null;
-      let _near = null;
-      const nearPieces = () => (_near ??= [...built.values()].filter((p) => p._stride === 1 && p.tilemapBytes && (snowCover.on || p.season !== SEASON.Winter)));   // PRECIP4: on the snow lane every pixel, each blade asked (keep)
-      const pieceAt = (x, z) => (_pieceAt ??= pieceIndex(   // PERF8: one Map read per blade instead of a scan of every near pixel
-        nearPieces().map((p) => ({ p, t: state.pixelTranslation(p.px, p.py, [0, 0, 0]), grass: grassRecords.get(p.groundArchive) })),
-        TERRAIN_SIZE))(x, z);
-      // GRASS4 measured this pair and left it alone, which is worth
-      // recording so nobody "fixes" it again: `ground` repeats the
-      // lookup `keep` just did, and caching the answer across the two
-      // saves NOTHING once pieceIndex's key is a number rather than a
-      // string (labGrass.js pieceKey). The duplicate was only ever
-      // expensive because of the string it built; the arithmetic it
-      // repeats is free. A stash here would be mutable state and a
-      // coordinate guard bought for no measured gain.
-      const _bare = riteHost?.clearing() ?? starfall?.clearing() ?? passSeason?.clearing() ?? null;   // AUDIT WB12d (G2): the faithful's burned earth, this frame; STAR4: or a star's crater (a star never falls beside the gate)
-      const keep = (x, z, floor = false) => {   // BANTHA2: `floor` the jungle floor's keep - its records (grass and dirt), and the meadow kept out of every point it claims
-        const hit = pieceAt(x, z);
-        if (!hit) return null;
-        const { p, t, grass } = hit;
-        const lx = x - t[0]; const lz = z - t[2];
-        const tx = Math.floor(lx / 6.4); const tz = Math.floor(lz / 6.4);
-        const ti = tz * TERRAIN_TILE_DIM + tx;
-        const byte = p.tilemapBytes[ti];
-        const rec = byte >> 2;
-        // ECOTONE1: at a climate border the root stands in the climate the ground's border gives it - its grass, its puddles
-        const ga = p.ecoGround ? borderGround(p, lx, lz) : p.groundArchive;
-        const g = ga === p.groundArchive ? grass : grassRecords.get(ga);
-        if (rec === 0 || !(floor ? floorRecords.get(ga) : g)?.has(rec) || (!floor && jungleFloor?.claims(x, z))) return null;
-        // GRASS-PATH1 (2026-09-19, Mac: "Grass shouldnt be on dirt
-        // paths"): the road painter's own mask. A track across grass
-        // writes 10/11/12/51 - the SAME records the natural dirt-grass
-        // marching squares write - so the record cannot tell a path from
-        // a field's edge and the placer grew a lawn straight down every
-        // track. The painter knows, and now says (world/road/roadPainter.js).
-        if (p.paths?.[ti]) return null;
-        // WOD2: and not across a World of Daggerfall site - DFU keeps its
-        // nature off the loader's locationRect, and the grass is this
-        // lane's nature underfoot; a camp's floor or a rock field's
-        // stones would otherwise stand in a lawn.
-        if (p.wodSite && tx >= p.wodSite.xMin && tx < p.wodSite.xMax && tz >= p.wodSite.yMin && tz < p.wodSite.yMax) return null;
-        // AUDIT WB12d (G2): nor through the faithful's sigil - the rite's circle is burned earth (scenes/riteHost.js)
-        if (_bare && (x - _bare.x) * (x - _bare.x) + (z - _bare.z) * (z - _bare.z) <= _bare.r * _bare.r) return null;
-        // GRASS-WET1 (2026-09-19, Mac: "some textures not taking the
-        // water tile"): NOT A CORNER OF IT IN WATER. `rec === 0` above
-        // rejects only tiles that are water WHOLE; the water-grass shore
-        // records (20-22, 49) a stream or a town's own ground tiles
-        // write are mostly-grass by texel count, so grassRecordsOf takes
-        // them and blades grew out of the water - a green mottled patch
-        // in the middle of a pond, which is the water tile not reading
-        // as water. The corner table (world/water/waterCorners.js) is the one
-        // law for that question; the water pass and the player's feet
-        // already read it, and now the grass does too.
-        // WATER-PUDDLE (2026-09-25): a puddle record is wet only where
-        // its own art is water - the pass draws it so now, and a blade
-        // refused the whole tile left its dry ground bald.
-        if (waterCorners(byte, WATER_DRAW_MASK_TABLE)) {
-          const puddle = PUDDLE_RECORDS.includes(rec) ? groundPuddles.get(ga)?.[rec] : null;
-          if (!puddle || puddleWetAt(puddle, byte, lx / 6.4 - tx, lz / 6.4 - tz)) return null;
-        }
-        // GRASS3: the height of the surface that is DRAWN, not a
-        // bilinear patch over the same samples - the terrain is cut into
-        // triangles and bilinear is a different surface. On real grades
-        // the two are under 0.08 world units apart against a blade of
-        // 0.25-0.72, so this is correctness rather than a fix anyone
-        // would see; it is also the exact law a GPU-placed field has to
-        // run, where there is no baked height to fall back on.
-        // The grass only stands on the stride-1 ring, so its drawn ground
-        // is the ground's one law (FLORA-GROUND: the walker's and every
-        // plant's, terrainSurface.js walkGroundAt).
-        const h = walkGroundAt(p.samples, lx, lz);
-        if (h <= sea) return null;
-        if (snowCover.on && snowCover.buries(p, lx, lz, h + t[1])) return null;   // PRECIP4: no blade through the snow the ground shows there (AUDIT PRECIP HOST-9: at the blade's own height)
-        return h + t[1];
-      };
-      // GR4: the SAME lookup keep makes, answering with the tile's mean
-      // colour instead of its height - so the root under a blade takes
-      // the colour of the very tile keep let it stand on.
-      const ground = (x, z) => {
-        const hit = pieceAt(x, z);   // PERF8
-        if (!hit) return null;
-        const { p, t } = hit;
-        const lx = x - t[0]; const lz = z - t[2];
-        const tx = Math.floor(lx / 6.4); const tz = Math.floor(lz / 6.4);
-        const rec = p.tilemapBytes[tz * TERRAIN_TILE_DIM + tx] >> 2;
-        return groundMeanColour.get(p.ecoGround ? borderGround(p, lx, lz) : p.groundArchive)?.[rec] ?? null;   // ECOTONE1: the border's
-      };
-      // GRASS-LIT2: the ground's normal under a blade - the drawn surface's own (the near grid's vertex normals over the
-      // triangle the root stands in), so a field on a hillside is lit as the hillside is. Written into one scratch; the
-      // placer copies it before it asks again.
-      const slope = (x, z) => {
-        const hit = pieceAt(x, z);   // PERF8
-        if (!hit?.p.groundNormals) return null;
-        const { p, t } = hit;
-        return surfaceNormalAt(p.groundNormals, x - t[0], z - t[2], grassNormalScratch);
-      };
-      if (!labGrassField) labGrassField = jungleFloor ? jungleFloor.pair(createGrassField(labGrass, { keep, ground, slope, density: grassDensity })) : createGrassField(labGrass, { keep, ground, slope, density: grassDensity });   // PERF1: the pref's fraction of the lab's field; BANTHA2: the floor's paired with it
+      // Each world cell keeps its own blades whoever looks; walking fills the leading edge and frees the trailing one.
+      // The ground's answers are gathered once a frame, and only when a cell is placed.
+      grassGround.newFrame();
+      const { keep, ground, slope, placer } = grassGround;
+      if (!labGrassField) labGrassField = jungleFloor ? jungleFloor.pair(createGrassField(labGrass, { keep, ground, slope, density: grassDensity, placer })) : createGrassField(labGrass, { keep, ground, slope, density: grassDensity, placer });   // PERF1: the pref's fraction of the lab's field; BANTHA2: the floor's paired with it
       labGrassField.update(ex, ez, keep, ground, slope);
       jungleFloor?.update(ex, ez, (x, z) => keep(x, z, true), ground, slope);   // BANTHA2: the jungle's floor, where it claims
-      window.__grassStats = () => ({ blades: labGrass.count, drawn: labGrass.drawn, vertsPerBlade: labGrass._meadow ? labGrass.vertsCards : labGrass._oneQuad ? labGrass.vertsFar : labGrass.verts, nearPixels: nearPieces().length, cells: labGrassField?.live.size ?? 0, slots: labGrassField?.slots ?? 0,   // GRASS AUDIT 1: `verts` below is the near blade's; `vertsPerBlade` is the frame's (MEADOW1: a near tuft's cards in the meadow). PERF-URL: `cells` and `slots` had been swallowed by this comment - the hook answered without them
+      window.__grassStats = () => ({ blades: labGrass.count, drawn: labGrass.drawn, vertsPerBlade: labGrass._meadow ? labGrass.vertsCards : labGrass._oneQuad ? labGrass.vertsFar : labGrass.verts, nearPixels: grassGround.nearPieces().length, thread: placer.counts, cells: labGrassField?.live.size ?? 0, slots: labGrassField?.slots ?? 0,   // GRASS AUDIT 1: `verts` below is the near blade's; `vertsPerBlade` is the frame's (MEADOW1: a near tuft's cards in the meadow). PERF-URL: `cells` and `slots` had been swallowed by this comment - the hook answered without them
         perCell: labGrass.perCell, range: LAB_GRASS.range, height: LAB_GRASS.height, verts: labGrass.verts,
         // GRASS2: what the field HOLDS, against what a slot-sized draw
         // would have submitted - the pad, measured rather than assumed.

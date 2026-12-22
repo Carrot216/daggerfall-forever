@@ -20,6 +20,7 @@ import {
 } from '../formats/worldData/worldDataReplacement.js';
 import { rebuildWorldDataPatch, canonicalSha256 } from '../formats/worldData/worldDataPatch.js';
 import { openWorldDataPack, packFileSha256, readPackText } from '../formats/worldData/worldDataPack.js';
+import { townFilesWarm } from '../formats/worldData/townFilesWarm.js'; // the packs and their towns, read and made at the front door
 import { modSetting, latchModLoaded, modLatchedOn } from '../systems/modSettings.js';
 import { configureLayoutPins, vendorsPinnedIn } from '../systems/layoutPins.js'; // WD3: the layout a save's towns were made in
 import { installTownStandIns } from '../world/townStandIns.js'; // WD3: the peer mods' pieces the town packs place, the port's own
@@ -50,6 +51,14 @@ const globPacks = () =>
   import.meta.glob('../../vendor/*/WorldDataPack/*.pack.json.gz', { eager: true, query: '?url', import: 'default' });
 const vendorOf = (path) => /vendor\/([^/]+)\/WorldData(?:Patches|Pack)?\//.exec(path)?.[1] ?? '';
 const baseName = (path) => path.split('/').pop();
+
+/** The town packs the build carries: each mod, the URL its loader fetches, and that URL made absolute for a worker. */
+export const townPackSources = () =>
+  Object.entries(globPacks()).map(([path, url]) => ({
+    vendor: vendorOf(path),
+    url,
+    href: new URL(url, globalThis.location?.href).href,
+  }));
 
 /**
  * WD3: THE LOAD ORDER OF THE PACKED MODS - DFU's ModManager priority, higher loaded later and answering first
@@ -263,7 +272,11 @@ async function loadPackFrom(vendor, url, isOn) {
       const text = await readPackText(new Uint8Array(await res.arrayBuffer()));
       parsed = JSON.parse(text);
     }
-    const pack = openWorldDataPack(parsed, { blocks, onRebuilt: spotCheck(vendor) });
+    const pack = openWorldDataPack(parsed, {
+      blocks,
+      onRebuilt: spotCheck(vendor),
+      take: (name, maps) => townFilesWarm()?.take(vendor, name, maps) ?? null,
+    });
     _packs.set(vendor, pack);
     quietLocationOverrides(true); // a pack's 7,000 towns are counted once here, not logged one by one as they are read
     const n = registerWorldDataPack(pack, isOn, { priority: WORLD_DATA_PRIORITY[vendor] ?? 0 });

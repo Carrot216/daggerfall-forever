@@ -1533,6 +1533,7 @@ export const fetchArena2Bytes = (name) => getBytes(name);
  *  refusal): never forgotten, for nothing could read them again. */
 export function keepOnlyInMemory(name, u8) { mem.set(name, u8); readAgain.delete(name); }
 export function forgetBytes(name) { const key = normalizeName(name); if (readAgain.delete(key)) mem.delete(key); }
+export const heldBytes = (name) => mem.has(normalizeName(name));
 
 /** The single data seam every reader goes through (via fetchBytes). */
 export async function getBytes(name) {

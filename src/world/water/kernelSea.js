@@ -10,6 +10,8 @@ import { sampleKernel, HEIGHTMAP_DIMENSION, SCALED_OCEAN_ELEVATION } from '../te
 import { isWaterHeight, sampleHeight } from '../terrain/terrainTiles.js';
 import { createLandforms, groundTopOf } from '../landforms.js';
 import { rumareSeaPixel } from '../rumareWaters.js'; // The Imperial City's lake, the sea's by its own stamp
+import { tamrielLandVersion } from '../tamriel/tamrielLand.js';
+import { tamrielFit } from '../tamriel/tamrielFrame.js';
 
 const NP = 32768;
 /** The pixels whose kernels are kept at once. */
@@ -22,7 +24,9 @@ export const KERNEL_SEA_PIXELS = 4096;
  */
 export function createKernelSea(woodsOf) {
   let woods = null,
-    landform = null;
+    landform = null,
+    pictureVersion = NaN,
+    fit = null;
   const kernels = new Map();
   // the last pixel asked kept to hand - a leg asks one pixel 64 times running (kernelLine)
   let lastPx = NaN,
@@ -31,8 +35,10 @@ export function createKernelSea(woodsOf) {
   return (/** @type {number} */ x, /** @type {number} */ z) => {
     const w = woodsOf();
     if (!w) return true;
-    if (w !== woods) {
+    if (w !== woods || tamrielLandVersion() !== pictureVersion || tamrielFit() !== fit) {
       woods = w;
+      pictureVersion = tamrielLandVersion();
+      fit = tamrielFit();
       landform = createLandforms({ woods: w, sites: null, climates: null });
       kernels.clear();
       lastPx = NaN;

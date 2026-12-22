@@ -7,6 +7,7 @@
 // reads the first time - the lanes past the Bay and across its edge, a way past it - is made a piece a frame, so the
 // first frames of a game never wait on it all; the list is handed over once every piece stands.
 import { packetsAt } from '../../systems/naval/seaLanes.js';
+/** @typedef {import('./worldLanesClient.js').LanesAhead} LanesAhead */
 
 /** How often the naval host is handed the list (ms). */
 export const LANE_LIST_MS = 2000;
@@ -31,9 +32,9 @@ const sameFrame = (/** @type {number[]} */ one, /** @type {number[]} */ other) =
  * @param {{ lanes: { all: () => any[], near: (lane: any, here: { x: number, y: number }) => boolean, way: (lane: any) => any,
  *   bay?: () => any[], beyond?: () => any[], cross?: () => any[] }, here: () => { x: number, y: number }, clock: () => number,
  *   naval: () => any, ready: () => boolean, state: { localFromWorld: (x: number, z: number) => number[] }, now?: () => number,
- *   frame?: () => number[] }} deps `lanes` the world's lanes (worldLanes.js: `bay`, `beyond` and `cross` made a frame each),
- *   `here` the player's map pixel, `clock` the shared clock (ms), `naval` the naval host or null, `ready` whether the map's
- *   directory stands, `state` the streaming world's, `frame` what its scene is laid by (sceneFrameOf), `now` the page's ms
+ *   frame?: () => number[], ahead?: LanesAhead|null }} deps `lanes` the world's lanes (a book a frame), `here` the
+ *   player's map pixel, `clock` the shared clock (ms), `naval` the naval host, `ready` the map's directory stands,
+ *   `state` the streaming world's, `frame` its scene's laying (sceneFrameOf), `now` the page's ms, `ahead` LanesAhead
  */
 export function createLaneShips({
   lanes,
@@ -44,6 +45,7 @@ export function createLaneShips({
   state,
   frame = () => sceneFrameOf(/** @type {any} */ (state)),
   now = () => performance.now(),
+  ahead = null,
 }) {
   let listedAt = -Infinity;
   /** Where the making of what the coming list reads stands, or null while no list waits: the next lane book, then the
@@ -76,6 +78,7 @@ export function createLaneShips({
    */
   function madeForList(started) {
     const pieces = /** @type {{ net: number, list: any[]|null, lane: number }} */ (making);
+    const aheadReady = !ahead || ahead.ready(here());
     let isFirstPiece = true;
     const frameSpent = () => {
       if (!isFirstPiece) return now() - started >= LANE_MAKING_MS;
@@ -83,9 +86,11 @@ export function createLaneShips({
       return false;
     };
     while (pieces.net < LANE_NETS.length) {
+      if (!aheadReady && ahead?.makes(LANE_NETS[pieces.net])) return false;
       if (frameSpent()) return false;
       /** @type {any} */ (lanes)[LANE_NETS[pieces.net++]]?.();
     }
+    if (!aheadReady) return false; // what the worker makes moved since its books were read: asked again
     // the lanes read once a frame: where they moved since the last frame, each is asked again, a kept way at once
     const all = lanes.all();
     if (all !== pieces.list) {
