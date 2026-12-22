@@ -34,6 +34,7 @@ import { installImmersiveTravelGates } from '../world/immersiveTravelGates.js'; 
 import { IMMERSIVE_TRAVEL_VENDOR, immersiveTravelLoaded } from '../systems/immersiveTravel.js'; // AUDIT IT1 G3: the mod loaded for the game
 import { prefetchGroundTiles } from '../world/terrain/groundTilesKept.js'; // FIRST-VISIT
 import { prefetchPortSites } from '../world/portSitesKept.js'; // FIRST-VISIT
+import { prefetchLocationRects } from '../world/terrain/locationRectsKept.js'; // FIRST-VISIT
 
 // The glob sits INSIDE the loader (Vite rewrites it wherever it stands),
 // so a node test that imports a host reaching this module does not trip
@@ -192,6 +193,7 @@ export async function loadModWorldData() {
     const tFirstVisit = performance.now();
     await Promise.all([
       prefetchGroundTiles({ blocksBytes: boundWorldDataBlocks()?.bytes ?? null, serving: worldDataBlocksServing() }),
+      prefetchLocationRects({ blocksBytes: boundWorldDataBlocks()?.bytes ?? null, serving: worldDataBlocksServing() }),
       prefetchPortSites(),
     ]);
     const firstVisitMs = Math.round(performance.now() - tFirstVisit);

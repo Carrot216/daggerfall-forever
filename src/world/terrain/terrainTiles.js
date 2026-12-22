@@ -594,6 +594,8 @@ export function townRoadRing(mask) {
  */
 let keptGroundTiles = (_walk, _index, read) => read();   // FIRST-VISIT: `(walk, index, read) => the block parts the rect reads`, installed by groundTilesKept.js so no worker reaches the store
 export function setGroundTilesKeeper(fn) { keptGroundTiles = typeof fn === 'function' ? fn : (_walk, _index, read) => read(); }
+let keptLocationRect = (_text, read) => read();   // `(text, read) => the rect`, installed by locationRectsKept.js
+export function setLocationRectKeeper(fn) { keptLocationRect = typeof fn === 'function' ? fn : (_text, read) => read(); }
 export function locationRectReader(mapsFile, blocksFile, as = null) {
   /** @type {Map<number, object|null>} block index -> its ground tiles, as getBlock serves them */
   const ground = new Map();
@@ -617,12 +619,33 @@ export function locationRectReader(mapsFile, blocksFile, as = null) {
     },
   };
   const scratch = new Uint8Array(WORLD_MAP_TILE_DIM * WORLD_MAP_TILE_DIM);
-  return (dfLocation) => {
-    const loc = as ? { ...dfLocation, ...as } : dfLocation;
+  const readAs = (dfLocation) => (as ? { ...dfLocation, ...as } : dfLocation);
+  const readsOwn = (loc) => {
     const door = worldDataDoor();
-    const own = door !== null && (!Number.isInteger(loc.regionIndex) || !Number.isInteger(loc.locationIndex) || (door.locationPinned?.(loc.regionIndex, loc.locationIndex) ?? true));
-    return setLocationTiles(loc, mapsFile, own ? blocksFile : shared, scratch.fill(0));
+    return door !== null && (!Number.isInteger(loc.regionIndex) || !Number.isInteger(loc.locationIndex) || (door.locationPinned?.(loc.regionIndex, loc.locationIndex) ?? true));
   };
+  const read = (dfLocation) => {
+    const loc = readAs(dfLocation);
+    if (readsOwn(loc)) return setLocationTiles(loc, mapsFile, blocksFile, scratch.fill(0));
+    return keptLocationRect(() => locationRectText(loc, mapsFile), () => setLocationTiles(loc, mapsFile, shared, scratch.fill(0)));
+  };
+  read.textOf = (dfLocation) => locationRectText(readAs(dfLocation), mapsFile);
+  read.readsOwn = (dfLocation) => readsOwn(readAs(dfLocation));
+  return read;
+}
+/**
+ * What setLocationTiles reads of a location itself, as text.
+ * @param {any} dfLocation @param {{ getRmbBlockName: (location: any, x: number, y: number) => string }} mapsFile
+ * @returns {string | null}
+ */
+export function locationRectText(dfLocation, mapsFile) {
+  const grid = dfLocation?.exterior?.exteriorData;
+  if (!grid || dfLocation.capital) return null;
+  const names = [];
+  for (let blockY = 0; blockY < grid.height; blockY++) for (let blockX = 0; blockX < grid.width; blockX++) names.push(mapsFile.getRmbBlockName(dfLocation, blockX, blockY));
+  const type = dfLocation.mapTableData?.locationType, mapId = (dfLocation.mapTableData?.mapId ?? 0) >>> 0;
+  const origin = getLocationTerrainTileOrigin(dfLocation);
+  return `${grid.width}x${grid.height}@${origin.x},${origin.y}:${type}:${mapId}:${dfLocation.outline?.walled ? 1 : 0}:${names.join(',')}`;
 }
 
 /** Verbatim TerrainHelper.BilinearInterpolator. */

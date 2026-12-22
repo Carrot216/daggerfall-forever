@@ -580,8 +580,16 @@ function ashOfField(climateAt, x, z) {
  *  names its ash - read only where the climate can carry ash (ASH_CLIMATES: the second audit's, every candidate of every
  *  type had asked the zones). */
 function lawAt(climateAt, x, z, season) {
+  const ground = birthGroundAt(climateAt, x, z);
+  return birthLaw(ground[0], season, ground[1]);
+}
+const _birthGround = [0, 0];
+/** What a birth at field (x, z) reads of the map: [its climate, its ash share] - written into `out`. Pure over climateAt. */
+export function birthGroundAt(climateAt, x, z, out = _birthGround) {
   const climate = climateOfField(climateAt, x, z);
-  return birthLaw(climate, season, ASH_CLIMATES.has(climate) ? ashOfField(climateAt, x, z) : 0);
+  out[0] = climate;
+  out[1] = ASH_CLIMATES.has(climate) ? ashOfField(climateAt, x, z) : 0;
+  return out;
 }
 
 /** A Poisson draw by Knuth's product, a mean over POISSON_CHUNK taken as

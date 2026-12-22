@@ -131,6 +131,8 @@ export class BlocksFile {
     this._bsa = null;
     this._blocks = null;
     this._blockNameLookup = new Map();
+    /** @type {{ names: string[], indexByName: Map<string, number> } | null} the archive's record names (`_records`) */
+    this._recordNames = null;
     this.autoDiscard = true;
     this._lastBlock = -1;
   }
@@ -157,6 +159,7 @@ export class BlocksFile {
    */
   load(bytes) {
     this._bsa = new BsaFile(bytes);
+    this._recordNames = null;
     if (this._bsa.directoryType !== DIRECTORY_TYPES.NameRecord) return false;
     this._blocks = new Array(this._bsa.count).fill(null);
     return true;
@@ -196,13 +199,27 @@ export class BlocksFile {
     // BlocksFile.cs:272-275 - a new block's assigned index, before the BSA scan (RR3b)
     const assigned = worldDataDoor()?.getNewDFBlockIndex(name) ?? -1;
     if (assigned !== -1) return assigned;
-    for (let i = 0; i < this.count; i++) {
-      if (this.getBlockName(i) === name) {
-        this._blockNameLookup.set(name, i);
-        return i;
+    const index = this._records().indexByName.get(name) ?? -1;
+    if (index !== -1) this._blockNameLookup.set(name, index);
+    return index;
+  }
+
+  /**
+   * The archive's record names in record order, and each name's first record, read once at the first ask.
+   * @returns {{ names: string[], indexByName: Map<string, number> }}
+   */
+  _records() {
+    if (!this._recordNames) {
+      const names = [];
+      const indexByName = new Map();
+      for (let record = 0; record < this.count; record++) {
+        const name = this._bsa.getRecordName(record);
+        names.push(name);
+        if (!indexByName.has(name)) indexByName.set(name, record);
       }
+      this._recordNames = { names, indexByName };
     }
-    return -1;
+    return this._recordNames;
   }
 
   /** Load a block into memory and decompose it for use. */
@@ -330,10 +347,7 @@ export class BlocksFile {
     let found = '';
     const prefix = name.slice(0, 4);
     const suffix = name.slice(name.length - 6);
-    for (let block = 0; block < this.count; block++) {
-      const test = this.getBlockName(block);
-      if (test.startsWith(prefix) && test.endsWith(suffix)) found = test;
-    }
+    for (const test of this._records().names) if (test.startsWith(prefix) && test.endsWith(suffix)) found = test;
     return found;
   }
 

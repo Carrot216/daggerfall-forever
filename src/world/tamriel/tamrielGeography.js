@@ -755,9 +755,35 @@ export function provinceRings() {
     _provinceRings = PROVINCES.map((p) => ({ key: p.key, name: p.name, rings: p.rings.map((r) => pts(r)) }));
   return _provinceRings;
 }
+/** How far past a ring's box, picture units, a point is still tested: far beyond the rounding of inRing's crossings. */
+const RING_BOX_SLACK = 1e-6;
+/** Each province's rings with their boxes, in provinceRings' order, built once. */
+let _provinceRingBoxes = null;
+function provinceRingBoxes() {
+  if (!_provinceRingBoxes) {
+    _provinceRingBoxes = [];
+    for (const province of provinceRings())
+      for (const ring of province.rings) {
+        const xs = ring.map((point) => point.x),
+          ys = ring.map((point) => point.y);
+        _provinceRingBoxes.push({
+          province,
+          ring,
+          minX: Math.min(...xs) - RING_BOX_SLACK,
+          maxX: Math.max(...xs) + RING_BOX_SLACK,
+          minY: Math.min(...ys),
+          maxY: Math.max(...ys),
+        });
+      }
+  }
+  return _provinceRingBoxes;
+}
 /** The province under a picture-grid point, or null at sea. */
 export function provinceAt(x, y) {
-  for (const p of provinceRings()) for (const r of p.rings) if (inRing(r, x, y)) return p;
+  for (const box of provinceRingBoxes()) {
+    if (y < box.minY || y >= box.maxY || x < box.minX || x > box.maxX) continue;
+    if (inRing(box.ring, x, y)) return box.province;
+  }
   return null;
 }
 /** The sea nearest a picture-grid point - the open water is named by its nearest name. */

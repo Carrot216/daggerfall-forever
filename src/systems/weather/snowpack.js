@@ -300,10 +300,11 @@ export const cornerField = (cx, cy) => [cx * TERRAIN_SIZE, (MAX_MAP_PIXEL_Y - cy
  * `climateAt(px, py)` the map's climate index (the weather map's births read it).
  */
 export class SnowpackLattice {
-  /** @param {{ climateAt: (px: number, py: number) => number, spacing?: number }} o */
-  constructor({ climateAt, spacing = 2 }) {
+  /** @param {{ climateAt: (px: number, py: number) => number, spacing?: number, restore?: ((point: any, minute: number) => boolean) | null }} o */
+  constructor({ climateAt, spacing = 2, restore = null }) {
     this.climateAt = climateAt;
     this.spacing = spacing;
+    this.restore = restore;
     /** AUDIT PRECIP HOST-10: the climate read the weather map's births are found under - the lattice's own function, so its
      *  history is drawn into a memo of its own (weatherMap.js keys its births by the read), never the sim's live one; let go
      *  after a long catch-up (`advance`), and its year of nodes with it */
@@ -364,6 +365,10 @@ export class SnowpackLattice {
       empty: true,
       spin: null,
     };
+    if (this.restore?.(pt, t)) {
+      this.points.set(key, pt);
+      return pt;
+    }
     const before = yearOriginOf(origin - 1);
     if (!this.meltsOut(pt, before, origin)) pt.spin = { step: before, swe: new Float32Array(n), empty: true };
     this.points.set(key, pt);
@@ -545,7 +550,10 @@ export class SnowpackLattice {
       }
     }
     if (quiet) {
-      for (const pt of due) (spin ? pt.spin : pt).step = t1;
+      for (const pt of due) {
+        if (!spin) pt.prev.set(pt.swe);
+        (spin ? pt.spin : pt).step = t1;
+      }
       this._partial = null; // AUDIT SNOW-BUDGET F4: no step stands part-way after this one
       this.stepsSkipped++;
       return true;
@@ -621,4 +629,4 @@ const DISCS_A_STEP = 2;
 /** AUDIT PRECIP DOC-7: the steps one walk of the weather map serves (systemsSpanWalk): a day of them. */
 const SPAN_STEPS = 8;
 /** How far past a box of points a step's systems are found for (m): a window moving this far finds them held. */
-const REACH_PAD = 12000;
+export const REACH_PAD = 12000;
