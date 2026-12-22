@@ -6903,7 +6903,11 @@ export async function buildDungeonContext(deps, dfLocation, blocks, climateBaseT
       f._surrenderedSpar = Boolean(sf.surrenderedSpar);
       if (sf.livingRole != null) f.livingRole = sf.livingRole;
       if (typeof sf.name === 'string' && f.entity) f.entity.name = sf.name;
-      if (sf.isSparring && f.entity) rebuildEquipState(f.entity);
+      if (sf.isSparring && f.entity && Array.isArray(f.entity.items) && f.entity.items.some((it) => it && it.equipSlot != null)) {
+        const slots = rebuildEquipState(f.entity);
+        const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+        if (mainHand) f.entity.weapon = mainHand;
+      }
     }
     // AUDIT 63 F27: the Seducer's transformation, BEFORE the corpse
     // arm below - spawnCorpse reads f.mobile.basics.corpseTexture,

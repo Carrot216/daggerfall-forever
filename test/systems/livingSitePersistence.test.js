@@ -385,6 +385,43 @@ test('LT site persistence: BANDIT_HOLDUP leaderCenter, WANDERING_ADVENTURER advD
   assert.ok(restoredLeader);
   assert.equal(restoredLeader._advDialog?.used?.duel, true);
   assert.equal(equipTableOf(restoredLeader.entity)[EQUIP_SLOTS.RightHand]?.name, 'Test Longsword');
+  assert.equal(restoredLeader.entity.weapon?.name, 'Test Longsword');
+
+  // Restoring an actor whose saved items lack equipSlot (e.g. equipEnemy() loadout) must NOT wipe spawn's equipTable
+  const presetBlade = setItemFields({ group: 'Weapons', templateIndex: 113, name: 'Preset Blade', currentCondition: 100, maxCondition: 100 });
+  const keepEquipHost = createLivingSceneHost({
+    player: () => player,
+    inPool: () => true,
+    remove: () => {},
+    spawn: async (mobileType, pos) => {
+      const entity = { name: 'Spawned Knight', health: 40, maxHealth: 40, items: [], activeEffects: [] };
+      equipTableOf(entity)[EQUIP_SLOTS.RightHand] = presetBlade;
+      return { mobileType, entity, ai: { feet: [...pos], yaw: 0, isHostile: true } };
+    },
+    heightAt: () => 0,
+    regionIndex: () => 17,
+    inLocationRect: () => false,
+    playerTravelPixel: () => ({ x: 11, y: 22 }),
+    playerFeet: () => [0, 0, 0],
+    clock: () => 10000,
+    say: () => {},
+    addBatches: () => {},
+    removeBatches: () => {},
+    refreshLights: () => {},
+    openChoice: () => {},
+  });
+  const noSlotSnap = JSON.parse(JSON.stringify(snap));
+  for (const a of noSlotSnap.actors) {
+    a.items = [{ group: 'Weapons', templateIndex: 113, name: 'Loot Dagger', currentCondition: 100, maxCondition: 100 }];
+  }
+  const restoredNoSlot = keepEquipHost.restoreActiveSite(noSlotSnap, {
+    fromNative: (nx, nz) => [nx - 500, nz - 500],
+    pixel: { x: 11, y: 22 },
+  });
+  await flushMicrotasks();
+  const keptActor = restoredNoSlot.foes.find((f) => f.livingRole === 'holdup_leader');
+  assert.ok(keptActor);
+  assert.equal(equipTableOf(keptActor.entity)[EQUIP_SLOTS.RightHand]?.name, 'Preset Blade');
 
   // NAVAL_SQUADRON never snapshots
   const navalBp = buildLivingSiteBlueprint({

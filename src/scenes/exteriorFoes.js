@@ -3022,7 +3022,11 @@ export function createExteriorFoes({ renderer, collider, fetchBytes, getTexture,
         if (sf.surrenderedSpar) f._surrenderedSpar = true;
         if (sf.livingRole) f.livingRole = sf.livingRole;
         if (typeof sf.name === 'string' && f.entity) f.entity.name = sf.name;
-        if (sf.isSparring && sf.items && f.entity) rebuildEquipState(f.entity);
+        if (sf.isSparring && sf.items && f.entity && f.entity.items.some((it) => it && it.equipSlot != null)) {
+          const slots = rebuildEquipState(f.entity);
+          const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+          if (mainHand) f.entity.weapon = mainHand;
+        }
       }).catch((e) => console.error('[encounter] restore failed:', e?.message ?? e)));
     }
     return Promise.all(pending);

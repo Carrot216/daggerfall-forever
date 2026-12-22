@@ -7569,7 +7569,11 @@ export function createLivingSceneHost(deps) {
               if (Array.isArray(sa.items)) {
                 delete rec.entity.lootCap;
                 rec.entity.items = sa.items.map((it) => ({ ...it }));
-                rebuildEquipState(rec.entity);
+                if (rec.entity.items.some((it) => it && it.equipSlot != null)) {
+                  const slots = rebuildEquipState(rec.entity);
+                  const mainHand = slots[EQUIP_SLOTS.RightHand] ?? slots[EQUIP_SLOTS.LeftHand] ?? null;
+                  if (mainHand) rec.entity.weapon = mainHand;
+                }
               }
               if (Array.isArray(sa.activeEffects)) {
                 rec.entity.activeEffects = sa.activeEffects.map((a) => ({ ...a }));
