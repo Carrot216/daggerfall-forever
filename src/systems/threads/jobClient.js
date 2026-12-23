@@ -132,7 +132,12 @@ export function createJobClient({
     made.onerror = (/** @type {any} */ e) => died(made, e?.message ?? e);
     made.onmessageerror = () => died(made, 'a reply it could not read');
     worker = made;
-    for (const [kind, input] of stateByKind) made.postMessage({ type: 'state', kind, input });
+    try {
+      for (const [kind, input] of stateByKind) made.postMessage({ type: 'state', kind, input });
+    } catch (e) {
+      died(made, e?.message ?? e);
+      return null;
+    }
     return worker;
   };
 
@@ -183,7 +188,12 @@ export function createJobClient({
     setState(kind, input) {
       stateByKind.set(kind, input);
       applyStateHere(kind, input);
-      worker?.postMessage({ type: 'state', kind, input });
+      if (!worker) return;
+      try {
+        worker.postMessage({ type: 'state', kind, input });
+      } catch (e) {
+        died(worker, e?.message ?? e);
+      }
     },
     /** Whether a worker takes the jobs now. */
     get onWorker() {

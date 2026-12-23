@@ -150,6 +150,10 @@ export function createWorldLanesAhead({
       if (!asking) ask(here);
       return false;
     },
+    /** The lanes worker let go; later asks run on the page. */
+    dispose() {
+      client.dispose();
+    },
     /** The job client, for the probes: its counts, and whether a worker takes the jobs. */
     client,
   };

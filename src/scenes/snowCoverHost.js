@@ -665,6 +665,10 @@ export function createSnowCoverHost({
           ? SEASON.Summer
           : season;
     },
+    /** The snowpack worker let go; later frames step on the page. */
+    dispose() {
+      thread?.dispose();
+    },
     /** For the tests and the probes. */
     get _lattice() {
       return lattice;
