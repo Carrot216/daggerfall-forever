@@ -12,7 +12,7 @@ import { HIT_KINDS } from '../net/gate/gateBrain.js';
 import { strikeDamage, savedShare } from '../net/gate/gateStrike.js';
 import { egBlowVerdict } from '../net/eliteGates/egShape.js';
 import { cellRoomOfWire, mapPixelOfWire } from '../net/wire.js';
-import { bossStandIn, bossFrame, bossReach, hostCue, gateHitFlash, standInBlowCap } from '../world/gate/gateBoss.js';
+import { bossStandIn, bossFrame, bodySight, hostCue, gateHitFlash, standInBlowCap } from '../world/gate/gateBoss.js';
 import { wordShare } from '../combat/healthShare.js';
 import { calculateAttackDamage } from '../combat/formulas.js';
 import { shaftOnRelayBody } from '../combat/arrowFlight.js';
@@ -387,7 +387,7 @@ export function createDragonHost(deps) {
      *  reach: true when it connected. */
     swing(playerWeapon, eye, lookDir, inView = null) {
       if (!foe || !playerWeapon?.resolveHit) return false;
-      const canSee = (b) => { const { point, dist } = bossReach(eye, b.ai); return { dist, inView: inView ? inView(point) : true, losClear: true }; };
+      const canSee = (b) => bodySight(eye, lookDir, b.ai, inView ?? (() => true), () => Infinity);
       let any = false;
       for (const { damage } of playerWeapon.resolveHit([foe], player(), canSee, Math.random, () => 0, null, null)) {
         any = true;
