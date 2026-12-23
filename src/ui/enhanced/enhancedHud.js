@@ -2050,7 +2050,7 @@ function drawQuickslots(vitals, opts) {
   liveOpts = opts;
   liveEntity = vitals ?? null;
   const view = quickslotView(vitals, { weapon: opts.weapon ?? null, sheathed: opts.weaponSheathed ?? false,
-    readiedIndex: opts.readied?.index ?? null });   // QS6: the chip lights for the spell actually in hand
+    readiedIndex: opts.readied?.index ?? null, readied: opts.readied ?? null });   // QS6: the chip lights for the spell actually in hand
   offKind = view.off.kind;
   // THE PAD'S FAMILY, not the input layer's local: `controllerLook` is
   // GP1's own importable latch for "the last input was the pad", and

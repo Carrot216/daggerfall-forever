@@ -621,7 +621,7 @@ function build() {
     const page = slotNode && slotNode.dataset?.page != null ? Number(slotNode.dataset.page) : activeHotbarPage();
     if (!Number.isInteger(idx) || idx < 0 || !Number.isInteger(page) || page < 0) return null;
     const ent = dropOwners.size ? (dropEntity ?? liveEntity) : liveEntity;
-    const v = hotbarViewAt(ent, page, { readiedIndex: liveOpts.readied?.index ?? null, size: HOTBAR_CAPACITY })[idx];
+    const v = hotbarViewAt(ent, page, { readiedIndex: liveOpts.readied?.index ?? null, readied: liveOpts.readied ?? null, size: HOTBAR_CAPACITY })[idx];
     if (!v || v.empty) return null;
     const tip = hotbarSlotTip(v, ent);
     if (!tip) return null;
@@ -828,7 +828,8 @@ function paint() {
 
   if (!shown) return;
   const entity = dropping ? (dropEntity ?? liveEntity) : liveEntity;
-  const readiedIndex = liveOpts.readied?.index ?? null;
+  const readied = liveOpts.readied ?? null;
+  const readiedIndex = readied?.index ?? null;
   const fit = slotFit(); // UI2: the box a slot's picture is fitted to - a change of it redraws the pictures
   const rev = bindings().rev;
   const nextKeysSig = `${rev}|${curPage}|${botPage}|${topPage}|${chordMode}`;
@@ -849,8 +850,8 @@ function paint() {
   const visiblePages = topPage >= 0 ? [botPage, topPage] : [botPage];
   const rowSize = shape === 'xb' ? HOTBAR_CAPACITY : HOTBAR_SIZE;
   const viewsMap = pvp
-    ? new Map([[0, hotbarView(entity, { readiedIndex, size: HOTBAR_CAPACITY })]])
-    : hotbarViews(entity, visiblePages, { readiedIndex, size: rowSize });
+    ? new Map([[0, hotbarView(entity, { readiedIndex, readied, size: HOTBAR_CAPACITY })]])
+    : hotbarViews(entity, visiblePages, { readiedIndex, readied, size: rowSize });
   const botView = viewsMap.get(botPage) ?? [];
   const topView = topPage >= 0 ? (viewsMap.get(topPage) ?? []) : [];
 

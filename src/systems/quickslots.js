@@ -309,7 +309,7 @@ const cell = (item, extra = {}) => ({ item, name: itemLongName(item), condition:
  *         (`held`), or a ghost when it left the pack - else `empty`.
  * `c1`, `c2`: the consumables, each null when unassigned.
  */
-export function quickslotView(entity, { weapon = null, sheathed = false, readiedIndex = null } = {}) {
+export function quickslotView(entity, { weapon = null, sheathed = false, readiedIndex = null, readied = null } = {}) {
   const main = weapon ? cell(weapon, { sheathed: !!sheathed }) : null;
   let off;
   const lit = entity?.lightSource ?? null;
@@ -335,7 +335,7 @@ export function quickslotView(entity, { weapon = null, sheathed = false, readied
   // index, so the chip lights for the spell that is actually in hand
   // and not merely for the one the slot points at.
   const sp = resolveSpellQuickslot(entity);
-  const spell = sp ? { ...sp, readied: readiedIndex != null && readiedIndex === sp.index } : null;
+  const spell = sp ? { ...sp, readied: spellSlotReadied(sp.spell, sp.index, readied, readiedIndex) } : null;
   return {
     main,
     off,
@@ -1530,7 +1530,14 @@ function rekeyOldBooks(entity) {
   }
 }
 
-function resolveBarEntries(entries, { book, settled = true, byKey, lit, readiedIndex, size }) {
+/** Whether a slotted spell matches the currently readied spell: by object identity when `readied` is handed in (so two
+ *  spells that share a book index never both light up), else by index. */
+function spellSlotReadied(spell, index, readied, readiedIndex) {
+  if (readied) return spell === readied;
+  return readiedIndex != null && readiedIndex === index;
+}
+
+function resolveBarEntries(entries, { book, settled = true, byKey, lit, readiedIndex, readied = null, size }) {
   return entries.slice(0, size).map((e, i) => {
     if (!e) return { slot: i, empty: true };
     if (e.type === 'kit')
@@ -1559,7 +1566,7 @@ function resolveBarEntries(entries, { book, settled = true, byKey, lit, readiedI
         mwIcon: spell?.noIcon ? null : (mwIconOf(spell).mwIcon ?? e.mwIcon ?? null),
         noIcon: !!spell?.noIcon,
         ghost: !spell,
-        active: readiedIndex != null && readiedIndex === e.index,
+        active: spellSlotReadied(spell, e.index, readied, readiedIndex),
       };
     }
     const b = byKey.get(e.key);
@@ -1610,7 +1617,7 @@ function scanPackForBars(entity, barLists) {
 }
 
 /** MULTI-HB: single-pass pack scan resolving multiple visible pages at once (AUDIT CONTRIB H4). */
-export function hotbarViews(entity, pages, { readiedIndex = null, size = HOTBAR_SIZE } = {}) {
+export function hotbarViews(entity, pages, { readiedIndex = null, readied = null, size = HOTBAR_SIZE } = {}) {
   if (_oldBookKeys) rekeyOldBooks(entity);
   const book = bookOf(entity);
   const settled = bookSettled(entity);
@@ -1621,22 +1628,22 @@ export function hotbarViews(entity, pages, { readiedIndex = null, size = HOTBAR_
   const out = new Map();
   pageList.forEach((p, idx) => {
     const cap = Math.min(size, arrays[idx].length);
-    out.set(p, resolveBarEntries(arrays[idx], { book, settled, byKey, lit, readiedIndex, size: cap }));
+    out.set(p, resolveBarEntries(arrays[idx], { book, settled, byKey, lit, readiedIndex, readied, size: cap }));
   });
   return out;
 }
 
-export function hotbarViewAt(entity, page, { readiedIndex = null, size = HOTBAR_SIZE } = {}) {
-  return hotbarViews(entity, [page], { readiedIndex, size }).get(page) ?? [];
+export function hotbarViewAt(entity, page, { readiedIndex = null, readied = null, size = HOTBAR_SIZE } = {}) {
+  return hotbarViews(entity, [page], { readiedIndex, readied, size }).get(page) ?? [];
 }
 
-export function hotbarView(entity, { readiedIndex = null, size = HOTBAR_CAPACITY } = {}) {
+export function hotbarView(entity, { readiedIndex = null, readied = null, size = HOTBAR_CAPACITY } = {}) {
   if (_oldBookKeys) rekeyOldBooks(entity);
   const book = bookOf(entity);
   const settled = bookSettled(entity);
   const lit = entity?.lightSource ?? null;
   const byKey = scanPackForBars(entity, [hotbar]);
-  return resolveBarEntries(hotbar, { book, settled, byKey, lit, readiedIndex, size: Math.min(size, hotbar.length) });
+  return resolveBarEntries(hotbar, { book, settled, byKey, lit, readiedIndex, readied, size: Math.min(size, hotbar.length) });
 }
 
 /** UI2: which slots show their piece's wear - the kinds that wear in use (a weapon, a shield, a light), and of the worn
