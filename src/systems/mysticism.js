@@ -73,6 +73,7 @@ import { DWARVEN_DRAGON_ID } from '../characters/dwarvenDragonId.js'; // DWARVEN
 import { computeEntityMods } from './entityMods.js';
 import { recordBestiarySoulTrap } from './bestiary/bestiaryStore.js';
 import { DEX_SOUL_BINDS } from './enemyExpansion/dexSouls.js'; // the classic soul each of Enemy Expansion's monsters binds as
+import { MW_BESTIARY_SOUL_BINDS } from './mwBestiary/mwBestiarySouls.js'; // the classic soul each Morrowind Bestiary creature binds as
 
 /** The ten, with the classic key DFU registers and which of the three
  *  cost axes each supports. `chance` and `duration` cost pairs are
@@ -458,13 +459,17 @@ export const SOUL_BOUND_MONSTER_ID_COUNT = 43;
  *  carrying no trap at all - and SoulBound's costs are NEGATIVE, so an
  *  empty-handed player could mint 8000 free enchantment points off a
  *  Daedra Lord he had never trapped. */
-/** The classic soul (0-42) a trapped soul `soul` binds as: itself under 43, the one an Enemy Expansion monster binds
- *  as (dexSouls.js), else null. @param {number | null | undefined} soul @returns {number | null} */
+/** The classic soul (0-42) a trapped soul `soul` binds as: itself under 43, the one an Enemy Expansion monster
+ *  (dexSouls.js) or Morrowind Bestiary creature (mwBestiarySouls.js) binds as, else null.
+ *  @param {number | null | undefined} soul @returns {number | null} */
 export function soulBindsAs(soul) {
   if (!Number.isInteger(soul)) return null;
   const s = /** @type {number} */ (soul);
   if (s >= 0 && s < SOUL_BOUND_MONSTER_ID_COUNT) return s;
-  return Object.hasOwn(DEX_SOUL_BINDS, s) ? /** @type {Record<number, number>} */ (DEX_SOUL_BINDS)[s] : null;
+  if (Object.hasOwn(DEX_SOUL_BINDS, s)) return /** @type {Record<number, number>} */ (DEX_SOUL_BINDS)[s];
+  return Object.hasOwn(MW_BESTIARY_SOUL_BINDS, s)
+    ? /** @type {Record<number, number>} */ (MW_BESTIARY_SOUL_BINDS)[s]
+    : null;
 }
 
 export function enumerateFilledTraps(
