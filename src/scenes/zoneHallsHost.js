@@ -12,7 +12,7 @@
 // registry answers them (world/worldWide/worldPlaces.js at - the Bay's MAPS.BSA rows, and every province's places once
 // they stand).
 // ═══════════════════════════════════════════════════════════════════
-import { wildHallPicks, wildHallAt, wildHallTemplateOk } from '../systems/wild/wildDungeons.js';
+import { wildHallPicks, wildHallAt, wildHallMayStand, wildHallTemplateOk } from '../systems/wild/wildDungeons.js';
 import { plateauDry, spawnTemplates, pickTemplate, synthesizeDungeonLocation } from '../world/spawnedDungeons.js';   // AUDIT TESA II Z9: the dry plateau's early-out law
 import { wildInside } from '../systems/wild/wildZone.js';
 import { groundWoods, tamrielClimateAt } from '../world/tamriel/tamrielGround.js';
@@ -67,6 +67,7 @@ export function createZoneHalls({ maps, woods, places, locationIndex, isMainStor
   /** The hall on this pixel today over the zone's `mask`, stood in the index (a clone of a real dungeon - never a
    *  graveyard's - on the halls' own lane of map ids, net/wire.js spawnedHallMapId, always elite, its tier on it), or null. */
   const standOf = (mask, px, py) => {
+    if (!wildHallMayStand(mask, px, py)) return null;
     const hall = wildHallAt(activeOf(mask), px, py);
     if (!hall) return null;
     const key = `${px},${py}`, day = dayNow();
