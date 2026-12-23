@@ -16,7 +16,7 @@
 // said (L3-3: a stopped journey forecast at the pace it no longer had for twenty seconds).
 // The streaming host constructs it (scenes/world.js) - the one host with the Overworld; scenes/exterior.js,
 // scenes/worldModes.js and scenes/dungeonContext.js raise no Overworld.
-import { weatherAt, forecastAt } from '../systems/weather/weatherMap.js';
+import { weatherAt, weatherSpan, weatherAmong, forecastAt } from '../systems/weather/weatherMap.js';
 import { weatherMapOn } from '../systems/weather/weatherSim.js';
 import { fieldFromNative } from '../systems/weather/weatherField.js';
 import { wayStillToWalk } from '../systems/travel/travelRoute.js';
@@ -104,7 +104,8 @@ export function createOverworldForecast(host) {
   const hereAt = (n, minute, a = null) => {
     const [x, z] = fieldFromNative(n.x, n.z),
       m = Math.floor(minute);
-    const fc = forecastAt(x, z, m, climateAt, { hours: HERE_HOURS, step: HERE_STEP_MIN, ground, alt: a });
+    const span = weatherSpan(x, z, m, m + HERE_HOURS * 60, climateAt);
+    const fc = forecastAt(x, z, m, climateAt, { hours: HERE_HOURS, step: HERE_STEP_MIN, ground, alt: a, span });
     const k = fc.steps.findIndex((s) => s.word !== fc.now.word);
     if (k >= 0)
       fc.steps[k] = {
@@ -115,7 +116,7 @@ export function createOverworldForecast(host) {
           k ? fc.steps[k - 1].at : m,
           fc.steps[k].at,
           k ? fc.steps[k - 1].word : fc.now.word,
-          (px, pz, mm) => wordAt(px, pz, mm, a),
+          (_px, _pz, mm) => weatherAmong(span, mm, { ground, alt: a }).word,
         ),
       };
     return hereLine(fc);
